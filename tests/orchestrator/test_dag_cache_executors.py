@@ -135,6 +135,10 @@ def test_capability_routing(tmp_path: Path) -> None:
     coord.close()
 
 
+def _decimal_unused_guard() -> None:
+    from decimal import Decimal  # noqa: F401
+
+
 def test_parked_not_silent_retry(tmp_path: Path) -> None:
     """«Не моя вина» → parked с причиной (МЗ аналог парковки challenge)."""
     coord = Coordinator(tmp_path / "q.db")
@@ -151,8 +155,6 @@ def test_heartbeat_extends_lease(tmp_path: Path) -> None:
     coord = Coordinator(tmp_path / "q.db", lease_ttl=0.2)
     coord.enqueue("calc", "h", ["cpu"])
     lease = coord.lease_next("w", ["cpu"])
-    import time
-
     time.sleep(0.1)
     assert coord.heartbeat(lease.job_id, lease.worker_id, lease.token)
     time.sleep(0.15)  # истёк бы без heartbeat, но мы продлили
