@@ -10,6 +10,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 from radar.cohort.algebra import CohortNode, disjoint_leaves, intersect, leaf_share, subtract
 from radar.cohort.extractor import extract_cohort, load_lexicon
+
 from tests.conftest import make_provenance
 
 PROV = [make_provenance()]
