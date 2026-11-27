@@ -65,10 +65,9 @@ class HashChain:
         records = self._load()
         prev = GENESIS_HASH
         for i, rec in enumerate(records):
-            expected_payload = (
-                rec.get("prev_hash") + canonical_json(rec.get("data")) + f"{rec.get('seq')}{rec.get('type')}"
-            )
-            if rec.get("prev_hash") != prev:
+            prev_hash = str(rec.get("prev_hash", ""))
+            expected_payload = prev_hash + canonical_json(rec.get("data")) + f"{rec.get('seq')}{rec.get('type')}"
+            if prev_hash != prev:
                 errors.append(f"seq {i}: prev_hash не совпадает с предыдущим tip (разрыв цепи)")
                 return False, i, errors
             if rec.get("hash") != sha256_hex(expected_payload):

@@ -14,8 +14,9 @@ from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 
-from radar.provenance.atomic import atomic_write_json
 from contracts.enums import ChainRecordType
+
+from radar.provenance.atomic import atomic_write_json
 from radar.provenance.chain import HashChain, canonical_json, sha256_hex
 
 DOC_PATHS = {
