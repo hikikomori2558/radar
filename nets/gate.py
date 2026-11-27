@@ -10,9 +10,9 @@ import random
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from contracts.enums import GateVerdict
+from contracts.enums import ChainRecordType, GateVerdict
 from contracts.metrics import MIN_GATE_N, MetricRecord
-from radar.provenance.chain import ChainRecordType, HashChain
+from radar.provenance.chain import HashChain
 
 BOOTSTRAP_N = 2000
 MIN_DELTA = 0.05

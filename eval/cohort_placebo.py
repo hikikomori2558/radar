@@ -13,6 +13,7 @@ import random
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
+from typing import Any
 
 from contracts.base import FieldStatus
 from contracts.enums import MetricStatus
@@ -47,7 +48,7 @@ def scramble(text: str, seed: int) -> str:
 
 def run_placebo(
     real_texts: list[str],
-    provenance_provider: Callable[[str], list],
+    provenance_provider: Callable[[str], list[Any]],
     lexicon_path: str | None = None,
     seed: int = 42,
 ) -> PlaceboResult:

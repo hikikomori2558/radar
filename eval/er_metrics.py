@@ -33,7 +33,8 @@ class ErMetrics:
 
 
 def load_reference(path: Path = ER_REFERENCE_PATH) -> dict[str, Any]:
-    return json.loads(path.read_text(encoding="utf-8"))
+    data: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
+    return data
 
 
 def _predicted_pairs(clusters: dict[str, list[str]]) -> set[tuple[str, str]]:
