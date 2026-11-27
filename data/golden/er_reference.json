@@ -1,0 +1,45 @@
+{
+  "_comment": "ER-эталон Ф2 (EVIDENCE-позитивы из перекрёстных ID фикстур; hard negatives МП §S2). Пары T2a/T2b — «только по тексту» без ID: в rule-only НЕ сливаются (review_queue), это честная потеря recall до подключения микросети.",
+  "positives": [
+    ["T1a", "T1b"],
+    ["T9a", "T9b"]
+  ],
+  "text_only_review_pairs": [
+    ["T2a", "T2b"]
+  ],
+  "hard_negatives": [
+    ["T6a", "T6b"],
+    ["T6a", "T7"],
+    ["T6b", "T7"],
+    ["T3a", "T3b"],
+    ["T4a", "T4b"],
+    ["T2a", "T9a"],
+    ["T1a", "T9a"]
+  ],
+  "clusters": {
+    "t-NCTZX104201": ["T1a", "T1b"],
+    "t-NCTZX104301": ["T2a", "T2b"],
+    "t-NCTZX104601": ["T3a"],
+    "t-NCTZX104602": ["T3b"],
+    "t-NCTZX104001": ["T4a"],
+    "t-NCTZX103901": ["T4b"],
+    "t-NCTZX104101": ["T6a"],
+    "t-NCTZX104102": ["T6b"],
+    "t-NCTZX104103": ["T7"],
+    "t-NCTZX104401": ["T8"],
+    "t-NCTZX104801": ["T9a", "T9b"],
+    "t-NCTZX104501": ["T10"]
+  },
+  "programs": {
+    "ZX-1042": ["T1a", "T1b"],
+    "ZX-1043": ["T2a", "T2b"],
+    "ZX-1046": ["T3a"],
+    "ZX-1047": ["T3b"],
+    "ZX-1040": ["T4a"],
+    "ZX-1039": ["T4b"],
+    "ZX-1041": ["T6a", "T6b", "T7"],
+    "ZX-1044": ["T8"],
+    "ZX-1048": ["T9a", "T9b"],
+    "ZX-1045": ["T10"]
+  }
+}
