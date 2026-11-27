@@ -37,6 +37,8 @@ class Assumption(BaseModel):
     def _invariants(self) -> Assumption:
         if self.kind is AssumptionKind.FACT and (self.source is None or self.as_of is None):
             raise ValueError("kind=FACT требует source и as_of (МП §6.2)")
+        if self.kind is AssumptionKind.FACT and self.source is not None and not self.source.strip():
+            raise ValueError("kind=FACT требует непустой source (ADR-0005)")
         if not (self.low <= self.base <= self.high):
             raise ValueError("требуется low <= base <= high")
         return self

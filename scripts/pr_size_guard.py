@@ -34,6 +34,8 @@ def total_added(base_ref: str) -> tuple[int, list[str]]:
     offenders: list[str] = []
     for line in diff.stdout.splitlines():
         added_s, _removed_s, path = line.split("\t")
+        if added_s == "-":  # бинарный файл — не строки (ADR-0005)
+            continue
         if excluded(path):
             continue
         total += int(added_s)
