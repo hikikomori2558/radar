@@ -1,0 +1,99 @@
+# Лексикон вертикали «Рак предстательной железы» (МП §S3, КС слайд 5).
+# EN — основа (реестры); RU — для справочников РФ; JP/ZH — базово, помечено на ревью
+# эксперта-онколога (TODO_HUMAN #1). Правила ссылаются на эти термины по id.
+
+meta:
+  vertical: prostate
+  tumor: C61
+  lexicon_version: 0.1
+  review_status: TODO_HUMAN   # разметка экспертом ≥150–200 текстов (МП §20 п.1)
+
+disease_state:
+  mhspc:
+    terms_en: ["metastatic hormone-sensitive", "mHSPC", "hormone-sensitive metastatic", "metastatic castration-naive"]
+    terms_ru: ["мГЧРПЖ", "гормоночувствительный метастатический", "метастатический гормоночувствительный"]
+    terms_jp: ["転移性ホルモン感受性"]      # TODO_HUMAN: ревью перевода
+    terms_zh: ["转移性激素敏感性"]          # TODO_HUMAN
+  nmcrpc:
+    terms_en: ["nonmetastatic castration-resistant", "nmCRPC", "non-metastatic castration-resistant"]
+    terms_ru: ["нмКРРПЖ", "неметастатический кастрационно-резистентный"]
+  mcrpc:
+    terms_en: ["metastatic castration-resistant", "mCRPC", "castration-resistant metastatic"]
+    terms_ru: ["мКРРПЖ", "метастатический кастрационно-резистентный"]
+  localized:
+    terms_en: ["localized", "locoregional", "non-metastatic"]
+    terms_ru: ["локализованный", "локорегионарный"]
+
+metastasis:
+  m1:
+    terms_en: ["distant metastases", "metastatic disease", "M1"]
+    terms_ru: ["отдалённые метастазы", "M1"]
+  n1m0:
+    terms_en: ["regional lymph nodes", "N1M0", "N1"]
+    terms_ru: ["регионарные лимфоузлы", "N1M0"]
+  m0:
+    terms_en: ["no distant metastases", "M0", "non-metastatic"]
+    terms_ru: ["без отдалённых метастазов", "M0"]
+
+hormone_sensitivity:
+  sensitive:
+    terms_en: ["hormone-sensitive", "castration-naive"]
+    terms_ru: ["гормоночувствительный", "кастрационно-наивный"]
+  resistant:
+    terms_en: ["castration-resistant"]
+    terms_ru: ["кастрационно-резистентный"]
+
+line_of_therapy:
+  "1L":
+    terms_en: ["first-line", "1L", "treatment-naive", "previously untreated"]
+    terms_ru: ["первая линия", "1Л", "ранее не лечился", "не получавший терапии"]
+  "2L":
+    terms_en: ["second-line", "2L", "post-docetaxel"]
+    terms_ru: ["вторая линия", "2Л", "после доцетаксела"]
+  after_arpi:
+    terms_en: ["after ARPI", "post-ARPI", "androgen receptor pathway inhibitor progressed", "after abiraterone", "after enzalutamide", "progressed on ARPI", "progression on ARPI"]
+    terms_ru: ["после ARPI", "после прогрессии на ARPI", "после абиратерона", "после энзалутамида", "прогрессия на ARPI"]
+  after_taxane:
+    terms_en: ["after taxane", "post-taxane", "after docetaxel", "taxane-pretreated"]
+    terms_ru: ["после таксанов", "после доцетаксела", "претreated таксаном"]
+
+biomarkers:
+  brca1_2:
+    terms_en: ["BRCA1", "BRCA2", "BRCA1/2", "pathogenic BRCA"]
+    terms_ru: ["BRCA1/2", "патогенный вариант BRCA"]
+  hrr:
+    terms_en: ["HRR", "homologous recombination repair"]
+    terms_ru: ["HRR", "репарация гомологичной рекомбинации"]
+  msi_h:
+    terms_en: ["MSI-H", "microsatellite instability-high"]
+    terms_ru: ["MSI-H", "микросателлитная нестабильность"]
+  psma:
+    terms_en: ["PSMA-positive", "PSMA avid", "PSMA"]
+    terms_ru: ["PSMA-позитивный", "PSMA"]
+
+ecog:
+  ecog_0_1:
+    terms_en: ["ECOG 0-1", "ECOG 0 or 1", "ECOG PS 0-1"]
+    terms_ru: ["ECOG 0-1", "СОЗ 0-1"]
+
+prior_therapy:
+  arpi:
+    terms_en: ["abiraterone", "enzalutamide", "apalutamide", "darolutamide", "ARPI"]
+    terms_ru: ["абиратерон", "энзалутамид", "апалутамид", "даролутамид"]
+  taxane:
+    terms_en: ["docetaxel", "cabazitaxel"]
+    terms_ru: ["доцетаксел", "кабазитаксел"]
+  adt:
+    terms_en: ["ADT", "androgen deprivation therapy", "GnRH"]
+    terms_ru: ["АДТ", "андрогендепривационная терапия"]
+
+progression:
+  recist:
+    terms_en: ["RECIST progression", "radiographic progression"]
+    terms_ru: ["прогрессия по RECIST", "радиографическая прогрессия"]
+  pcwg:
+    terms_en: ["PCWG", "bone progression"]
+    terms_ru: ["прогрессия по PCWG", "костная прогрессия"]
+  psa_progression:
+    terms_en: ["PSA progression", "biochemical progression"]
+    terms_ru: ["прогрессия PSA", "биохимическая прогрессия"]
