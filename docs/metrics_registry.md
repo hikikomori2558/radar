@@ -6,4 +6,9 @@
 
 | metric_id | name | status | n | value | CI | phase | measured_at | note |
 |---|---|---|---|---|---|---|---|---|
-| (пусто — метрики появятся в Ф2) | | | | | | | | |
+| er.pair_precision | ER pair precision (rule-only, must-link по вторичным ID) | EXPLORATORY | 9 | 1.0 | — | Ф2 | 2026-11-28 | n=9 < 15: метрика не интерпретируема (МП §12); precision = 1.0 по построению правил |
+| er.pair_recall | ER pair recall (rule-only, по ID-позитивам) | EXPLORATORY | 9 | 1.0 | — | Ф2 | 2026-11-28 | текстовая пара T2a/T2b ушла в review_queue (честная потеря покрытия, не подгонка) |
+| er.hard_negative_violations | Нарушения hard negatives (Phase 1/2 одной программы и др.) | EXPLORATORY | 9 | 0.0 | — | Ф2 | 2026-11-28 | 0 нарушений: слияние через cannot-link запрещено |
+| gate.P5.not_evaluable | Вердикт деплой-гейта микросетей | NOT_EVALUABLE | — | — | — | Ф2 | 2026-11-28 | нет EVIDENCE-эталона n≥150 → rule-only сервисная ветка (зафиксировано, не «провал») |
+
+Замечания EVAL-агента приёмки Ф2 заносятся в issue #3.
