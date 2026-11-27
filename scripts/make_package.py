@@ -56,9 +56,7 @@ def make_package(root: Path, out_path: Path) -> Path:
                 dirnames[:] = []
                 continue
             dirnames[:] = [
-                d
-                for d in dirnames
-                if f"{rel_dir}/{d}".strip("/") not in EXCLUDED_DIRS and not d.startswith(".")
+                d for d in dirnames if f"{rel_dir}/{d}".strip("/") not in EXCLUDED_DIRS and not d.startswith(".")
             ]
             for name in sorted(filenames):
                 p = Path(dirpath) / name
