@@ -114,7 +114,7 @@ class Coordinator:
         rows = self.conn.execute(
             "SELECT job_id, step, inputs_hash, requires FROM jobs WHERE state = 'queued' ORDER BY created_at, job_id"
         ).fetchall()
-        for jid, step, inputs_hash, requires_json in rows:
+        for jid, _step, _inputs_hash, requires_json in rows:
             needed = set(json.loads(requires_json))
             if not needed.issubset(caps):
                 continue

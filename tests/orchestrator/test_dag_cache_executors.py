@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json as _json
+import time
 from pathlib import Path
 
 import pytest
@@ -21,8 +23,6 @@ def test_cache_key_deterministic() -> None:
 
 
 def test_artifact_store_load_roundtrip(tmp_path: Path) -> None:
-    import json as _json
-
     key = cache_key("step", "v", "c", {"x": "y"})
     ref = store_artifact(key, "payload-content", step_name="step")
     assert load_artifact(key)[0] == "payload-content"
@@ -108,7 +108,6 @@ def test_lease_ttl_reissue_after_death(tmp_path: Path) -> None:
     lease1 = coord.lease_next("worker-A", ["cpu"])
     assert lease1 is not None and lease1.job_id == jid
     # воркер умер: не heartbeat, не complete; ждём истечения
-    import time
 
     time.sleep(0.06)
     lease2 = coord.lease_next("worker-B", ["cpu"])
@@ -133,10 +132,6 @@ def test_capability_routing(tmp_path: Path) -> None:
     assert coord.lease_next("plain-worker", ["cpu", "io"]).job_id == calc_id
     assert coord.lease_next("golden-worker", ["cpu", "io", "full_golden"]).job_id == eval_id
     coord.close()
-
-
-def _decimal_unused_guard() -> None:
-    from decimal import Decimal  # noqa: F401
 
 
 def test_parked_not_silent_retry(tmp_path: Path) -> None:
