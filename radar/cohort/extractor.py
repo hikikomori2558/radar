@@ -23,7 +23,8 @@ LEXICON_PATH = Path(__file__).parent.parent.parent / "verticals" / "prostate" / 
 
 
 def load_lexicon(path: Path = LEXICON_PATH) -> dict[str, Any]:
-    return yaml.safe_load(path.read_text(encoding="utf-8"))
+    data: dict[str, Any] = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    return data
 
 
 @dataclass

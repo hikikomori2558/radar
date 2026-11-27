@@ -101,7 +101,8 @@ def disjoint_leaves(parent: CohortNode, subgroups: list[CohortNode]) -> AlgebraR
     # остаток: родитель без подгрупп — число как «прочее» известно только если все подгруппы известны
     rest_pop: int | None = None
     if parent.population is not None and all(sg.population is not None for sg in subgroups):
-        rest_pop = max(parent.population - sum(sg.population for sg in subgroups), 0)
+        known_pops = [int(sg.population) for sg in subgroups if sg.population is not None]
+        rest_pop = max(parent.population - sum(known_pops), 0)
     else:
         undefined_inputs.append(f"population[{parent.name} \\ others]")
     rest = CohortNode(
@@ -109,7 +110,8 @@ def disjoint_leaves(parent: CohortNode, subgroups: list[CohortNode]) -> AlgebraR
     )
     leaves.append(rest)
 
-    leaves_total = None if any(leaf.population is None for leaf in leaves) else sum(leaf.population for leaf in leaves)
+    known_leaf_pops = [int(leaf.population) for leaf in leaves if leaf.population is not None]
+    leaves_total = None if len(known_leaf_pops) != len(leaves) else sum(known_leaf_pops)
     inconsistent = False
     if parent.population is not None and leaves_total is not None and leaves_total > parent.population:
         # МП §S4: сумма листьев ≤ родитель. Нарушение = противоречие входных данных:
