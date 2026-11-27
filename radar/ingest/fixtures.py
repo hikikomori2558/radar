@@ -193,7 +193,7 @@ def snapshot_a() -> tuple[SnapshotManifest, list[SourceRecord]]:
             ing,
             date(2026, 8, 15),
             date(2026, 9, 1),
-            enrollment={"EnrollmentCount": 600},
+            EnrollmentCount=600,
         ),
         _trial(
             "T1b",
@@ -361,7 +361,7 @@ def snapshot_a() -> tuple[SnapshotManifest, list[SourceRecord]]:
             ing,
             date(2026, 9, 1),
             date(2026, 9, 3),
-            enrollment={"EnrollmentCount": 120},
+            EnrollmentCount=120,
         ),
         _trial(
             "T9b",
@@ -375,7 +375,7 @@ def snapshot_a() -> tuple[SnapshotManifest, list[SourceRecord]]:
             date(2026, 9, 1),
             date(2026, 9, 4),
             SecondaryId="NCT-ZX1048-01",
-            enrollment={"EnrollmentCount": 150},
+            EnrollmentCount=150,
         ),
         # публикация, которая исчезнет в B (retracted)
         _publication(
@@ -406,7 +406,7 @@ def snapshot_b() -> tuple[SnapshotManifest, list[SourceRecord]]:
             ing,
             date(2026, 10, 12),
             date(2026, 10, 14),
-            enrollment={"EnrollmentCount": 600},
+            EnrollmentCount=600,
         ),
         _trial(
             "T1b",
@@ -433,7 +433,7 @@ def snapshot_b() -> tuple[SnapshotManifest, list[SourceRecord]]:
             ing,
             date(2026, 10, 2),
             date(2026, 10, 3),
-            results_posted="2026-10-28",
+            ResultsPosted="2026-10-28",
         ),
         _trial(
             "T2b",
@@ -571,7 +571,7 @@ def snapshot_b() -> tuple[SnapshotManifest, list[SourceRecord]]:
             ing,
             date(2026, 9, 1),
             date(2026, 9, 3),
-            enrollment={"EnrollmentCount": 120},
+            EnrollmentCount=120,
         ),
         _trial(
             "T9b",
@@ -585,7 +585,7 @@ def snapshot_b() -> tuple[SnapshotManifest, list[SourceRecord]]:
             date(2026, 9, 1),
             date(2026, 9, 4),
             SecondaryId="NCT-ZX1048-01",
-            enrollment={"EnrollmentCount": 150},
+            EnrollmentCount=150,
         ),
         # НОВОЕ: I фаза — новый протокол (КС слайд 10)
         _trial(

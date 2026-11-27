@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import os
 import tempfile
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -31,6 +32,8 @@ def _numpy_safe(obj: Any) -> Any:
             return obj.tolist()
     if hasattr(obj, "isoformat"):
         return obj.isoformat()
+    if isinstance(obj, Decimal):
+        return str(obj)  # Decimal только строкой — точность не теряется (П9)
     raise TypeError(f"not JSON-serializable: {type(obj)!r}")
 
 
