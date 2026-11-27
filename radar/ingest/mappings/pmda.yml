@@ -1,0 +1,8 @@
+source: pmda
+fields:
+  action: [Action]
+  indication: [Indication]
+  pathway: [Pathway]
+  action_date: [ActionDate]
+  molecule_code: [MoleculeCode]
+  event_id: [PMDAId]

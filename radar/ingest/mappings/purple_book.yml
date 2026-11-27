@@ -1,0 +1,8 @@
+source: purple_book
+fields:
+  action: [Action]
+  indication: [Indication]
+  pathway: [Pathway]
+  action_date: [ApprovalDate]
+  molecule_code: [MoleculeCode]
+  event_id: [BLANumber]

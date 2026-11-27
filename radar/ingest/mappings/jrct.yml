@@ -1,0 +1,14 @@
+# jrct → промежуточная форма (МП §7 п.2). Первый непустой путь побеждает.
+source: jrct
+fields:
+  registry_code: [jRCTId]
+  title: [Title, BriefTitle]
+  phase: [Phase]
+  status: [OverallStatus, Status]
+  status_reason: [StatusReason]
+  sponsor: [LeadSponsor, Sponsor]
+  conditions: [Condition]
+  eligibility: [EligibilityCriteria]
+  enrollment: [EnrollmentCount]
+  secondary_id: [SecondaryId]
+  results_posted: [ResultsPosted]
