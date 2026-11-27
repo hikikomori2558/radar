@@ -3,13 +3,11 @@
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
 
 from contracts.enums import ChainRecordType
-
-from radar.provenance.chain import GENESIS_HASH, HashChain, canonical_json, sha256_hex
-from radar.provenance.verify import verify_chain, verify_tip_continuity
+from radar.provenance.chain import GENESIS_HASH, HashChain, canonical_json
+from radar.provenance.verify import save_tip_snapshot, verify_chain, verify_tip_continuity
 
 
 def test_append_and_verify(tmp_path: Path) -> None:
@@ -47,8 +45,6 @@ def test_truncation_detected(tmp_path: Path) -> None:
     chain = HashChain(path)
     chain.append(ChainRecordType.SNAPSHOT, {"i": 1})
     chain.append(ChainRecordType.SNAPSHOT, {"i": 2})
-    from radar.provenance.verify import save_tip_snapshot
-
     snap = save_tip_snapshot(str(path), str(tmp_path / "chain.tip"))
     # усечение СНАПШОТА (например, при пересылке на верификатор)
     snap_path = Path(snap)
@@ -78,5 +74,5 @@ def test_all_chain_record_types_append(tmp_path: Path) -> None:
     }
     for t, d in payloads.items():
         chain.append(t, d)
-    ok, n, errors = chain.verify()
+    ok, n, _errors = chain.verify()
     assert ok and n == len(payloads)

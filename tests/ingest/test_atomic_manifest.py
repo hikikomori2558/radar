@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import json
+from datetime import date
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
 from contracts.enums import ChainRecordType
-
-from radar.provenance.atomic import atomic_write_json, atomic_write_text, dumps_json
+from radar.provenance.atomic import atomic_write_text, dumps_json
 from radar.provenance.chain import HashChain, sha256_hex
 from radar.provenance.manifest import RunRecorder, config_hash_for, count_manual_edits
 
@@ -36,9 +37,6 @@ def test_dumps_json_numpy_safe() -> None:
 
 
 def test_dumps_json_dates_and_decimal() -> None:
-    from datetime import date
-    from decimal import Decimal
-
     parsed = json.loads(dumps_json({"d": date(2026, 9, 30), "m": Decimal("28800000")}))
     assert parsed == {"d": "2026-09-30", "m": "28800000"}
 
@@ -53,7 +51,7 @@ def test_run_manifest_written(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
     out_sha = rec.add_output("diff", "{}")
     chain = HashChain(tmp_path / "chain.jsonl")
     chain.append(ChainRecordType.MANUAL_REVIEW, {"who": "e"})
-    manifest = rec.finish(chain=chain, run_id="run-test")
+    rec.finish(chain=chain, run_id="run-test")
     path = tmp_path / "data/artifacts/run-test.manifest.json"
     assert path.exists()
     m = json.loads(path.read_text(encoding="utf-8"))

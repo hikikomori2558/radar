@@ -79,17 +79,11 @@ def test_provenance_chronology() -> None:
     with pytest.raises(ValidationError, match="event_date"):
         make_provenance(event=date(2026, 10, 1), publication=date(2026, 9, 1))
     with pytest.raises(ValidationError, match="publication_date"):
-        make_provenance(
-            event=date(2026, 9, 1), publication=date(2026, 9, 1), ingest=date(2026, 8, 31)
-        )
+        make_provenance(event=date(2026, 9, 1), publication=date(2026, 9, 1), ingest=date(2026, 8, 31))
     with pytest.raises(ValidationError, match="event_date"):
         make_provenance(event=date(2026, 10, 2), publication=None, ingest=date(2026, 10, 1))
-    ok = make_provenance(
-        event=date(2026, 9, 1), publication=date(2026, 9, 1), ingest=date(2026, 9, 1)
-    )
-    assert (
-        ok.event_date == ok.publication_date == ok.ingest_date
-    )  # совпадение легально; поля раздельны
+    ok = make_provenance(event=date(2026, 9, 1), publication=date(2026, 9, 1), ingest=date(2026, 9, 1))
+    assert ok.event_date == ok.publication_date == ok.ingest_date  # совпадение легально; поля раздельны
 
 
 def test_known_empty_string_rejected() -> None:
@@ -147,9 +141,7 @@ def test_metric_n_nonnegative_and_ci_order() -> None:
         measured_at=date(2026, 11, 28),
         phase="Ф2",
     )
-    assert (
-        ok.value is None
-    )  # n без value легален (n=0 без значения — вопрос к харнессу, не контракту)
+    assert ok.value is None  # n без value легален (n=0 без значения — вопрос к харнессу, не контракту)
 
 
 def test_metric_status_enum_direct() -> None:
@@ -181,9 +173,7 @@ def test_orchestrator_hash_fields_hex64() -> None:
     ref = ArtifactRef(step_name="s0", hash="a" * 64)
     Job(
         job_id="j1",
-        step=StepSpec(
-            name="s0", requires=[], inputs=[ref], config_hash="b" * 64, fn_module="m", fn_name="f"
-        ),
+        step=StepSpec(name="s0", requires=[], inputs=[ref], config_hash="b" * 64, fn_module="m", fn_name="f"),
         inputs_hash="c" * 64,
     )
     with pytest.raises(ValidationError, match="hex64"):

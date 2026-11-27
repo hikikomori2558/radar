@@ -3,24 +3,21 @@
 from __future__ import annotations
 
 import json
-from datetime import date
 from pathlib import Path
 
 import pytest
-
-from contracts.snapshot import SourceRecord, SourceStatus
-
+from contracts.snapshot import SourceStatus
 from radar.ingest.diff import diff_mapped
-from radar.ingest.fixtures import SNAPSHOT_A, SNAPSHOT_B, snapshot_a, snapshot_b, write_fixtures
+from radar.ingest.fixtures import SNAPSHOT_A, snapshot_a, write_fixtures
 from radar.ingest.loader import (
     SnapshotError,
     filter_as_of,
+    load_mapping,
     load_snapshot,
     load_snapshot_mapped,
     raw_records_jsonl,
     write_snapshot,
 )
-from radar.provenance.chain import sha256_hex
 
 GOLDEN = Path("data/golden/diff_A_to_B.json")
 
@@ -84,7 +81,8 @@ def test_load_snapshot_validates(fixture_dir: Path, tmp_path: Path) -> None:
     forged = tmp_path / "A" / "ctgov" / "records.jsonl"
     forged.parent.mkdir(parents=True, exist_ok=True)
     forged.write_text("garbage\n", encoding="utf-8")
-    (tmp_path / "A" / "manifest.json").write_text((fixture_dir / "A" / "manifest.json").read_text(encoding="utf-8"), encoding="utf-8")
+    src_manifest = (fixture_dir / "A" / "manifest.json").read_text(encoding="utf-8")
+    (tmp_path / "A" / "manifest.json").write_text(src_manifest, encoding="utf-8")
     with pytest.raises(SnapshotError, match="sha256"):
         load_snapshot(tmp_path / "A")
 
@@ -92,7 +90,7 @@ def test_load_snapshot_validates(fixture_dir: Path, tmp_path: Path) -> None:
 def test_point_in_time_c3(fixture_dir: Path) -> None:
     """C3: P-1 (ingest 2026-10-05) не попадает в снимок A (as_of 2026-09-30)."""
     snap = load_snapshot(fixture_dir / "A")
-    accepted, leaked = filter_as_of(list(snap.records.values()), snap.as_of)
+    _accepted, leaked = filter_as_of(list(snap.records.values()), snap.as_of)
     assert [r.record_id for r in leaked] == ["P-1"]
     mapped = load_snapshot_mapped(fixture_dir / "A")
     assert "P-1" in mapped.dropped_future
@@ -142,8 +140,6 @@ def test_source_count_and_status_in_manifest(fixture_dir: Path) -> None:
 
 def test_unknown_mapping_source_raises(tmp_path: Path) -> None:
     """mappings обязаны существовать для каждого источника снимка."""
-    from radar.ingest.loader import load_mapping
-
     with pytest.raises(SnapshotError, match="mappings"):
         load_mapping("unknown_src", mappings_dir="radar/ingest/mappings")
     ok = load_mapping("ctgov")
