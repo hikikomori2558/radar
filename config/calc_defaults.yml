@@ -1,0 +1,89 @@
+# Допущения расчёта (МП §S7): каждая запись — Assumption (FACT/DERIVED/ASSUMPTION).
+# Значения ниже — УЧЕБНЫЙ ПРИМЕР из кейса (слайд 8: «все значения условные»).
+# Реальные значения вносит человек (TODO_HUMAN §20 п.3) с source+as_of.
+
+schema_version: "1.0"
+
+assumptions:
+  eligible:
+    unit: "пациентов"
+    kind: "ASSUMPTION"
+    low: 800
+    base: 1000
+    high: 1200
+    note: "численность когорты в РФ; источники — TODO_HUMAN §20 п.3 (Каприн/онкорегистры)"
+  access_share:
+    unit: "доля"
+    kind: "ASSUMPTION"
+    low: 0.4
+    base: 0.6
+    high: 0.7
+    note: "доля с доступом к терапии; проверить по регионам (TODO_HUMAN)"
+  prescribing_share:
+    unit: "доля"
+    kind: "ASSUMPTION"
+    low: 0.1
+    base: 0.2
+    high: 0.3
+    note: "доля назначений среди доступных; учебное значение кейса"
+  therapy_months:
+    unit: "месяцев"
+    kind: "ASSUMPTION"
+    low: 4
+    base: 6
+    high: 9
+    note: "длительность курса терапии; из инструкций/реестров — TODO_HUMAN"
+  packs_per_month:
+    unit: "упаковок/мес"
+    kind: "ASSUMPTION"
+    low: 1
+    base: 1
+    high: 2
+    note: "расход упаковок; из инструкции (доза/фасовка) — TODO_HUMAN"
+  price_per_pack:
+    unit: "₽"
+    kind: "ASSUMPTION"
+    low: 32000
+    base: 40000
+    high: 48000
+    note: "цена упаковки; учебное значение кейса 40 000 ₽"
+  vat_rate:
+    unit: "доля"
+    kind: "ASSUMPTION"
+    low: 0.0
+    base: 0.0
+    high: 0.2
+    note: "НДС; проверить по регламенту ЖНВЛП/закупок (МП §S7)"
+  discount_rate:
+    unit: "доля"
+    kind: "ASSUMPTION"
+    low: 0.0
+    base: 0.0
+    high: 0.1
+    note: "наценки/скидки в долях от цены; проверить по закупкам"
+  company_supply_share:
+    unit: "доля"
+    kind: "ASSUMPTION"
+    low: 0.5
+    base: 1.0
+    high: 1.0
+    note: "доля компании в поставках продукта"
+  launch_year:
+    unit: "год"
+    kind: "ASSUMPTION"
+    low: 2027
+    base: 2028
+    high: 2030
+    note: "ожидаемый год запуска; сдвигает ramp"
+
+thresholds:
+  treated_watch:
+    metric: "treated"
+    op: ">="
+    value: 100
+    note: "учебный порог значимости когорты; реальные — в decide/ Ф5"
+  revenue_watch:
+    metric: "revenue"
+    op: ">="
+    value: 10000000
+    note: "учебный порог выручки для WATCH→DEVELOP; реальные — в decide/ Ф5"
