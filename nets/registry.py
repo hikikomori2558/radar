@@ -67,9 +67,11 @@ def served_model(name: str, registry_path: Path = REGISTRY_PATH) -> ModelRecord 
         return None
     registry = json.loads(registry_path.read_text(encoding="utf-8"))
     for entry in reversed(registry.get(name, [])):
-        metrics = [MetricRecord.model_validate(m) for m in entry["metrics"]]  # type: ignore[arg-type]
+        metrics = [MetricRecord.model_validate(m) for m in entry["metrics"]]
         if metrics and all(m.gate_allowed for m in metrics):
-            return ModelRecord(**{**entry, "metrics": metrics})  # type: ignore[arg-type]
+            rec = dict(entry)
+            rec["metrics"] = metrics
+            return ModelRecord(**rec)
     return None
 
 

@@ -35,7 +35,7 @@ class CompetitorMap:
     source_refs: list[str] = field(default_factory=list)
 
     def to_json(self) -> str:
-        from radar.provenance.atomic import dumps_json  # noqa: PLC0415 — тяжёлый импорт не на горячем пути
+        from radar.provenance.atomic import dumps_json
 
         return dumps_json(self.__dict__)
 
