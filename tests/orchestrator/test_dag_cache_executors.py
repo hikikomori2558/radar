@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json as _json
+import time
 from pathlib import Path
 
 import pytest
@@ -21,8 +23,6 @@ def test_cache_key_deterministic() -> None:
 
 
 def test_artifact_store_load_roundtrip(tmp_path: Path) -> None:
-    import json as _json
-
     key = cache_key("step", "v", "c", {"x": "y"})
     ref = store_artifact(key, "payload-content", step_name="step")
     assert load_artifact(key)[0] == "payload-content"
@@ -108,7 +108,6 @@ def test_lease_ttl_reissue_after_death(tmp_path: Path) -> None:
     lease1 = coord.lease_next("worker-A", ["cpu"])
     assert lease1 is not None and lease1.job_id == jid
     # воркер умер: не heartbeat, не complete; ждём истечения
-    import time
 
     time.sleep(0.06)
     lease2 = coord.lease_next("worker-B", ["cpu"])
@@ -119,10 +118,6 @@ def test_lease_ttl_reissue_after_death(tmp_path: Path) -> None:
     coord.complete(lease2.job_id, lease2.worker_id, lease2.token)
     assert coord.job(jid).state == "done"
     coord.close()
-
-
-def _unused_import_guard() -> None:
-    from decimal import Decimal  # noqa: F401
 
 
 def test_capability_routing(tmp_path: Path) -> None:
@@ -151,8 +146,6 @@ def test_heartbeat_extends_lease(tmp_path: Path) -> None:
     coord = Coordinator(tmp_path / "q.db", lease_ttl=0.2)
     coord.enqueue("calc", "h", ["cpu"])
     lease = coord.lease_next("w", ["cpu"])
-    import time
-
     time.sleep(0.1)
     assert coord.heartbeat(lease.job_id, lease.worker_id, lease.token)
     time.sleep(0.15)  # истёк бы без heartbeat, но мы продлили
