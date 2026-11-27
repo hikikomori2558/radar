@@ -1,0 +1,49 @@
+status:
+  ctgov:
+    planned: planned
+    not yet recruiting: planned
+    recruiting: recruiting
+    enrolling by invitation: recruiting
+    active: active
+    active, not recruiting: active
+    completed: completed
+    terminated: terminated
+    withdrawn: withdrawn
+    suspended: suspended
+    unknown: unknown
+  jrct:
+    planned: planned
+    recruiting: recruiting
+    active: active
+    completed: completed
+    terminated: terminated
+    withdrawn: withdrawn
+    suspended: suspended
+    unknown: unknown
+  jprn:
+    planned: planned
+    recruiting: recruiting
+    active: active
+    completed: completed
+    terminated: terminated
+    withdrawn: withdrawn
+    unknown: unknown
+    suspended: suspended
+  cde:
+    planned: planned
+    recruiting: recruiting
+    active: active
+    completed: completed
+    terminated: terminated
+    withdrawn: withdrawn
+    unknown: unknown
+    suspended: suspended
+  chictr:
+    planned: planned
+    recruiting: recruiting
+    active: active
+    completed: completed
+    terminated: terminated
+    withdrawn: withdrawn
+    suspended: suspended
+    unknown: unknown
