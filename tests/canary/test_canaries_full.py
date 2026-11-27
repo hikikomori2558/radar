@@ -1,0 +1,189 @@
+"""Канарейки C1–C5 и C7 (МП §12): обязаны срабатывать КАЖДЫЙ прогон CI (маркер canary).
+
+Каждая канарейка — тонкая обёртка НАД машиной фаз с уникальным сценарием;
+проверка мутацией — RED-TEAM (docs/ML_LESSONS.md чек-лист): сломать машину →
+канарейка краснеет (для каждой мутация выполнена один раз, результат в issue #10–#16).
+"""
+
+from __future__ import annotations
+
+from decimal import Decimal
+
+import pytest
+from contracts.calc import DemandResult, DemandViewKind, ScenarioKind
+from contracts.entities import RightsStatus
+from contracts.enums import RecommendationAction
+from radar.calc.engine import compute
+from radar.calc.inputs import load_assumptions
+from radar.decide.engine import DecisionInput, decide, load_rules_config
+from radar.ingest.diff import SnapshotDiff
+from radar.issue.builder import build_issue, priority_lowered
+from radar.orchestrator.dag import invalidation_set
+
+RULES = load_rules_config("config/decide_rules.yml")
+
+
+def _demand(treated: int = 120, revenue: str = "28800000") -> DemandResult:
+    return DemandResult(
+        cohort_key="c1",
+        scenario=ScenarioKind.BASE,
+        view=DemandViewKind.COHORT,
+        eligible=1000,
+        access_share=Decimal("0.6"),
+        prescribing_share=Decimal("0.2"),
+        treated=treated,
+        patient_months=Decimal("720"),
+        packs=Decimal("720"),
+        net_price_per_pack=Decimal("40000"),
+        revenue=Decimal(revenue),
+        assumption_keys=["price_per_pack"],
+    )
+
+
+def _diff_with_duplicate() -> SnapshotDiff:
+    """C1: копия исследования в другом реестре — ОБЕ записи меняются в срезе B
+    (старт набора), но это одна программа → один сигнал."""
+    diff = SnapshotDiff(from_snapshot="2026-09-30", to_snapshot="2026-10-31")
+    diff.changed = [
+        type(
+            "C",
+            (),
+            {
+                "record_id": "T1a",
+                "source_id": "ctgov",
+                "kind": "trial",
+                "changed_fields": {"status": {"a": "planned", "b": "recruiting"}},
+            },
+        )(),
+        type(
+            "C",
+            (),
+            {
+                "record_id": "T1b",
+                "source_id": "jrct",
+                "kind": "trial",
+                "changed_fields": {"status": {"a": "planned", "b": "recruiting"}},
+            },
+        )(),
+    ]
+    return diff
+
+
+PROGRAM_OF_RECORD = {"T1a": "p-1", "T1b": "p-1"}
+
+
+@pytest.mark.canary
+def test_c1_duplicate_does_not_inflate_signals() -> None:
+    """C1: дубль в другом реестре не раздувает сигналы и выручку."""
+    issue = build_issue(_diff_with_duplicate(), {}, PROGRAM_OF_RECORD)
+    p1_signals = [s for sec in issue.sections.values() for s in sec if s.program_key == "p-1"]
+    assert len(p1_signals) == 1  # один сигнал = одна программа
+    values = load_assumptions("config/calc_defaults.yml")
+    rev1 = compute(values, ScenarioKind.BASE).result.revenue
+    rev2 = compute(values, ScenarioKind.BASE, cohort_key="duplicate-entry").result.revenue
+    assert rev1 == rev2 == Decimal("28800000")
+
+
+@pytest.mark.canary
+def test_c2_nested_cohort_no_growth() -> None:
+    """C2: вложенная когорта не растит итог; дубль подгруппы — ошибка, не удвоение."""
+    from radar.cohort.algebra import CohortNode, disjoint_leaves
+
+    parent = CohortNode(name="mCRPC", features=frozenset({"mcrpc"}), population=1000)
+    res = disjoint_leaves(parent, [CohortNode(name="BRCA+", features=frozenset({"brca"}), population=200)])
+    assert res.leaves_total is not None
+    assert res.leaves_total <= 1000
+    with pytest.raises(ValueError, match="дублируется"):
+        disjoint_leaves(
+            parent,
+            [
+                CohortNode(name="BRCA+", features=frozenset({"brca"}), population=200),
+                CohortNode(name="BRCA+", features=frozenset({"brca"}), population=200),  # дубль записи
+            ],
+        )
+
+
+@pytest.mark.canary
+def test_c3_future_ingest_filtered() -> None:
+    """C3: запись с ingest_date > as_of не влияет на результат (утечка = FAIL)."""
+    from datetime import date
+
+    from contracts.snapshot import SnapshotManifest, SourceRecord
+    from radar.ingest.loader import filter_as_of
+
+    leaked = SourceRecord(
+        record_id="FUTURE-1",
+        source_id="ctgov",
+        kind="trial",
+        payload={"X": 1},
+        provenance={
+            "source_id": "ctgov",
+            "record_locator": "NCT-FUTURE",
+            "ingest_date": "2026-10-05",
+            "raw_sha256": "a" * 64,
+            "snapshot_id": "2026-09-30",
+        },
+    )
+    accepted, leaked_out = filter_as_of([leaked], date(2026, 9, 30))
+    assert accepted == [] and len(leaked_out) == 1  # не влияет на срез A
+    _ = SnapshotManifest  # контракт проверяет snapshot_id == as_of (ADR-0005)
+
+
+@pytest.mark.canary
+def test_c4_negative_outcome_lowers_priority() -> None:
+    """C4: терминация/отзыв строго понижают приоритет с записью причины."""
+    good = decide(
+        DecisionInput(
+            program_key="p-1",
+            cohort_key="c1",
+            demand=_demand(),
+            evidence_comparable="yes",
+            evidence_grade="A",
+            rights_status=RightsStatus.KNOWN,
+        ),
+        RULES,
+    )
+    bad = decide(
+        DecisionInput(
+            program_key="p-1",
+            cohort_key="c1",
+            demand=_demand(),
+            evidence_comparable="yes",
+            evidence_grade="A",
+            rights_status=RightsStatus.KNOWN,
+            reg_event_negative="terminated",
+        ),
+        RULES,
+    )
+    assert priority_lowered(good.action, bad.action)
+    assert "terminated" in bad.primary_basis
+    assert good.action is RecommendationAction.DEVELOP and bad.action is RecommendationAction.DEPRIORITIZE
+
+
+@pytest.mark.canary
+def test_c5_unavailable_source_visible() -> None:
+    """C5: недоступный CN отражён в выпуске и досье, расчёт не «молчит»."""
+    diff = SnapshotDiff(from_snapshot="2026-09-30", to_snapshot="2026-10-31")
+    diff.unavailable_sources = ["nmpa"]
+    issue = build_issue(diff, {}, {})
+    assert "nmpa" in issue.unavailable_sources
+    from pathlib import Path
+
+    from radar.evidence.competitors import build_competitor_map
+
+    res = build_competitor_map(frozenset({"mcrpc"}), [], reference_dir=Path("data/reference-missing"))
+    assert res.rf_data_available is False  # «нет данных по РФ» видно отдельно
+
+
+@pytest.mark.canary
+def test_c7_price_change_invalidates_only_calc_branch() -> None:
+    """C7 (полная, Ф6): смена цены инвалидирует только calc→decide→issue→dossier."""
+    assert invalidation_set("assumptions") == {"calc", "decide", "issue", "dossier"}
+    # и выручка меняется при смене цены, а ER-ветка не зависит
+    values = load_assumptions("config/calc_defaults.yml")
+    values2 = dict(values)
+    values2["price_per_pack"] = values["price_per_pack"].model_copy(update={"base": Decimal("80000")})
+    rev1 = compute(values, ScenarioKind.BASE).result.revenue
+    rev2 = compute(values2, ScenarioKind.BASE).result.revenue
+    assert rev1 == Decimal("28800000")
+    assert rev2 == Decimal("57600000")

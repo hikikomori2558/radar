@@ -75,6 +75,7 @@ ignore = [
     "RUF003",
     "UP046",   # pydantic Generic BaseModel: PEP 695-синтаксис пока не требуем
     "B008",    # typer/fastapi: вызовы в дефолтах аргументов — штатный паттерн
+    "PLC0415", # отложенные импорты — осознанный паттерн CLI/тестов (ADR-0002)
 ]
 
 [tool.ruff.lint.per-file-ignores]

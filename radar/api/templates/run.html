@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="ru">
+<head><meta charset="utf-8"><title>Запуск — Радар</title>
+<style>body{font-family:-apple-system,sans-serif;margin:2rem;background:#0d1b2a;color:#e0e1dd}table{border-collapse:collapse}td,th{border:1px solid #33506a;padding:.4rem .8rem}.ok{color:#7dd87d}.partial{color:#e6c97a}.unavailable{color:#e77}</style></head>
+<body>
+<h1>1. Запуск поиска: {{ from_snapshot }} → {{ to_snapshot }}</h1>
+<h2>Индикаторы источников</h2>
+<table><tr><th>источник</th><th>статус</th></tr>
+{% for s in sources %}<tr><td>{{ s.source_id }}</td><td class="{{ s.status }}">{{ s.status }}</td></tr>{% endfor %}</table>
+<h2>События среза B (первые 10)</h2>
+<table><tr><th>запись</th><th>поле</th><th>было</th><th>стало</th></tr>
+{% for e in events %}<tr><td>{{ e.record_id }}</td><td>{{ e.field }}</td><td>{{ e.was }}</td><td>{{ e.now }}</td></tr>{% endfor %}</table>
+<p><a href="/">← назад</a></p>
+</body></html>
