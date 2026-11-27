@@ -23,7 +23,7 @@ jobs:
         run: uv sync --frozen --all-groups
       - name: PR size guard (рукописный дифф ≤ 450 строк, МП §17.1)
         if: github.event_name == 'pull_request'
-        run: uv run --no-sync python scripts/pr_size_guard.py "$GITHUB_BASE_REF"
+        run: uv run --no-sync python scripts/pr_size_guard.py "origin/$GITHUB_BASE_REF"
       - name: Lint
         run: make lint
       - name: Typecheck

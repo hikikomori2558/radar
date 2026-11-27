@@ -1,0 +1,78 @@
+phase:
+  ctgov:
+    '1': phase1
+    phase 1: phase1
+    1/2: phase1_2
+    phase 1/phase 2: phase1_2
+    '2': phase2
+    phase 2: phase2
+    2/3: phase2_3
+    phase 2/phase 3: phase2_3
+    '3': phase3
+    phase 3: phase3
+    '4': phase4
+    phase 4: phase4
+    '0': early_phase1
+    early phase 1: early_phase1
+    n/a: na
+    phase3: phase3
+    phase2: phase2
+    phase1: phase1
+    phase2_3: phase2_3
+    phase4: phase4
+    phase1_2: phase1_2
+    na: na
+    early_phase1: early_phase1
+  jrct:
+    '1': phase1
+    1/2: phase1_2
+    '2': phase2
+    2/3: phase2_3
+    '3': phase3
+    phase3: phase3
+    phase2: phase2
+    phase1: phase1
+    phase2_3: phase2_3
+    phase4: phase4
+    phase1_2: phase1_2
+    na: na
+    early_phase1: early_phase1
+  jprn:
+    '1': phase1
+    '2': phase2
+    '3': phase3
+    phase3: phase3
+    phase2: phase2
+    phase1: phase1
+    phase2_3: phase2_3
+    phase4: phase4
+    phase1_2: phase1_2
+    na: na
+    early_phase1: early_phase1
+  cde:
+    '1': phase1
+    1/2: phase1_2
+    '2': phase2
+    2/3: phase2_3
+    '3': phase3
+    phase3: phase3
+    phase2: phase2
+    phase1: phase1
+    phase2_3: phase2_3
+    phase4: phase4
+    phase1_2: phase1_2
+    na: na
+    early_phase1: early_phase1
+  chictr:
+    '1': phase1
+    '2': phase2
+    '3': phase3
+    '4': phase4
+    phase3: phase3
+    phase2: phase2
+    phase1: phase1
+    phase2_3: phase2_3
+    phase4: phase4
+    phase1_2: phase1_2
+    na: na
+    early_phase1: early_phase1
