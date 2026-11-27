@@ -1,0 +1,34 @@
+{
+  "$id": "https://radar.local/jsonschema/Program.json",
+  "additionalProperties": false,
+  "description": "Программа = (канон. спонсор, канон. молекула) — единица подсчёта конкуренции.",
+  "properties": {
+    "molecule": {
+      "title": "Molecule",
+      "type": "string"
+    },
+    "program_key": {
+      "title": "Program Key",
+      "type": "string"
+    },
+    "sponsor": {
+      "title": "Sponsor",
+      "type": "string"
+    },
+    "trial_keys": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Trial Keys",
+      "type": "array"
+    }
+  },
+  "required": [
+    "program_key",
+    "sponsor",
+    "molecule",
+    "trial_keys"
+  ],
+  "title": "Program",
+  "type": "object"
+}

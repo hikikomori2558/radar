@@ -1,0 +1,38 @@
+{
+  "$id": "https://radar.local/jsonschema/Lease.json",
+  "additionalProperties": false,
+  "description": "Lease с TTL и heartbeat; повторная выдача по истечении (МП §10.1).",
+  "properties": {
+    "expires_at": {
+      "format": "date-time",
+      "title": "Expires At",
+      "type": "string"
+    },
+    "heartbeat_at": {
+      "format": "date-time",
+      "title": "Heartbeat At",
+      "type": "string"
+    },
+    "job_id": {
+      "title": "Job Id",
+      "type": "string"
+    },
+    "token": {
+      "title": "Token",
+      "type": "string"
+    },
+    "worker_id": {
+      "title": "Worker Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "job_id",
+    "worker_id",
+    "token",
+    "expires_at",
+    "heartbeat_at"
+  ],
+  "title": "Lease",
+  "type": "object"
+}

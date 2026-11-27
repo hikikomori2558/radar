@@ -1,0 +1,223 @@
+{
+  "$defs": {
+    "Candidate_str_": {
+      "additionalProperties": false,
+      "properties": {
+        "provenance": {
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          },
+          "minItems": 1,
+          "title": "Provenance",
+          "type": "array"
+        },
+        "value": {
+          "title": "Value",
+          "type": "string"
+        }
+      },
+      "required": [
+        "value",
+        "provenance"
+      ],
+      "title": "Candidate[str]",
+      "type": "object"
+    },
+    "FieldStatus": {
+      "enum": [
+        "known",
+        "unknown",
+        "conflict",
+        "unavailable"
+      ],
+      "title": "FieldStatus",
+      "type": "string"
+    },
+    "Field_str_": {
+      "additionalProperties": false,
+      "properties": {
+        "candidates": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Candidate_str_"
+          },
+          "title": "Candidates",
+          "type": "array"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Note"
+        },
+        "provenance": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          },
+          "title": "Provenance",
+          "type": "array"
+        },
+        "status": {
+          "$ref": "#/$defs/FieldStatus",
+          "default": "unknown"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        }
+      },
+      "title": "Field[str]",
+      "type": "object"
+    },
+    "Provenance": {
+      "additionalProperties": false,
+      "description": "Полный провенанс записи.\n\nИНВАРИАНТ: event_date / publication_date / ingest_date хранятся раздельно\nи никогда не подменяют друг друга (КС: «требования к проверяемости»).",
+      "properties": {
+        "event_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Event Date"
+        },
+        "ingest_date": {
+          "format": "date",
+          "title": "Ingest Date",
+          "type": "string"
+        },
+        "publication_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Publication Date"
+        },
+        "raw_sha256": {
+          "title": "Raw Sha256",
+          "type": "string"
+        },
+        "record_locator": {
+          "title": "Record Locator",
+          "type": "string"
+        },
+        "snapshot_id": {
+          "title": "Snapshot Id",
+          "type": "string"
+        },
+        "source_id": {
+          "title": "Source Id",
+          "type": "string"
+        },
+        "source_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Url"
+        }
+      },
+      "required": [
+        "source_id",
+        "record_locator",
+        "ingest_date",
+        "raw_sha256",
+        "snapshot_id"
+      ],
+      "title": "Provenance",
+      "type": "object"
+    },
+    "RegEventKind": {
+      "enum": [
+        "submission_public",
+        "submission_accepted",
+        "approval",
+        "new_indication",
+        "refusal",
+        "withdrawal"
+      ],
+      "title": "RegEventKind",
+      "type": "string"
+    },
+    "Region": {
+      "enum": [
+        "US",
+        "JP",
+        "CN",
+        "RU"
+      ],
+      "title": "Region",
+      "type": "string"
+    }
+  },
+  "$id": "https://radar.local/jsonschema/RegEvent.json",
+  "additionalProperties": false,
+  "description": "Регистрационное событие US/JP/CN (КС слайд 10: подача, принятие,\nодобрение, новое показание, отказ, отзыв).",
+  "properties": {
+    "event_id": {
+      "title": "Event Id",
+      "type": "string"
+    },
+    "indication": {
+      "$ref": "#/$defs/Field_str_"
+    },
+    "kind": {
+      "$ref": "#/$defs/RegEventKind"
+    },
+    "molecule": {
+      "title": "Molecule",
+      "type": "string"
+    },
+    "pathway": {
+      "$ref": "#/$defs/Field_str_"
+    },
+    "provenance": {
+      "$ref": "#/$defs/Provenance"
+    },
+    "region": {
+      "$ref": "#/$defs/Region"
+    }
+  },
+  "required": [
+    "event_id",
+    "molecule",
+    "region",
+    "kind",
+    "indication",
+    "pathway",
+    "provenance"
+  ],
+  "title": "RegEvent",
+  "type": "object"
+}

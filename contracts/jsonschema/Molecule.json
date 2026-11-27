@@ -1,0 +1,406 @@
+{
+  "$defs": {
+    "Candidate_Modality_": {
+      "additionalProperties": false,
+      "properties": {
+        "provenance": {
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          },
+          "minItems": 1,
+          "title": "Provenance",
+          "type": "array"
+        },
+        "value": {
+          "$ref": "#/$defs/Modality"
+        }
+      },
+      "required": [
+        "value",
+        "provenance"
+      ],
+      "title": "Candidate[Modality]",
+      "type": "object"
+    },
+    "Candidate_list_str__": {
+      "additionalProperties": false,
+      "properties": {
+        "provenance": {
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          },
+          "minItems": 1,
+          "title": "Provenance",
+          "type": "array"
+        },
+        "value": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Value",
+          "type": "array"
+        }
+      },
+      "required": [
+        "value",
+        "provenance"
+      ],
+      "title": "Candidate[list[str]]",
+      "type": "object"
+    },
+    "FieldStatus": {
+      "enum": [
+        "known",
+        "unknown",
+        "conflict",
+        "unavailable"
+      ],
+      "title": "FieldStatus",
+      "type": "string"
+    },
+    "Field_Modality_": {
+      "additionalProperties": false,
+      "properties": {
+        "candidates": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Candidate_Modality_"
+          },
+          "title": "Candidates",
+          "type": "array"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Note"
+        },
+        "provenance": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          },
+          "title": "Provenance",
+          "type": "array"
+        },
+        "status": {
+          "$ref": "#/$defs/FieldStatus",
+          "default": "unknown"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Modality"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "Field[Modality]",
+      "type": "object"
+    },
+    "Field_list_str__": {
+      "additionalProperties": false,
+      "properties": {
+        "candidates": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Candidate_list_str__"
+          },
+          "title": "Candidates",
+          "type": "array"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Note"
+        },
+        "provenance": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          },
+          "title": "Provenance",
+          "type": "array"
+        },
+        "status": {
+          "$ref": "#/$defs/FieldStatus",
+          "default": "unknown"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        }
+      },
+      "title": "Field[list[str]]",
+      "type": "object"
+    },
+    "Modality": {
+      "enum": [
+        "small_molecule",
+        "antibody",
+        "adc",
+        "bispecific",
+        "cell_therapy",
+        "gene_therapy",
+        "radioligand",
+        "vaccine",
+        "peptide",
+        "other",
+        "unknown"
+      ],
+      "title": "Modality",
+      "type": "string"
+    },
+    "NameVariant": {
+      "additionalProperties": false,
+      "description": "Вариант названия: INN, код разработки, торговое, CAS/UNII/ChEMBL, другие.",
+      "properties": {
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "lang": {
+          "title": "Lang",
+          "type": "string"
+        },
+        "provenance": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          },
+          "title": "Provenance",
+          "type": "array"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "lang",
+        "kind"
+      ],
+      "title": "NameVariant",
+      "type": "object"
+    },
+    "Provenance": {
+      "additionalProperties": false,
+      "description": "Полный провенанс записи.\n\nИНВАРИАНТ: event_date / publication_date / ingest_date хранятся раздельно\nи никогда не подменяют друг друга (КС: «требования к проверяемости»).",
+      "properties": {
+        "event_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Event Date"
+        },
+        "ingest_date": {
+          "format": "date",
+          "title": "Ingest Date",
+          "type": "string"
+        },
+        "publication_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Publication Date"
+        },
+        "raw_sha256": {
+          "title": "Raw Sha256",
+          "type": "string"
+        },
+        "record_locator": {
+          "title": "Record Locator",
+          "type": "string"
+        },
+        "snapshot_id": {
+          "title": "Snapshot Id",
+          "type": "string"
+        },
+        "source_id": {
+          "title": "Source Id",
+          "type": "string"
+        },
+        "source_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Url"
+        }
+      },
+      "required": [
+        "source_id",
+        "record_locator",
+        "ingest_date",
+        "raw_sha256",
+        "snapshot_id"
+      ],
+      "title": "Provenance",
+      "type": "object"
+    },
+    "ResolutionBasis": {
+      "description": "Основание слияния/связывания сущностей (МП §S2).",
+      "enum": [
+        "rule_id",
+        "rule_inn",
+        "rule_unii_cas_chembl",
+        "net_score",
+        "manual_review"
+      ],
+      "title": "ResolutionBasis",
+      "type": "string"
+    },
+    "ResolutionEvidence": {
+      "additionalProperties": false,
+      "description": "ПОЧЕМУ две записи слиты (МП §S2: нельзя сливать по одному косинусу).",
+      "properties": {
+        "basis": {
+          "$ref": "#/$defs/ResolutionBasis"
+        },
+        "net_model_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Net Model Version"
+        },
+        "net_score": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Net Score"
+        },
+        "provenance": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          },
+          "title": "Provenance",
+          "type": "array"
+        },
+        "rule_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rule Id"
+        }
+      },
+      "required": [
+        "basis"
+      ],
+      "title": "ResolutionEvidence",
+      "type": "object"
+    }
+  },
+  "$id": "https://radar.local/jsonschema/Molecule.json",
+  "additionalProperties": false,
+  "description": "Каноническая молекула / клеточный продукт.",
+  "properties": {
+    "merged_from": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Merged From",
+      "type": "array"
+    },
+    "modality": {
+      "$ref": "#/$defs/Field_Modality_"
+    },
+    "mol_id": {
+      "title": "Mol Id",
+      "type": "string"
+    },
+    "names": {
+      "items": {
+        "$ref": "#/$defs/NameVariant"
+      },
+      "title": "Names",
+      "type": "array"
+    },
+    "resolution_evidence": {
+      "items": {
+        "$ref": "#/$defs/ResolutionEvidence"
+      },
+      "title": "Resolution Evidence",
+      "type": "array"
+    },
+    "targets": {
+      "$ref": "#/$defs/Field_list_str__"
+    }
+  },
+  "required": [
+    "mol_id",
+    "names",
+    "modality",
+    "targets",
+    "merged_from",
+    "resolution_evidence"
+  ],
+  "title": "Molecule",
+  "type": "object"
+}

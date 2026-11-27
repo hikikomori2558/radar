@@ -1,0 +1,147 @@
+{
+  "$defs": {
+    "DemandViewKind": {
+      "description": "ДВА ПРЕДСТАВЛЕНИЯ, чётко разделённых (МП §S7) — иначе будут спорить о 720.",
+      "enum": [
+        "cohort",
+        "calendar"
+      ],
+      "title": "DemandViewKind",
+      "type": "string"
+    },
+    "ScenarioKind": {
+      "enum": [
+        "low",
+        "base",
+        "high"
+      ],
+      "title": "ScenarioKind",
+      "type": "string"
+    }
+  },
+  "$id": "https://radar.local/jsonschema/DemandResult.json",
+  "additionalProperties": false,
+  "description": "Итог расчёта по когорте: воронка → упаковки → выручка (достижимая).",
+  "properties": {
+    "access_share": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "title": "Access Share"
+    },
+    "assumption_keys": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Assumption Keys",
+      "type": "array"
+    },
+    "cohort_key": {
+      "title": "Cohort Key",
+      "type": "string"
+    },
+    "eligible": {
+      "title": "Eligible",
+      "type": "integer"
+    },
+    "missing_inputs": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Missing Inputs",
+      "type": "array"
+    },
+    "net_price_per_pack": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "title": "Net Price Per Pack"
+    },
+    "not_defined": {
+      "default": false,
+      "title": "Not Defined",
+      "type": "boolean"
+    },
+    "packs": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "title": "Packs"
+    },
+    "patient_months": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "title": "Patient Months"
+    },
+    "prescribing_share": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "title": "Prescribing Share"
+    },
+    "revenue": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "title": "Revenue"
+    },
+    "scenario": {
+      "$ref": "#/$defs/ScenarioKind"
+    },
+    "treated": {
+      "title": "Treated",
+      "type": "integer"
+    },
+    "view": {
+      "$ref": "#/$defs/DemandViewKind"
+    }
+  },
+  "required": [
+    "cohort_key",
+    "scenario",
+    "view",
+    "eligible",
+    "access_share",
+    "prescribing_share",
+    "treated",
+    "patient_months",
+    "packs",
+    "net_price_per_pack",
+    "revenue",
+    "assumption_keys"
+  ],
+  "title": "DemandResult",
+  "type": "object"
+}

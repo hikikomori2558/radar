@@ -1,0 +1,145 @@
+{
+  "$defs": {
+    "Provenance": {
+      "additionalProperties": false,
+      "description": "Полный провенанс записи.\n\nИНВАРИАНТ: event_date / publication_date / ingest_date хранятся раздельно\nи никогда не подменяют друг друга (КС: «требования к проверяемости»).",
+      "properties": {
+        "event_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Event Date"
+        },
+        "ingest_date": {
+          "format": "date",
+          "title": "Ingest Date",
+          "type": "string"
+        },
+        "publication_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Publication Date"
+        },
+        "raw_sha256": {
+          "title": "Raw Sha256",
+          "type": "string"
+        },
+        "record_locator": {
+          "title": "Record Locator",
+          "type": "string"
+        },
+        "snapshot_id": {
+          "title": "Snapshot Id",
+          "type": "string"
+        },
+        "source_id": {
+          "title": "Source Id",
+          "type": "string"
+        },
+        "source_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Url"
+        }
+      },
+      "required": [
+        "source_id",
+        "record_locator",
+        "ingest_date",
+        "raw_sha256",
+        "snapshot_id"
+      ],
+      "title": "Provenance",
+      "type": "object"
+    }
+  },
+  "$id": "https://radar.local/jsonschema/EnrichmentFact.json",
+  "additionalProperties": false,
+  "properties": {
+    "computed_at": {
+      "format": "date-time",
+      "title": "Computed At",
+      "type": "string"
+    },
+    "key": {
+      "title": "Key",
+      "type": "string"
+    },
+    "kind": {
+      "enum": [
+        "COMPUTED",
+        "EXTERNAL"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "method": {
+      "title": "Method",
+      "type": "string"
+    },
+    "mol_id": {
+      "title": "Mol Id",
+      "type": "string"
+    },
+    "provenance": {
+      "items": {
+        "$ref": "#/$defs/Provenance"
+      },
+      "title": "Provenance",
+      "type": "array"
+    },
+    "tool_version": {
+      "title": "Tool Version",
+      "type": "string"
+    },
+    "unit": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Unit"
+    },
+    "value": {
+      "title": "Value"
+    }
+  },
+  "required": [
+    "mol_id",
+    "key",
+    "value",
+    "unit",
+    "method",
+    "tool_version",
+    "computed_at",
+    "provenance",
+    "kind"
+  ],
+  "title": "EnrichmentFact",
+  "type": "object"
+}

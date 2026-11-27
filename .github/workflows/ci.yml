@@ -1,0 +1,36 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - name: Sync environment
+        run: uv sync --frozen --all-groups
+      - name: PR size guard (рукописный дифф ≤ 450 строк, МП §17.1)
+        if: github.event_name == 'pull_request'
+        run: uv run --no-sync python scripts/pr_size_guard.py "$GITHUB_BASE_REF"
+      - name: Lint
+        run: make lint
+      - name: Typecheck
+        run: make typecheck
+      - name: Tests (включая канарейки C1–C7)
+        run: make test
+      - name: Determinism — двойной прогон даёт одинаковые хэши
+        run: |
+          uv run --no-sync python scripts/determinism_check.py
+          uv run --no-sync python scripts/determinism_check.py

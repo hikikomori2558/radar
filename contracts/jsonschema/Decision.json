@@ -1,0 +1,219 @@
+{
+  "$defs": {
+    "ActionJustification": {
+      "additionalProperties": false,
+      "description": "Состав обоснования по стратегии (КС слайд 9: что требуется обосновать).",
+      "properties": {
+        "develop": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Develop"
+        },
+        "license": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "License"
+        },
+        "manufacture": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Manufacture"
+        },
+        "source_ids": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Source Ids",
+          "type": "array"
+        }
+      },
+      "title": "ActionJustification",
+      "type": "object"
+    },
+    "Provenance": {
+      "additionalProperties": false,
+      "description": "Полный провенанс записи.\n\nИНВАРИАНТ: event_date / publication_date / ingest_date хранятся раздельно\nи никогда не подменяют друг друга (КС: «требования к проверяемости»).",
+      "properties": {
+        "event_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Event Date"
+        },
+        "ingest_date": {
+          "format": "date",
+          "title": "Ingest Date",
+          "type": "string"
+        },
+        "publication_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Publication Date"
+        },
+        "raw_sha256": {
+          "title": "Raw Sha256",
+          "type": "string"
+        },
+        "record_locator": {
+          "title": "Record Locator",
+          "type": "string"
+        },
+        "snapshot_id": {
+          "title": "Snapshot Id",
+          "type": "string"
+        },
+        "source_id": {
+          "title": "Source Id",
+          "type": "string"
+        },
+        "source_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Url"
+        }
+      },
+      "required": [
+        "source_id",
+        "record_locator",
+        "ingest_date",
+        "raw_sha256",
+        "snapshot_id"
+      ],
+      "title": "Provenance",
+      "type": "object"
+    },
+    "RecommendationAction": {
+      "enum": [
+        "develop",
+        "license",
+        "manufacture",
+        "watch",
+        "deprioritize"
+      ],
+      "title": "RecommendationAction",
+      "type": "string"
+    }
+  },
+  "$id": "https://radar.local/jsonschema/Decision.json",
+  "additionalProperties": false,
+  "description": "Выход S8. Все четыре поля ОБЯЗАТЕЛЬНЫ; WATCH и DEPRIORITIZE —\nполноценные результаты (МП §S8, КС слайд 9).",
+  "properties": {
+    "action": {
+      "$ref": "#/$defs/RecommendationAction"
+    },
+    "cohort_key": {
+      "title": "Cohort Key",
+      "type": "string"
+    },
+    "includes_clinical_uncertainty": {
+      "title": "Includes Clinical Uncertainty",
+      "type": "boolean"
+    },
+    "includes_launch_year": {
+      "title": "Includes Launch Year",
+      "type": "boolean"
+    },
+    "includes_rights_limits": {
+      "title": "Includes Rights Limits",
+      "type": "boolean"
+    },
+    "justification": {
+      "$ref": "#/$defs/ActionJustification"
+    },
+    "limited_by_unknown_profile": {
+      "default": false,
+      "title": "Limited By Unknown Profile",
+      "type": "boolean"
+    },
+    "primary_basis": {
+      "title": "Primary Basis",
+      "type": "string"
+    },
+    "primary_risk": {
+      "title": "Primary Risk",
+      "type": "string"
+    },
+    "program_key": {
+      "title": "Program Key",
+      "type": "string"
+    },
+    "provenance": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Provenance"
+      },
+      "title": "Provenance",
+      "type": "array"
+    },
+    "revisit_condition": {
+      "title": "Revisit Condition",
+      "type": "string"
+    },
+    "triggered_rule_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Triggered Rule Ids",
+      "type": "array"
+    }
+  },
+  "required": [
+    "program_key",
+    "cohort_key",
+    "action",
+    "primary_basis",
+    "primary_risk",
+    "revisit_condition",
+    "triggered_rule_ids",
+    "justification",
+    "includes_launch_year",
+    "includes_clinical_uncertainty",
+    "includes_rights_limits"
+  ],
+  "title": "Decision",
+  "type": "object"
+}

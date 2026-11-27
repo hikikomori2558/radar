@@ -1,0 +1,26 @@
+{
+  "$id": "https://radar.local/jsonschema/ProvenanceRef.json",
+  "additionalProperties": false,
+  "description": "Ссылка на запись-источник (короткая форма для связей внутри сущностей).",
+  "properties": {
+    "record_locator": {
+      "title": "Record Locator",
+      "type": "string"
+    },
+    "snapshot_id": {
+      "title": "Snapshot Id",
+      "type": "string"
+    },
+    "source_id": {
+      "title": "Source Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "source_id",
+    "record_locator",
+    "snapshot_id"
+  ],
+  "title": "ProvenanceRef",
+  "type": "object"
+}

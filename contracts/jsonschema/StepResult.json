@@ -1,0 +1,59 @@
+{
+  "$defs": {
+    "ArtifactRef": {
+      "additionalProperties": false,
+      "description": "Content-addressed ссылка на артефакт шага.",
+      "properties": {
+        "hash": {
+          "title": "Hash",
+          "type": "string"
+        },
+        "step_name": {
+          "title": "Step Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "step_name",
+        "hash"
+      ],
+      "title": "ArtifactRef",
+      "type": "object"
+    }
+  },
+  "$id": "https://radar.local/jsonschema/StepResult.json",
+  "additionalProperties": false,
+  "description": "Результат шага: артефакты content-addressed, только append.",
+  "properties": {
+    "job_id": {
+      "title": "Job Id",
+      "type": "string"
+    },
+    "outputs": {
+      "items": {
+        "$ref": "#/$defs/ArtifactRef"
+      },
+      "title": "Outputs",
+      "type": "array"
+    },
+    "stats": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "default": {},
+      "title": "Stats",
+      "type": "object"
+    },
+    "wall_seconds": {
+      "title": "Wall Seconds",
+      "type": "number"
+    }
+  },
+  "required": [
+    "job_id",
+    "outputs",
+    "wall_seconds"
+  ],
+  "title": "StepResult",
+  "type": "object"
+}

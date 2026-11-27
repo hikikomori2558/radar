@@ -1,0 +1,81 @@
+{
+  "$defs": {
+    "ArtifactRef": {
+      "additionalProperties": false,
+      "description": "Content-addressed ссылка на артефакт шага.",
+      "properties": {
+        "hash": {
+          "title": "Hash",
+          "type": "string"
+        },
+        "step_name": {
+          "title": "Step Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "step_name",
+        "hash"
+      ],
+      "title": "ArtifactRef",
+      "type": "object"
+    },
+    "Capability": {
+      "description": "Возможности воркера — роутинг по возможностям, не «именам машин» (МП §10.1).",
+      "enum": [
+        "cpu",
+        "accel",
+        "io",
+        "verifier",
+        "full_golden"
+      ],
+      "title": "Capability",
+      "type": "string"
+    }
+  },
+  "$id": "https://radar.local/jsonschema/StepSpec.json",
+  "additionalProperties": false,
+  "description": "Описание шага DAG.",
+  "properties": {
+    "config_hash": {
+      "title": "Config Hash",
+      "type": "string"
+    },
+    "fn_module": {
+      "title": "Fn Module",
+      "type": "string"
+    },
+    "fn_name": {
+      "title": "Fn Name",
+      "type": "string"
+    },
+    "inputs": {
+      "items": {
+        "$ref": "#/$defs/ArtifactRef"
+      },
+      "title": "Inputs",
+      "type": "array"
+    },
+    "name": {
+      "title": "Name",
+      "type": "string"
+    },
+    "requires": {
+      "items": {
+        "$ref": "#/$defs/Capability"
+      },
+      "title": "Requires",
+      "type": "array"
+    }
+  },
+  "required": [
+    "name",
+    "requires",
+    "inputs",
+    "config_hash",
+    "fn_module",
+    "fn_name"
+  ],
+  "title": "StepSpec",
+  "type": "object"
+}

@@ -1,0 +1,77 @@
+{
+  "$defs": {
+    "SourceStatus": {
+      "enum": [
+        "ok",
+        "partial",
+        "unavailable"
+      ],
+      "title": "SourceStatus",
+      "type": "string"
+    }
+  },
+  "$id": "https://radar.local/jsonschema/SnapshotSource.json",
+  "additionalProperties": false,
+  "description": "Строка sources[] в manifest.json.",
+  "properties": {
+    "coverage_from": {
+      "anyOf": [
+        {
+          "format": "date",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Coverage From"
+    },
+    "coverage_to": {
+      "anyOf": [
+        {
+          "format": "date",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Coverage To"
+    },
+    "file_sha256": {
+      "title": "File Sha256",
+      "type": "string"
+    },
+    "how_obtained": {
+      "title": "How Obtained",
+      "type": "string"
+    },
+    "record_count": {
+      "title": "Record Count",
+      "type": "integer"
+    },
+    "source_id": {
+      "title": "Source Id",
+      "type": "string"
+    },
+    "status": {
+      "$ref": "#/$defs/SourceStatus"
+    },
+    "tool_version": {
+      "title": "Tool Version",
+      "type": "string"
+    }
+  },
+  "required": [
+    "source_id",
+    "coverage_from",
+    "coverage_to",
+    "status",
+    "record_count",
+    "file_sha256",
+    "how_obtained",
+    "tool_version"
+  ],
+  "title": "SnapshotSource",
+  "type": "object"
+}

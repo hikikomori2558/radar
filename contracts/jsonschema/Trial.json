@@ -1,0 +1,1110 @@
+{
+  "$defs": {
+    "Candidate_Design_": {
+      "additionalProperties": false,
+      "properties": {
+        "provenance": {
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          },
+          "minItems": 1,
+          "title": "Provenance",
+          "type": "array"
+        },
+        "value": {
+          "$ref": "#/$defs/Design"
+        }
+      },
+      "required": [
+        "value",
+        "provenance"
+      ],
+      "title": "Candidate[Design]",
+      "type": "object"
+    },
+    "Candidate_PhaseCode_": {
+      "additionalProperties": false,
+      "properties": {
+        "provenance": {
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          },
+          "minItems": 1,
+          "title": "Provenance",
+          "type": "array"
+        },
+        "value": {
+          "$ref": "#/$defs/PhaseCode"
+        }
+      },
+      "required": [
+        "value",
+        "provenance"
+      ],
+      "title": "Candidate[PhaseCode]",
+      "type": "object"
+    },
+    "Candidate_ResultsSummary_": {
+      "additionalProperties": false,
+      "properties": {
+        "provenance": {
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          },
+          "minItems": 1,
+          "title": "Provenance",
+          "type": "array"
+        },
+        "value": {
+          "$ref": "#/$defs/ResultsSummary"
+        }
+      },
+      "required": [
+        "value",
+        "provenance"
+      ],
+      "title": "Candidate[ResultsSummary]",
+      "type": "object"
+    },
+    "Candidate_TrialStatus_": {
+      "additionalProperties": false,
+      "properties": {
+        "provenance": {
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          },
+          "minItems": 1,
+          "title": "Provenance",
+          "type": "array"
+        },
+        "value": {
+          "$ref": "#/$defs/TrialStatus"
+        }
+      },
+      "required": [
+        "value",
+        "provenance"
+      ],
+      "title": "Candidate[TrialStatus]",
+      "type": "object"
+    },
+    "Candidate_bool_": {
+      "additionalProperties": false,
+      "properties": {
+        "provenance": {
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          },
+          "minItems": 1,
+          "title": "Provenance",
+          "type": "array"
+        },
+        "value": {
+          "title": "Value",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "value",
+        "provenance"
+      ],
+      "title": "Candidate[bool]",
+      "type": "object"
+    },
+    "Candidate_date_": {
+      "additionalProperties": false,
+      "properties": {
+        "provenance": {
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          },
+          "minItems": 1,
+          "title": "Provenance",
+          "type": "array"
+        },
+        "value": {
+          "format": "date",
+          "title": "Value",
+          "type": "string"
+        }
+      },
+      "required": [
+        "value",
+        "provenance"
+      ],
+      "title": "Candidate[date]",
+      "type": "object"
+    },
+    "Candidate_int_": {
+      "additionalProperties": false,
+      "properties": {
+        "provenance": {
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          },
+          "minItems": 1,
+          "title": "Provenance",
+          "type": "array"
+        },
+        "value": {
+          "title": "Value",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "value",
+        "provenance"
+      ],
+      "title": "Candidate[int]",
+      "type": "object"
+    },
+    "Candidate_list_Endpoint__": {
+      "additionalProperties": false,
+      "properties": {
+        "provenance": {
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          },
+          "minItems": 1,
+          "title": "Provenance",
+          "type": "array"
+        },
+        "value": {
+          "items": {
+            "$ref": "#/$defs/Endpoint"
+          },
+          "title": "Value",
+          "type": "array"
+        }
+      },
+      "required": [
+        "value",
+        "provenance"
+      ],
+      "title": "Candidate[list[Endpoint]]",
+      "type": "object"
+    },
+    "Candidate_list_str__": {
+      "additionalProperties": false,
+      "properties": {
+        "provenance": {
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          },
+          "minItems": 1,
+          "title": "Provenance",
+          "type": "array"
+        },
+        "value": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Value",
+          "type": "array"
+        }
+      },
+      "required": [
+        "value",
+        "provenance"
+      ],
+      "title": "Candidate[list[str]]",
+      "type": "object"
+    },
+    "Candidate_str_": {
+      "additionalProperties": false,
+      "properties": {
+        "provenance": {
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          },
+          "minItems": 1,
+          "title": "Provenance",
+          "type": "array"
+        },
+        "value": {
+          "title": "Value",
+          "type": "string"
+        }
+      },
+      "required": [
+        "value",
+        "provenance"
+      ],
+      "title": "Candidate[str]",
+      "type": "object"
+    },
+    "Design": {
+      "additionalProperties": false,
+      "description": "Дизайн исследования — основа грейда доказательств (МП §S5).",
+      "properties": {
+        "arms": {
+          "$ref": "#/$defs/Field_int_"
+        },
+        "blinding": {
+          "$ref": "#/$defs/Field_str_"
+        },
+        "control": {
+          "$ref": "#/$defs/Field_str_"
+        },
+        "n_planned": {
+          "$ref": "#/$defs/Field_int_"
+        },
+        "randomized": {
+          "$ref": "#/$defs/Field_bool_"
+        }
+      },
+      "required": [
+        "randomized",
+        "blinding",
+        "control",
+        "arms",
+        "n_planned"
+      ],
+      "title": "Design",
+      "type": "object"
+    },
+    "Endpoint": {
+      "additionalProperties": false,
+      "properties": {
+        "definition": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Definition"
+        },
+        "kind": {
+          "$ref": "#/$defs/EndpointType"
+        },
+        "provenance": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          },
+          "title": "Provenance",
+          "type": "array"
+        },
+        "role": {
+          "title": "Role",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "role"
+      ],
+      "title": "Endpoint",
+      "type": "object"
+    },
+    "EndpointType": {
+      "description": "Типы конечных точек несопоставимы между собой (МП §S5, КС слайд 8).",
+      "enum": [
+        "os",
+        "pfs",
+        "rpfs",
+        "orr",
+        "psa50",
+        "psa90",
+        "other",
+        "unknown"
+      ],
+      "title": "EndpointType",
+      "type": "string"
+    },
+    "FieldStatus": {
+      "enum": [
+        "known",
+        "unknown",
+        "conflict",
+        "unavailable"
+      ],
+      "title": "FieldStatus",
+      "type": "string"
+    },
+    "Field_Design_": {
+      "additionalProperties": false,
+      "properties": {
+        "candidates": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Candidate_Design_"
+          },
+          "title": "Candidates",
+          "type": "array"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Note"
+        },
+        "provenance": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          },
+          "title": "Provenance",
+          "type": "array"
+        },
+        "status": {
+          "$ref": "#/$defs/FieldStatus",
+          "default": "unknown"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Design"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "Field[Design]",
+      "type": "object"
+    },
+    "Field_PhaseCode_": {
+      "additionalProperties": false,
+      "properties": {
+        "candidates": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Candidate_PhaseCode_"
+          },
+          "title": "Candidates",
+          "type": "array"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Note"
+        },
+        "provenance": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          },
+          "title": "Provenance",
+          "type": "array"
+        },
+        "status": {
+          "$ref": "#/$defs/FieldStatus",
+          "default": "unknown"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PhaseCode"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "Field[PhaseCode]",
+      "type": "object"
+    },
+    "Field_ResultsSummary_": {
+      "additionalProperties": false,
+      "properties": {
+        "candidates": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Candidate_ResultsSummary_"
+          },
+          "title": "Candidates",
+          "type": "array"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Note"
+        },
+        "provenance": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          },
+          "title": "Provenance",
+          "type": "array"
+        },
+        "status": {
+          "$ref": "#/$defs/FieldStatus",
+          "default": "unknown"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ResultsSummary"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "Field[ResultsSummary]",
+      "type": "object"
+    },
+    "Field_TrialStatus_": {
+      "additionalProperties": false,
+      "properties": {
+        "candidates": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Candidate_TrialStatus_"
+          },
+          "title": "Candidates",
+          "type": "array"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Note"
+        },
+        "provenance": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          },
+          "title": "Provenance",
+          "type": "array"
+        },
+        "status": {
+          "$ref": "#/$defs/FieldStatus",
+          "default": "unknown"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TrialStatus"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "Field[TrialStatus]",
+      "type": "object"
+    },
+    "Field_bool_": {
+      "additionalProperties": false,
+      "properties": {
+        "candidates": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Candidate_bool_"
+          },
+          "title": "Candidates",
+          "type": "array"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Note"
+        },
+        "provenance": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          },
+          "title": "Provenance",
+          "type": "array"
+        },
+        "status": {
+          "$ref": "#/$defs/FieldStatus",
+          "default": "unknown"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        }
+      },
+      "title": "Field[bool]",
+      "type": "object"
+    },
+    "Field_date_": {
+      "additionalProperties": false,
+      "properties": {
+        "candidates": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Candidate_date_"
+          },
+          "title": "Candidates",
+          "type": "array"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Note"
+        },
+        "provenance": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          },
+          "title": "Provenance",
+          "type": "array"
+        },
+        "status": {
+          "$ref": "#/$defs/FieldStatus",
+          "default": "unknown"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        }
+      },
+      "title": "Field[date]",
+      "type": "object"
+    },
+    "Field_int_": {
+      "additionalProperties": false,
+      "properties": {
+        "candidates": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Candidate_int_"
+          },
+          "title": "Candidates",
+          "type": "array"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Note"
+        },
+        "provenance": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          },
+          "title": "Provenance",
+          "type": "array"
+        },
+        "status": {
+          "$ref": "#/$defs/FieldStatus",
+          "default": "unknown"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        }
+      },
+      "title": "Field[int]",
+      "type": "object"
+    },
+    "Field_list_Endpoint__": {
+      "additionalProperties": false,
+      "properties": {
+        "candidates": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Candidate_list_Endpoint__"
+          },
+          "title": "Candidates",
+          "type": "array"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Note"
+        },
+        "provenance": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          },
+          "title": "Provenance",
+          "type": "array"
+        },
+        "status": {
+          "$ref": "#/$defs/FieldStatus",
+          "default": "unknown"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/Endpoint"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        }
+      },
+      "title": "Field[list[Endpoint]]",
+      "type": "object"
+    },
+    "Field_list_str__": {
+      "additionalProperties": false,
+      "properties": {
+        "candidates": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Candidate_list_str__"
+          },
+          "title": "Candidates",
+          "type": "array"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Note"
+        },
+        "provenance": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          },
+          "title": "Provenance",
+          "type": "array"
+        },
+        "status": {
+          "$ref": "#/$defs/FieldStatus",
+          "default": "unknown"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        }
+      },
+      "title": "Field[list[str]]",
+      "type": "object"
+    },
+    "Field_str_": {
+      "additionalProperties": false,
+      "properties": {
+        "candidates": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Candidate_str_"
+          },
+          "title": "Candidates",
+          "type": "array"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Note"
+        },
+        "provenance": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          },
+          "title": "Provenance",
+          "type": "array"
+        },
+        "status": {
+          "$ref": "#/$defs/FieldStatus",
+          "default": "unknown"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        }
+      },
+      "title": "Field[str]",
+      "type": "object"
+    },
+    "PhaseCode": {
+      "description": "Совмещённые фазы СОХРАНЯЮТСЯ как есть (требование кейса), не схлопываются.",
+      "enum": [
+        "early_phase1",
+        "phase1",
+        "phase1_2",
+        "phase2",
+        "phase2_3",
+        "phase3",
+        "phase4",
+        "na"
+      ],
+      "title": "PhaseCode",
+      "type": "string"
+    },
+    "Provenance": {
+      "additionalProperties": false,
+      "description": "Полный провенанс записи.\n\nИНВАРИАНТ: event_date / publication_date / ingest_date хранятся раздельно\nи никогда не подменяют друг друга (КС: «требования к проверяемости»).",
+      "properties": {
+        "event_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Event Date"
+        },
+        "ingest_date": {
+          "format": "date",
+          "title": "Ingest Date",
+          "type": "string"
+        },
+        "publication_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Publication Date"
+        },
+        "raw_sha256": {
+          "title": "Raw Sha256",
+          "type": "string"
+        },
+        "record_locator": {
+          "title": "Record Locator",
+          "type": "string"
+        },
+        "snapshot_id": {
+          "title": "Snapshot Id",
+          "type": "string"
+        },
+        "source_id": {
+          "title": "Source Id",
+          "type": "string"
+        },
+        "source_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Url"
+        }
+      },
+      "required": [
+        "source_id",
+        "record_locator",
+        "ingest_date",
+        "raw_sha256",
+        "snapshot_id"
+      ],
+      "title": "Provenance",
+      "type": "object"
+    },
+    "RegistryId": {
+      "additionalProperties": false,
+      "description": "Идентификатор записи в реестре (NCT..., jRCT..., CTR...).",
+      "properties": {
+        "kind": {
+          "default": "primary",
+          "title": "Kind",
+          "type": "string"
+        },
+        "registry_code": {
+          "title": "Registry Code",
+          "type": "string"
+        },
+        "source_id": {
+          "title": "Source Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source_id",
+        "registry_code"
+      ],
+      "title": "RegistryId",
+      "type": "object"
+    },
+    "ResultsSummary": {
+      "additionalProperties": false,
+      "description": "Результаты ТОЛЬКО из источника; направление не выводится моделью (МП П1).",
+      "properties": {
+        "analysis_date": {
+          "$ref": "#/$defs/Field_date_"
+        },
+        "denominator": {
+          "$ref": "#/$defs/Field_int_"
+        },
+        "direction": {
+          "$ref": "#/$defs/Field_str_"
+        },
+        "narrative": {
+          "$ref": "#/$defs/Field_str_"
+        },
+        "provenance": {
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          },
+          "title": "Provenance",
+          "type": "array"
+        }
+      },
+      "required": [
+        "direction",
+        "narrative",
+        "denominator",
+        "analysis_date",
+        "provenance"
+      ],
+      "title": "ResultsSummary",
+      "type": "object"
+    },
+    "TrialDates": {
+      "additionalProperties": false,
+      "description": "Даты исследования — раздельно (П4 / КС проверяемость).",
+      "properties": {
+        "completion": {
+          "$ref": "#/$defs/Field_date_"
+        },
+        "primary_completion": {
+          "$ref": "#/$defs/Field_date_"
+        },
+        "results_posted": {
+          "$ref": "#/$defs/Field_date_"
+        },
+        "start": {
+          "$ref": "#/$defs/Field_date_"
+        }
+      },
+      "required": [
+        "start",
+        "primary_completion",
+        "completion",
+        "results_posted"
+      ],
+      "title": "TrialDates",
+      "type": "object"
+    },
+    "TrialStatus": {
+      "enum": [
+        "planned",
+        "recruiting",
+        "active",
+        "completed",
+        "terminated",
+        "withdrawn",
+        "suspended",
+        "unknown"
+      ],
+      "title": "TrialStatus",
+      "type": "string"
+    }
+  },
+  "$id": "https://radar.local/jsonschema/Trial.json",
+  "additionalProperties": false,
+  "description": "Каноническое исследование (кластер записей одного реального КИ).",
+  "properties": {
+    "conditions": {
+      "$ref": "#/$defs/Field_list_str__"
+    },
+    "dates": {
+      "$ref": "#/$defs/TrialDates"
+    },
+    "design": {
+      "$ref": "#/$defs/Field_Design_"
+    },
+    "eligibility_text": {
+      "$ref": "#/$defs/Field_str_"
+    },
+    "endpoints": {
+      "$ref": "#/$defs/Field_list_Endpoint__"
+    },
+    "enrollment": {
+      "$ref": "#/$defs/Field_int_"
+    },
+    "molecules": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Molecules",
+      "type": "array"
+    },
+    "phase": {
+      "$ref": "#/$defs/Field_PhaseCode_"
+    },
+    "program_key": {
+      "title": "Program Key",
+      "type": "string"
+    },
+    "registry_ids": {
+      "items": {
+        "$ref": "#/$defs/RegistryId"
+      },
+      "title": "Registry Ids",
+      "type": "array"
+    },
+    "results": {
+      "$ref": "#/$defs/Field_ResultsSummary_"
+    },
+    "sponsor": {
+      "$ref": "#/$defs/Field_str_"
+    },
+    "status": {
+      "$ref": "#/$defs/Field_TrialStatus_"
+    },
+    "status_reason": {
+      "$ref": "#/$defs/Field_str_"
+    },
+    "trial_key": {
+      "title": "Trial Key",
+      "type": "string"
+    }
+  },
+  "required": [
+    "trial_key",
+    "registry_ids",
+    "phase",
+    "status",
+    "status_reason",
+    "sponsor",
+    "program_key",
+    "molecules",
+    "conditions",
+    "eligibility_text",
+    "design",
+    "endpoints",
+    "enrollment",
+    "dates",
+    "results"
+  ],
+  "title": "Trial",
+  "type": "object"
+}

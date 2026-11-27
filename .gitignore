@@ -1,0 +1,48 @@
+# --- secrets: never in the repository ---
+.env
+.env.*
+*.pem
+*.key
+secrets/
+
+# --- data: only fixtures and golden sets are tracked (МП §15) ---
+data/*
+!data/fixtures/
+!data/golden/
+data/fixtures/**/*.tmp
+
+# --- internal documents stay local; only sha256 goes into run manifests ---
+/manual.md
+*.pdf
+
+# --- tool artifacts (ZCode app, role-agent worktrees) ---
+.zcode/
+.video_agent/
+.worktrees/
+
+# --- build output ---
+dist/
+build/
+
+# --- python ---
+__pycache__/
+*.py[cod]
+.venv/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.hypothesis/
+*.egg-info/
+
+# --- runtime state (SQLite WAL, artifacts) ---
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.safetensors
+*.pt
+*.pth
+
+# --- macOS ---
+.DS_Store

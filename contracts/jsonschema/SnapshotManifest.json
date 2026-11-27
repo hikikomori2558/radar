@@ -1,0 +1,120 @@
+{
+  "$defs": {
+    "SnapshotSource": {
+      "additionalProperties": false,
+      "description": "Строка sources[] в manifest.json.",
+      "properties": {
+        "coverage_from": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Coverage From"
+        },
+        "coverage_to": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Coverage To"
+        },
+        "file_sha256": {
+          "title": "File Sha256",
+          "type": "string"
+        },
+        "how_obtained": {
+          "title": "How Obtained",
+          "type": "string"
+        },
+        "record_count": {
+          "title": "Record Count",
+          "type": "integer"
+        },
+        "source_id": {
+          "title": "Source Id",
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/SourceStatus"
+        },
+        "tool_version": {
+          "title": "Tool Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source_id",
+        "coverage_from",
+        "coverage_to",
+        "status",
+        "record_count",
+        "file_sha256",
+        "how_obtained",
+        "tool_version"
+      ],
+      "title": "SnapshotSource",
+      "type": "object"
+    },
+    "SourceStatus": {
+      "enum": [
+        "ok",
+        "partial",
+        "unavailable"
+      ],
+      "title": "SourceStatus",
+      "type": "string"
+    }
+  },
+  "$id": "https://radar.local/jsonschema/SnapshotManifest.json",
+  "additionalProperties": false,
+  "properties": {
+    "as_of_date": {
+      "format": "date",
+      "title": "As Of Date",
+      "type": "string"
+    },
+    "created_at": {
+      "title": "Created At",
+      "type": "string"
+    },
+    "schema_version": {
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "snapshot_id": {
+      "title": "Snapshot Id",
+      "type": "string"
+    },
+    "sources": {
+      "items": {
+        "$ref": "#/$defs/SnapshotSource"
+      },
+      "title": "Sources",
+      "type": "array"
+    },
+    "synthetic": {
+      "default": false,
+      "title": "Synthetic",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "snapshot_id",
+    "as_of_date",
+    "created_at",
+    "sources",
+    "schema_version"
+  ],
+  "title": "SnapshotManifest",
+  "type": "object"
+}

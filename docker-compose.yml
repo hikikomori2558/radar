@@ -1,0 +1,18 @@
+# Локальный запуск для демо и CI-смоука. Сеть наружу не торчит (МП §10.1).
+services:
+  radar:
+    build:
+      context: .
+      target: verify
+    volumes:
+      - ./data:/app/data
+      - ./.git:/app/.git:ro
+
+  api:
+    build:
+      context: .
+      target: api
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ./data:/app/data

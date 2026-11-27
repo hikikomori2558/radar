@@ -1,0 +1,1323 @@
+{
+  "$defs": {
+    "ActionJustification": {
+      "additionalProperties": false,
+      "description": "Состав обоснования по стратегии (КС слайд 9: что требуется обосновать).",
+      "properties": {
+        "develop": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Develop"
+        },
+        "license": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "License"
+        },
+        "manufacture": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Manufacture"
+        },
+        "source_ids": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Source Ids",
+          "type": "array"
+        }
+      },
+      "title": "ActionJustification",
+      "type": "object"
+    },
+    "Candidate_RightsStatus_": {
+      "additionalProperties": false,
+      "properties": {
+        "provenance": {
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          },
+          "minItems": 1,
+          "title": "Provenance",
+          "type": "array"
+        },
+        "value": {
+          "$ref": "#/$defs/RightsStatus"
+        }
+      },
+      "required": [
+        "value",
+        "provenance"
+      ],
+      "title": "Candidate[RightsStatus]",
+      "type": "object"
+    },
+    "Candidate_date_": {
+      "additionalProperties": false,
+      "properties": {
+        "provenance": {
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          },
+          "minItems": 1,
+          "title": "Provenance",
+          "type": "array"
+        },
+        "value": {
+          "format": "date",
+          "title": "Value",
+          "type": "string"
+        }
+      },
+      "required": [
+        "value",
+        "provenance"
+      ],
+      "title": "Candidate[date]",
+      "type": "object"
+    },
+    "Candidate_list_str__": {
+      "additionalProperties": false,
+      "properties": {
+        "provenance": {
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          },
+          "minItems": 1,
+          "title": "Provenance",
+          "type": "array"
+        },
+        "value": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Value",
+          "type": "array"
+        }
+      },
+      "required": [
+        "value",
+        "provenance"
+      ],
+      "title": "Candidate[list[str]]",
+      "type": "object"
+    },
+    "Candidate_str_": {
+      "additionalProperties": false,
+      "properties": {
+        "provenance": {
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          },
+          "minItems": 1,
+          "title": "Provenance",
+          "type": "array"
+        },
+        "value": {
+          "title": "Value",
+          "type": "string"
+        }
+      },
+      "required": [
+        "value",
+        "provenance"
+      ],
+      "title": "Candidate[str]",
+      "type": "object"
+    },
+    "Cohort": {
+      "additionalProperties": false,
+      "description": "Клиническая группа с заданными признаками; всё — Field со статусами.\n\nСлайд 5 КС: состояние болезни (метастазы + гормональная чувствительность),\nлечение в анамнезе (предшествующая терапия, ответ, прогрессирование),\nкритерии исследования (биомаркеры и клиническое состояние).",
+      "properties": {
+        "biomarkers": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Field_str_"
+          },
+          "title": "Biomarkers",
+          "type": "object"
+        },
+        "children": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Children",
+          "type": "array"
+        },
+        "cohort_key": {
+          "title": "Cohort Key",
+          "type": "string"
+        },
+        "disease_state": {
+          "$ref": "#/$defs/Field_str_"
+        },
+        "ecog": {
+          "$ref": "#/$defs/Field_str_"
+        },
+        "histology": {
+          "$ref": "#/$defs/Field_str_"
+        },
+        "hormone_sensitivity": {
+          "$ref": "#/$defs/Field_str_"
+        },
+        "line_of_therapy": {
+          "$ref": "#/$defs/Field_str_"
+        },
+        "metastasis": {
+          "$ref": "#/$defs/Field_str_"
+        },
+        "prior_response": {
+          "$ref": "#/$defs/Field_str_"
+        },
+        "prior_therapy": {
+          "$ref": "#/$defs/Field_list_str__"
+        },
+        "progression_event": {
+          "$ref": "#/$defs/Field_str_"
+        },
+        "tumor": {
+          "title": "Tumor",
+          "type": "string"
+        }
+      },
+      "required": [
+        "cohort_key",
+        "tumor",
+        "histology",
+        "disease_state",
+        "metastasis",
+        "hormone_sensitivity",
+        "line_of_therapy",
+        "prior_therapy",
+        "prior_response",
+        "progression_event",
+        "biomarkers",
+        "ecog"
+      ],
+      "title": "Cohort",
+      "type": "object"
+    },
+    "CompetitorMap": {
+      "additionalProperties": false,
+      "description": "Конкуренты: РФ-регистрация, мировые программы, КР (МП §S6).\n\n«Нет данных по РФ» помечается отдельно от «альтернатив нет».",
+      "properties": {
+        "cohort_key": {
+          "title": "Cohort Key",
+          "type": "string"
+        },
+        "guidelines": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Guidelines",
+          "type": "array"
+        },
+        "line_of_therapy": {
+          "title": "Line Of Therapy",
+          "type": "string"
+        },
+        "rf_cost_per_course": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rf Cost Per Course"
+        },
+        "rf_data_available": {
+          "title": "Rf Data Available",
+          "type": "boolean"
+        },
+        "rf_financing": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rf Financing"
+        },
+        "rf_registered": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Rf Registered",
+          "type": "array"
+        },
+        "source_refs": {
+          "items": {
+            "$ref": "#/$defs/ProvenanceRef"
+          },
+          "title": "Source Refs",
+          "type": "array"
+        },
+        "world_programs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "World Programs",
+          "type": "array"
+        }
+      },
+      "required": [
+        "cohort_key",
+        "line_of_therapy",
+        "rf_registered",
+        "rf_data_available",
+        "world_programs",
+        "guidelines",
+        "source_refs"
+      ],
+      "title": "CompetitorMap",
+      "type": "object"
+    },
+    "ComputedFactsBlock": {
+      "additionalProperties": false,
+      "description": "Факты от CandidateEnricher (белковый модуль) — ОТДЕЛЬНО от клинических\nдоказательств, помечены COMPUTED (МП §8). Плагин не меняет решение напрямую.",
+      "properties": {
+        "facts": {
+          "items": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "title": "Facts",
+          "type": "array"
+        },
+        "plugin_name": {
+          "title": "Plugin Name",
+          "type": "string"
+        },
+        "plugin_version": {
+          "title": "Plugin Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "facts",
+        "plugin_name",
+        "plugin_version"
+      ],
+      "title": "ComputedFactsBlock",
+      "type": "object"
+    },
+    "Conflict": {
+      "additionalProperties": false,
+      "description": "Противоречие источников — показывается, не разрешается молча.",
+      "properties": {
+        "field": {
+          "title": "Field",
+          "type": "string"
+        },
+        "source_refs": {
+          "items": {
+            "$ref": "#/$defs/ProvenanceRef"
+          },
+          "title": "Source Refs",
+          "type": "array"
+        },
+        "values": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Values",
+          "type": "array"
+        }
+      },
+      "required": [
+        "field",
+        "values",
+        "source_refs"
+      ],
+      "title": "Conflict",
+      "type": "object"
+    },
+    "Decision": {
+      "additionalProperties": false,
+      "description": "Выход S8. Все четыре поля ОБЯЗАТЕЛЬНЫ; WATCH и DEPRIORITIZE —\nполноценные результаты (МП §S8, КС слайд 9).",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/RecommendationAction"
+        },
+        "cohort_key": {
+          "title": "Cohort Key",
+          "type": "string"
+        },
+        "includes_clinical_uncertainty": {
+          "title": "Includes Clinical Uncertainty",
+          "type": "boolean"
+        },
+        "includes_launch_year": {
+          "title": "Includes Launch Year",
+          "type": "boolean"
+        },
+        "includes_rights_limits": {
+          "title": "Includes Rights Limits",
+          "type": "boolean"
+        },
+        "justification": {
+          "$ref": "#/$defs/ActionJustification"
+        },
+        "limited_by_unknown_profile": {
+          "default": false,
+          "title": "Limited By Unknown Profile",
+          "type": "boolean"
+        },
+        "primary_basis": {
+          "title": "Primary Basis",
+          "type": "string"
+        },
+        "primary_risk": {
+          "title": "Primary Risk",
+          "type": "string"
+        },
+        "program_key": {
+          "title": "Program Key",
+          "type": "string"
+        },
+        "provenance": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          },
+          "title": "Provenance",
+          "type": "array"
+        },
+        "revisit_condition": {
+          "title": "Revisit Condition",
+          "type": "string"
+        },
+        "triggered_rule_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Triggered Rule Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "program_key",
+        "cohort_key",
+        "action",
+        "primary_basis",
+        "primary_risk",
+        "revisit_condition",
+        "triggered_rule_ids",
+        "justification",
+        "includes_launch_year",
+        "includes_clinical_uncertainty",
+        "includes_rights_limits"
+      ],
+      "title": "Decision",
+      "type": "object"
+    },
+    "DemandResult": {
+      "additionalProperties": false,
+      "description": "Итог расчёта по когорте: воронка → упаковки → выручка (достижимая).",
+      "properties": {
+        "access_share": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Access Share"
+        },
+        "assumption_keys": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Assumption Keys",
+          "type": "array"
+        },
+        "cohort_key": {
+          "title": "Cohort Key",
+          "type": "string"
+        },
+        "eligible": {
+          "title": "Eligible",
+          "type": "integer"
+        },
+        "missing_inputs": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Missing Inputs",
+          "type": "array"
+        },
+        "net_price_per_pack": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Net Price Per Pack"
+        },
+        "not_defined": {
+          "default": false,
+          "title": "Not Defined",
+          "type": "boolean"
+        },
+        "packs": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Packs"
+        },
+        "patient_months": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Patient Months"
+        },
+        "prescribing_share": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Prescribing Share"
+        },
+        "revenue": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Revenue"
+        },
+        "scenario": {
+          "$ref": "#/$defs/ScenarioKind"
+        },
+        "treated": {
+          "title": "Treated",
+          "type": "integer"
+        },
+        "view": {
+          "$ref": "#/$defs/DemandViewKind"
+        }
+      },
+      "required": [
+        "cohort_key",
+        "scenario",
+        "view",
+        "eligible",
+        "access_share",
+        "prescribing_share",
+        "treated",
+        "patient_months",
+        "packs",
+        "net_price_per_pack",
+        "revenue",
+        "assumption_keys"
+      ],
+      "title": "DemandResult",
+      "type": "object"
+    },
+    "DemandViewKind": {
+      "description": "ДВА ПРЕДСТАВЛЕНИЯ, чётко разделённых (МП §S7) — иначе будут спорить о 720.",
+      "enum": [
+        "cohort",
+        "calendar"
+      ],
+      "title": "DemandViewKind",
+      "type": "string"
+    },
+    "EvidenceBlock": {
+      "additionalProperties": false,
+      "description": "Клинические доказательства с флагами сопоставимости (КС слайд 6).",
+      "properties": {
+        "comparability_reasons": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Comparability Reasons",
+          "type": "array"
+        },
+        "comparable": {
+          "title": "Comparable",
+          "type": "string"
+        },
+        "grade": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Grade"
+        },
+        "grade_basis": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Grade Basis"
+        },
+        "source_refs": {
+          "items": {
+            "$ref": "#/$defs/ProvenanceRef"
+          },
+          "title": "Source Refs",
+          "type": "array"
+        },
+        "trial_keys": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Trial Keys",
+          "type": "array"
+        }
+      },
+      "required": [
+        "trial_keys",
+        "comparable",
+        "comparability_reasons",
+        "source_refs"
+      ],
+      "title": "EvidenceBlock",
+      "type": "object"
+    },
+    "FieldStatus": {
+      "enum": [
+        "known",
+        "unknown",
+        "conflict",
+        "unavailable"
+      ],
+      "title": "FieldStatus",
+      "type": "string"
+    },
+    "Field_RightsStatus_": {
+      "additionalProperties": false,
+      "properties": {
+        "candidates": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Candidate_RightsStatus_"
+          },
+          "title": "Candidates",
+          "type": "array"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Note"
+        },
+        "provenance": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          },
+          "title": "Provenance",
+          "type": "array"
+        },
+        "status": {
+          "$ref": "#/$defs/FieldStatus",
+          "default": "unknown"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RightsStatus"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "Field[RightsStatus]",
+      "type": "object"
+    },
+    "Field_date_": {
+      "additionalProperties": false,
+      "properties": {
+        "candidates": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Candidate_date_"
+          },
+          "title": "Candidates",
+          "type": "array"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Note"
+        },
+        "provenance": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          },
+          "title": "Provenance",
+          "type": "array"
+        },
+        "status": {
+          "$ref": "#/$defs/FieldStatus",
+          "default": "unknown"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        }
+      },
+      "title": "Field[date]",
+      "type": "object"
+    },
+    "Field_list_str__": {
+      "additionalProperties": false,
+      "properties": {
+        "candidates": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Candidate_list_str__"
+          },
+          "title": "Candidates",
+          "type": "array"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Note"
+        },
+        "provenance": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          },
+          "title": "Provenance",
+          "type": "array"
+        },
+        "status": {
+          "$ref": "#/$defs/FieldStatus",
+          "default": "unknown"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        }
+      },
+      "title": "Field[list[str]]",
+      "type": "object"
+    },
+    "Field_str_": {
+      "additionalProperties": false,
+      "properties": {
+        "candidates": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Candidate_str_"
+          },
+          "title": "Candidates",
+          "type": "array"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Note"
+        },
+        "provenance": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          },
+          "title": "Provenance",
+          "type": "array"
+        },
+        "status": {
+          "$ref": "#/$defs/FieldStatus",
+          "default": "unknown"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        }
+      },
+      "title": "Field[str]",
+      "type": "object"
+    },
+    "Gap": {
+      "additionalProperties": false,
+      "description": "Пробел данных: чего не хватает, как влияет на вывод.",
+      "properties": {
+        "affects": {
+          "title": "Affects",
+          "type": "string"
+        },
+        "how_to_close": {
+          "title": "How To Close",
+          "type": "string"
+        },
+        "what": {
+          "title": "What",
+          "type": "string"
+        }
+      },
+      "required": [
+        "what",
+        "affects",
+        "how_to_close"
+      ],
+      "title": "Gap",
+      "type": "object"
+    },
+    "MarketPotential": {
+      "additionalProperties": false,
+      "description": "Потенциал рынка мир / РФ и отличия от доступной терапии (КС слайд 12).",
+      "properties": {
+        "patent_protection": {
+          "title": "Patent Protection",
+          "type": "string"
+        },
+        "rf_difference_vs_available": {
+          "title": "Rf Difference Vs Available",
+          "type": "string"
+        },
+        "rf_market": {
+          "title": "Rf Market",
+          "type": "string"
+        },
+        "source_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Source Ids",
+          "type": "array"
+        },
+        "world_market": {
+          "title": "World Market",
+          "type": "string"
+        }
+      },
+      "required": [
+        "rf_difference_vs_available",
+        "patent_protection",
+        "world_market",
+        "rf_market",
+        "source_ids"
+      ],
+      "title": "MarketPotential",
+      "type": "object"
+    },
+    "ProductHypothesis": {
+      "additionalProperties": false,
+      "description": "Продуктовая гипотеза: обоснованный следующий шаг + условие пересмотра (КС).",
+      "properties": {
+        "next_step": {
+          "title": "Next Step",
+          "type": "string"
+        },
+        "revisit_condition": {
+          "title": "Revisit Condition",
+          "type": "string"
+        },
+        "source_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Source Ids",
+          "type": "array"
+        },
+        "statement": {
+          "title": "Statement",
+          "type": "string"
+        }
+      },
+      "required": [
+        "statement",
+        "next_step",
+        "revisit_condition",
+        "source_ids"
+      ],
+      "title": "ProductHypothesis",
+      "type": "object"
+    },
+    "Provenance": {
+      "additionalProperties": false,
+      "description": "Полный провенанс записи.\n\nИНВАРИАНТ: event_date / publication_date / ingest_date хранятся раздельно\nи никогда не подменяют друг друга (КС: «требования к проверяемости»).",
+      "properties": {
+        "event_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Event Date"
+        },
+        "ingest_date": {
+          "format": "date",
+          "title": "Ingest Date",
+          "type": "string"
+        },
+        "publication_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Publication Date"
+        },
+        "raw_sha256": {
+          "title": "Raw Sha256",
+          "type": "string"
+        },
+        "record_locator": {
+          "title": "Record Locator",
+          "type": "string"
+        },
+        "snapshot_id": {
+          "title": "Snapshot Id",
+          "type": "string"
+        },
+        "source_id": {
+          "title": "Source Id",
+          "type": "string"
+        },
+        "source_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Url"
+        }
+      },
+      "required": [
+        "source_id",
+        "record_locator",
+        "ingest_date",
+        "raw_sha256",
+        "snapshot_id"
+      ],
+      "title": "Provenance",
+      "type": "object"
+    },
+    "ProvenanceRef": {
+      "additionalProperties": false,
+      "description": "Ссылка на запись-источник (короткая форма для связей внутри сущностей).",
+      "properties": {
+        "record_locator": {
+          "title": "Record Locator",
+          "type": "string"
+        },
+        "snapshot_id": {
+          "title": "Snapshot Id",
+          "type": "string"
+        },
+        "source_id": {
+          "title": "Source Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source_id",
+        "record_locator",
+        "snapshot_id"
+      ],
+      "title": "ProvenanceRef",
+      "type": "object"
+    },
+    "RecommendationAction": {
+      "enum": [
+        "develop",
+        "license",
+        "manufacture",
+        "watch",
+        "deprioritize"
+      ],
+      "title": "RecommendationAction",
+      "type": "string"
+    },
+    "Regimen": {
+      "additionalProperties": false,
+      "description": "Препарат и схема: как применяют в этой когорте и с чем сравнивают (КС слайд 6).",
+      "properties": {
+        "administration": {
+          "title": "Administration",
+          "type": "string"
+        },
+        "comparator_regimens": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Comparator Regimens",
+          "type": "array"
+        },
+        "molecule": {
+          "title": "Molecule",
+          "type": "string"
+        },
+        "pack_size": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pack Size"
+        },
+        "provenance": {
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          },
+          "title": "Provenance",
+          "type": "array"
+        }
+      },
+      "required": [
+        "molecule",
+        "administration",
+        "comparator_regimens",
+        "provenance"
+      ],
+      "title": "Regimen",
+      "type": "object"
+    },
+    "Region": {
+      "enum": [
+        "US",
+        "JP",
+        "CN",
+        "RU"
+      ],
+      "title": "Region",
+      "type": "string"
+    },
+    "RightsRecord": {
+      "additionalProperties": false,
+      "description": "Права и патенты — отдельный критерий кейса (КС слайд 15: «Патенты и расчёт РФ»).\n\nПри status=unknown действие LICENSE/MANUFACTURE не может быть выше\nWATCH без явной пометки риска (МП §S8).",
+      "properties": {
+        "eapv_numbers": {
+          "$ref": "#/$defs/Field_list_str__"
+        },
+        "expiry_date": {
+          "$ref": "#/$defs/Field_date_"
+        },
+        "holder": {
+          "$ref": "#/$defs/Field_str_"
+        },
+        "molecule": {
+          "title": "Molecule",
+          "type": "string"
+        },
+        "provenance": {
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          },
+          "title": "Provenance",
+          "type": "array"
+        },
+        "rospatent_numbers": {
+          "$ref": "#/$defs/Field_list_str__"
+        },
+        "status": {
+          "$ref": "#/$defs/Field_RightsStatus_"
+        },
+        "territory": {
+          "$ref": "#/$defs/Field_str_"
+        }
+      },
+      "required": [
+        "molecule",
+        "status",
+        "holder",
+        "territory",
+        "rospatent_numbers",
+        "eapv_numbers",
+        "expiry_date",
+        "provenance"
+      ],
+      "title": "RightsRecord",
+      "type": "object"
+    },
+    "RightsStatus": {
+      "enum": [
+        "known",
+        "unknown",
+        "blocked"
+      ],
+      "title": "RightsStatus",
+      "type": "string"
+    },
+    "ScenarioKind": {
+      "enum": [
+        "low",
+        "base",
+        "high"
+      ],
+      "title": "ScenarioKind",
+      "type": "string"
+    },
+    "SourceGap": {
+      "additionalProperties": false,
+      "description": "Недоступный источник (unavailable) — пробрасывается в досье, не молчит.",
+      "properties": {
+        "note": {
+          "title": "Note",
+          "type": "string"
+        },
+        "region": {
+          "$ref": "#/$defs/Region"
+        },
+        "source_id": {
+          "title": "Source Id",
+          "type": "string"
+        },
+        "status": {
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source_id",
+        "region",
+        "status",
+        "note"
+      ],
+      "title": "SourceGap",
+      "type": "object"
+    }
+  },
+  "$id": "https://radar.local/jsonschema/Dossier.json",
+  "additionalProperties": false,
+  "description": "Досье кандидата (КС слайд 12): пять разделов + блоки пробелов.\n\nКаждая связь между блоками имеет source_ids и даты; расчётные допущения —\nссылки на Assumption.key. Обязательная оговорка: аналитический инструмент\nбизнес-разведки, не клиническая рекомендация (МП §15).",
+  "properties": {
+    "as_of": {
+      "title": "As Of",
+      "type": "string"
+    },
+    "assumption_keys": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Assumption Keys",
+      "type": "array"
+    },
+    "cohort": {
+      "$ref": "#/$defs/Cohort"
+    },
+    "competitors": {
+      "$ref": "#/$defs/CompetitorMap"
+    },
+    "computed_facts": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/ComputedFactsBlock"
+      },
+      "title": "Computed Facts",
+      "type": "array"
+    },
+    "contradictions": {
+      "items": {
+        "$ref": "#/$defs/Conflict"
+      },
+      "title": "Contradictions",
+      "type": "array"
+    },
+    "decision": {
+      "$ref": "#/$defs/Decision"
+    },
+    "disclaimer": {
+      "default": "Аналитический инструмент бизнес-разведки; не является клинической рекомендацией.",
+      "title": "Disclaimer",
+      "type": "string"
+    },
+    "dossier_id": {
+      "title": "Dossier Id",
+      "type": "string"
+    },
+    "evidence": {
+      "$ref": "#/$defs/EvidenceBlock"
+    },
+    "gaps": {
+      "items": {
+        "$ref": "#/$defs/Gap"
+      },
+      "title": "Gaps",
+      "type": "array"
+    },
+    "market_potential": {
+      "$ref": "#/$defs/MarketPotential"
+    },
+    "molecule": {
+      "title": "Molecule",
+      "type": "string"
+    },
+    "product_hypothesis": {
+      "$ref": "#/$defs/ProductHypothesis"
+    },
+    "regimen": {
+      "$ref": "#/$defs/Regimen"
+    },
+    "rights": {
+      "$ref": "#/$defs/RightsRecord"
+    },
+    "ru_demand": {
+      "$ref": "#/$defs/DemandResult"
+    },
+    "unavailable": {
+      "items": {
+        "$ref": "#/$defs/SourceGap"
+      },
+      "title": "Unavailable",
+      "type": "array"
+    }
+  },
+  "required": [
+    "dossier_id",
+    "molecule",
+    "as_of",
+    "cohort",
+    "regimen",
+    "evidence",
+    "competitors",
+    "market_potential",
+    "rights",
+    "ru_demand",
+    "decision",
+    "product_hypothesis",
+    "gaps",
+    "contradictions",
+    "unavailable",
+    "assumption_keys"
+  ],
+  "title": "Dossier",
+  "type": "object"
+}

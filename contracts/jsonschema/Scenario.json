@@ -1,0 +1,77 @@
+{
+  "$defs": {
+    "Override": {
+      "additionalProperties": false,
+      "description": "Одна правка исходных условий для пересчёта (КС слайд 13: сменить цену/долю/год).",
+      "properties": {
+        "key": {
+          "title": "Key",
+          "type": "string"
+        },
+        "scenario": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ScenarioKind"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Value"
+        }
+      },
+      "required": [
+        "key",
+        "value"
+      ],
+      "title": "Override",
+      "type": "object"
+    },
+    "ScenarioKind": {
+      "enum": [
+        "low",
+        "base",
+        "high"
+      ],
+      "title": "ScenarioKind",
+      "type": "string"
+    }
+  },
+  "$id": "https://radar.local/jsonschema/Scenario.json",
+  "additionalProperties": false,
+  "description": "Сценарий low/base/high по цене, доле назначений, доступу, длительности, году выхода.",
+  "properties": {
+    "kind": {
+      "$ref": "#/$defs/ScenarioKind"
+    },
+    "launch_year": {
+      "title": "Launch Year",
+      "type": "integer"
+    },
+    "overrides": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Override"
+      },
+      "title": "Overrides",
+      "type": "array"
+    }
+  },
+  "required": [
+    "kind",
+    "launch_year"
+  ],
+  "title": "Scenario",
+  "type": "object"
+}

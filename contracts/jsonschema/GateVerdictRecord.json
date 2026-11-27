@@ -1,0 +1,156 @@
+{
+  "$defs": {
+    "GateVerdict": {
+      "enum": [
+        "pass",
+        "fail",
+        "not_evaluable"
+      ],
+      "title": "GateVerdict",
+      "type": "string"
+    },
+    "MetricRecord": {
+      "additionalProperties": false,
+      "description": "Запись метрики в docs/metrics_registry.md (машиночитаемый слой).",
+      "properties": {
+        "ci_high": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ci High"
+        },
+        "ci_low": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ci Low"
+        },
+        "measured_at": {
+          "format": "date",
+          "title": "Measured At",
+          "type": "string"
+        },
+        "metric_id": {
+          "title": "Metric Id",
+          "type": "string"
+        },
+        "n": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "N"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Note"
+        },
+        "phase": {
+          "title": "Phase",
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/MetricStatus"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        }
+      },
+      "required": [
+        "metric_id",
+        "name",
+        "status",
+        "measured_at",
+        "phase"
+      ],
+      "title": "MetricRecord",
+      "type": "object"
+    },
+    "MetricStatus": {
+      "description": "Единый статус метрик (МП §11: EVIDENCE/AGREEMENT/EXPLORATORY;\nМЗ §27 добавляет OPERATIONAL — сведено в один enum, ADR-0004).",
+      "enum": [
+        "evidence",
+        "agreement",
+        "exploratory",
+        "operational"
+      ],
+      "title": "MetricStatus",
+      "type": "string"
+    }
+  },
+  "$id": "https://radar.local/jsonschema/GateVerdictRecord.json",
+  "additionalProperties": false,
+  "description": "Вердикт гейта — пишется в hash-chain (ChainRecordType.GATE_VERDICT).",
+  "properties": {
+    "fail_path": {
+      "title": "Fail Path",
+      "type": "string"
+    },
+    "gate_id": {
+      "title": "Gate Id",
+      "type": "string"
+    },
+    "measured_at": {
+      "format": "date",
+      "title": "Measured At",
+      "type": "string"
+    },
+    "metrics": {
+      "items": {
+        "$ref": "#/$defs/MetricRecord"
+      },
+      "title": "Metrics",
+      "type": "array"
+    },
+    "verdict": {
+      "$ref": "#/$defs/GateVerdict"
+    }
+  },
+  "required": [
+    "gate_id",
+    "verdict",
+    "metrics",
+    "fail_path",
+    "measured_at"
+  ],
+  "title": "GateVerdictRecord",
+  "type": "object"
+}
