@@ -6,7 +6,6 @@ from datetime import date
 
 from contracts.enums import GateVerdict, MetricStatus
 from contracts.metrics import GateVerdictRecord, MetricRecord
-
 from eval.report import build_report
 
 
