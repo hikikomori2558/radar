@@ -57,7 +57,7 @@ build-backend = "hatchling.build"
 packages = ["radar", "contracts"]
 
 [tool.ruff]
-line-length = 100
+line-length = 120
 target-version = "py312"
 src = ["radar", "contracts", "eval", "nets", "tests", "scripts"]
 
@@ -80,6 +80,7 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S", "PLR2004", "PLR0915"]
 "scripts/**" = ["T201"]
+"radar/ingest/fixtures.py" = ["PLR0917"]  # генератор фикстур: позиционные читаемее
 
 [tool.mypy]
 python_version = "3.12"
@@ -98,7 +99,7 @@ module = ["tests.*"]
 disallow_untyped_defs = false
 
 [[tool.mypy.overrides]]
-module = ["uvicorn.*", "fastapi.*", "duckdb.*", "openpyxl.*", "jinja2.*", "yaml.*"]
+module = ["uvicorn.*", "fastapi.*", "duckdb.*", "openpyxl.*", "jinja2.*", "yaml.*", "numpy.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

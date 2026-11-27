@@ -1,0 +1,14 @@
+# jprn → промежуточная форма (МП §7 п.2). Первый непустой путь побеждает.
+source: jprn
+fields:
+  registry_code: [JPRNId]
+  title: [Title, BriefTitle]
+  phase: [Phase]
+  status: [OverallStatus, Status]
+  status_reason: [StatusReason]
+  sponsor: [LeadSponsor, Sponsor]
+  conditions: [Condition]
+  eligibility: [EligibilityCriteria]
+  enrollment: [EnrollmentCount]
+  secondary_id: [SecondaryId]
+  results_posted: [ResultsPosted]

@@ -1,0 +1,5 @@
+source: publications
+fields:
+  registry_code: [TrialId]
+  title: [Title]
+  results_posted: [ResultsPosted]

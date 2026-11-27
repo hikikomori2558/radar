@@ -35,9 +35,7 @@ class MetricRecord(BaseModel):
         if self.value is not None and self.n is None:
             raise ValueError("метрика со значением обязана иметь n (МП §18.7)")
         if self.value is not None and self.n is not None and self.n < MIN_INTERPRETABLE_N:
-            raise ValueError(
-                f"n < {MIN_INTERPRETABLE_N}: метрика не интерпретируема и не публикуется (МП §12)"
-            )
+            raise ValueError(f"n < {MIN_INTERPRETABLE_N}: метрика не интерпретируема и не публикуется (МП §12)")
         if self.ci_low is not None and self.ci_high is not None and self.ci_low > self.ci_high:
             raise ValueError("ci_low не может быть больше ci_high (ADR-0005)")
         return self

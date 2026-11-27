@@ -1,0 +1,14 @@
+# chictr → промежуточная форма (МП §7 п.2). Первый непустой путь побеждает.
+source: chictr
+fields:
+  registry_code: [ChiCTRId]
+  title: [Title, BriefTitle]
+  phase: [Phase]
+  status: [OverallStatus, Status]
+  status_reason: [StatusReason]
+  sponsor: [LeadSponsor, Sponsor]
+  conditions: [Condition]
+  eligibility: [EligibilityCriteria]
+  enrollment: [EnrollmentCount]
+  secondary_id: [SecondaryId]
+  results_posted: [ResultsPosted]

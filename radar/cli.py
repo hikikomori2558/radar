@@ -8,9 +8,7 @@ import typer
 
 from radar import __version__
 
-app = typer.Typer(
-    name="radar", help="Радар перспективных лекарственных молекул", no_args_is_help=True
-)
+app = typer.Typer(name="radar", help="Радар перспективных лекарственных молекул", no_args_is_help=True)
 
 DATA_DIR = Path("data")
 

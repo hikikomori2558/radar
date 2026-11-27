@@ -1,0 +1,145 @@
+{
+  "changed": [
+    {
+      "fields": {
+        "status": {
+          "a": "recruiting",
+          "b": "active"
+        }
+      },
+      "kind": "trial",
+      "record_id": "T1a",
+      "source_id": "ctgov"
+    },
+    {
+      "fields": {
+        "status": {
+          "a": "recruiting",
+          "b": "active"
+        }
+      },
+      "kind": "trial",
+      "record_id": "T1b",
+      "source_id": "jrct"
+    },
+    {
+      "fields": {
+        "status": {
+          "a": "active",
+          "b": "completed"
+        }
+      },
+      "kind": "trial",
+      "record_id": "T2a",
+      "source_id": "ctgov"
+    },
+    {
+      "fields": {
+        "status": {
+          "a": "active",
+          "b": "completed"
+        }
+      },
+      "kind": "trial",
+      "record_id": "T2b",
+      "source_id": "jrct"
+    },
+    {
+      "fields": {
+        "status": {
+          "a": "planned",
+          "b": "recruiting"
+        }
+      },
+      "kind": "trial",
+      "record_id": "T3a",
+      "source_id": "ctgov"
+    },
+    {
+      "fields": {
+        "status": {
+          "a": "recruiting",
+          "b": "terminated"
+        },
+        "status_reason": {
+          "a": null,
+          "b": "слабая эффективность"
+        }
+      },
+      "kind": "trial",
+      "record_id": "T6b",
+      "source_id": "ctgov"
+    }
+  ],
+  "disappeared": [
+    {
+      "kind": "publication",
+      "record_id": "P-3",
+      "source_id": "publications"
+    }
+  ],
+  "from": "2026-09-30",
+  "new": [
+    {
+      "kind": "publication",
+      "record_id": "P-1",
+      "source_id": "publications"
+    },
+    {
+      "kind": "publication",
+      "record_id": "P-2",
+      "source_id": "publications"
+    },
+    {
+      "kind": "trial",
+      "record_id": "T10",
+      "source_id": "ctgov"
+    }
+  ],
+  "reg_events": [
+    {
+      "kind": "reg_event",
+      "record_id": "R-4",
+      "source_id": "fda"
+    }
+  ],
+  "results_appeared": [
+    "T2a"
+  ],
+  "status_transitions": [
+    {
+      "from": "recruiting",
+      "record_id": "T1a",
+      "to": "active"
+    },
+    {
+      "from": "recruiting",
+      "record_id": "T1b",
+      "to": "active"
+    },
+    {
+      "from": "active",
+      "record_id": "T2a",
+      "to": "completed"
+    },
+    {
+      "from": "active",
+      "record_id": "T2b",
+      "to": "completed"
+    },
+    {
+      "from": "planned",
+      "record_id": "T3a",
+      "to": "recruiting"
+    },
+    {
+      "from": "recruiting",
+      "record_id": "T6b",
+      "to": "terminated"
+    }
+  ],
+  "to": "2026-10-31",
+  "unavailable_sources": [
+    "nmpa"
+  ]
+}
