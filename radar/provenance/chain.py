@@ -51,7 +51,7 @@ class HashChain:
             "prev_hash": self.tip(),
         }
         record["hash"] = sha256_hex(
-            record["prev_hash"] + canonical_json(record["data"]) + str(record["seq"]) + record["type"]
+            record["prev_hash"] + canonical_json(record["data"]) + f"{record['seq']}{record['type']}"
         )
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self.path.open("a", encoding="utf-8") as fh:
@@ -65,7 +65,9 @@ class HashChain:
         records = self._load()
         prev = GENESIS_HASH
         for i, rec in enumerate(records):
-            expected_payload = rec.get("prev_hash") + canonical_json(rec.get("data")) + str(rec.get("seq")) + rec.get("type")
+            expected_payload = (
+                rec.get("prev_hash") + canonical_json(rec.get("data")) + f"{rec.get('seq')}{rec.get('type')}"
+            )
             if rec.get("prev_hash") != prev:
                 errors.append(f"seq {i}: prev_hash не совпадает с предыдущим tip (разрыв цепи)")
                 return False, i, errors

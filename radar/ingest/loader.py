@@ -8,9 +8,8 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from pydantic import ValidationError
-
 from contracts.snapshot import SnapshotManifest, SourceRecord, SourceStatus
+from pydantic import ValidationError
 
 from radar.provenance.atomic import atomic_write_json, atomic_write_text
 from radar.provenance.chain import sha256_hex
@@ -73,9 +72,7 @@ def load_snapshot(snapshot_dir: str | Path) -> Snapshot:
                 raise SnapshotError(f"{f}: источник UNAVAILABLE, но файл присутствует")
             continue
         if not f.exists():
-            raise SnapshotError(
-                f"{f}: ожидается для источника {src.source_id} со статусом {src.status.value}"
-            )
+            raise SnapshotError(f"{f}: ожидается для источника {src.source_id} со статусом {src.status.value}")
         actual_sha = sha256_hex(f.read_text(encoding="utf-8"))
         if actual_sha != src.file_sha256:
             raise SnapshotError(f"{f}: sha256 не совпадает с manifest")
@@ -94,9 +91,7 @@ def load_snapshot(snapshot_dir: str | Path) -> Snapshot:
     return Snapshot(manifest=manifest, records=records, dir=d)
 
 
-def filter_as_of(
-    records: list[SourceRecord], as_of: date
-) -> tuple[list[SourceRecord], list[SourceRecord]]:
+def filter_as_of(records: list[SourceRecord], as_of: date) -> tuple[list[SourceRecord], list[SourceRecord]]:
     """Point-in-time (МП П4): записи с ingest_date > as_of исключаются (C3)."""
     accepted: list[SourceRecord] = []
     leaked: list[SourceRecord] = []

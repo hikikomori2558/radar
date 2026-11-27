@@ -23,11 +23,13 @@ T2a active→completed, T6b recruiting→terminated), новое одобрен�
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import UTC, date, datetime
+from pathlib import Path
 from typing import Any
 
 from contracts.snapshot import SnapshotManifest, SnapshotSource, SourceRecord, SourceStatus
 
+from radar.ingest.loader import write_snapshot
 from radar.provenance.chain import canonical_json, sha256_hex
 
 SNAPSHOT_A = "2026-09-30"
@@ -36,7 +38,9 @@ SPONSOR = "NovaParma"  # вымышленный спонсор
 FIXTURES_DIR = "data/fixtures/snapshots"
 
 
-def _prov(source: str, locator: str, snapshot_id: str, event: date, publication: date, ingest: date) -> dict[str, Any]:
+def _prov(
+    source: str, locator: str, snapshot_id: str, event: date, publication: date, ingest: date, /
+) -> dict[str, Any]:
     raw = sha256_hex(canonical_json({"source": source, "locator": locator}))
     return {
         "source_id": source,
@@ -63,8 +67,9 @@ def _trial(
     publication: date,
     **extra: Any,
 ) -> SourceRecord:
+    id_key = "NCTId" if source == "ctgov" else registry_code.split("-", maxsplit=1)[0] + "Id"
     payload: dict[str, Any] = {
-        **({"NCTId": registry_code} if source == "ctgov" else {registry_code.split("-")[0] + "Id": registry_code}),
+        id_key: registry_code,
         "Title": title,
         "Phase": phase,
         "OverallStatus" if source == "ctgov" else "Status": status,
@@ -83,8 +88,16 @@ def _trial(
 
 
 def _reg_event(
-    record_id: str, source: str, event_id: str, action: str, molecule_code: str, indication: str,
-    snapshot_id: str, action_date: date, ingest: date, pathway: str | None = None,
+    record_id: str,
+    source: str,
+    event_id: str,
+    action: str,
+    molecule_code: str,
+    indication: str,
+    snapshot_id: str,
+    action_date: date,
+    ingest: date,
+    pathway: str | None = None,
 ) -> SourceRecord:
     payload: dict[str, Any] = {
         "Action": action,
@@ -105,8 +118,14 @@ def _reg_event(
 
 
 def _publication(
-    record_id: str, title: str, trial_id: str, results_posted: str,
-    snapshot_id: str, publication: date, ingest: date, event: date | None = None,
+    record_id: str,
+    title: str,
+    trial_id: str,
+    results_posted: str,
+    snapshot_id: str,
+    publication: date,
+    ingest: date,
+    event: date | None = None,
 ) -> SourceRecord:
     payload = {"Title": title, "TrialId": trial_id, "ResultsPosted": results_posted}
     return SourceRecord(
@@ -122,7 +141,7 @@ def _manifest(snapshot_id: str, as_of: date, sources: list[SnapshotSource]) -> S
     return SnapshotManifest(
         snapshot_id=snapshot_id,
         as_of_date=as_of,
-        created_at=f"{as_of.isoformat()}T00:00:00+00:00",
+        created_at=datetime(as_of.year, as_of.month, as_of.day, tzinfo=UTC),
         sources=sources,
         schema_version="1.0.0",
         synthetic=True,
@@ -163,55 +182,209 @@ def snapshot_a() -> tuple[SnapshotManifest, list[SourceRecord]]:
     sid, as_of, ing = SNAPSHOT_A, date(2026, 9, 30), date(2026, 9, 30)
     recs = [
         # 1+2a: одна молекула ZX-1042 (США) / Zexenol (Япония); T1 — с вторичным ID
-        _trial("T1a", "ctgov", "NCT-ZX1042-01", "ZX-1042 in mHSPC", "3", "recruiting", sid, ing,
-               date(2026, 8, 15), date(2026, 9, 1), enrollment={"EnrollmentCount": 600}),
-        _trial("T1b", "jrct", "jRCT-ZX1042-01", "Zexenol in mHSPC (noval trial)", "3", "recruiting", sid, ing,
-               date(2026, 8, 15), date(2026, 9, 2), SecondaryId="NCT-ZX1042-01"),
+        _trial(
+            "T1a",
+            "ctgov",
+            "NCT-ZX1042-01",
+            "ZX-1042 in mHSPC",
+            "3",
+            "recruiting",
+            sid,
+            ing,
+            date(2026, 8, 15),
+            date(2026, 9, 1),
+            enrollment={"EnrollmentCount": 600},
+        ),
+        _trial(
+            "T1b",
+            "jrct",
+            "jRCT-ZX1042-01",
+            "Zexenol in mHSPC (noval trial)",
+            "3",
+            "recruiting",
+            sid,
+            ing,
+            date(2026, 8, 15),
+            date(2026, 9, 2),
+            SecondaryId="NCT-ZX1042-01",
+        ),
         # 2b: то же исследование в двух реестрах БЕЗ вторичного ID (совпадение текста)
-        _trial("T2a", "ctgov", "NCT-ZX1043-01", "ZX-1043 phase 2 mCRPC BRCA", "2", "active", sid, ing,
-               date(2026, 7, 1), date(2026, 7, 20)),
-        _trial("T2b", "jrct", "jRCT-ZX1043-01", "ZX-1043 phase 2 mCRPC BRCA", "2", "active", sid, ing,
-               date(2026, 7, 1), date(2026, 7, 21)),
+        _trial(
+            "T2a",
+            "ctgov",
+            "NCT-ZX1043-01",
+            "ZX-1043 phase 2 mCRPC BRCA",
+            "2",
+            "active",
+            sid,
+            ing,
+            date(2026, 7, 1),
+            date(2026, 7, 20),
+        ),
+        _trial(
+            "T2b",
+            "jrct",
+            "jRCT-ZX1043-01",
+            "ZX-1043 phase 2 mCRPC BRCA",
+            "2",
+            "active",
+            sid,
+            ing,
+            date(2026, 7, 1),
+            date(2026, 7, 21),
+        ),
         # 3: совмещённые фазы
-        _trial("T3a", "ctgov", "NCT-ZX1046-01", "ZX-1046 phase 1/2", "1/2", "planned", sid, ing,
-               date(2026, 9, 10), date(2026, 9, 12)),
-        _trial("T3b", "ctgov", "NCT-ZX1046-02", "ZX-1047 phase 2/3", "2/3", "recruiting", sid, ing,
-               date(2026, 9, 10), date(2026, 9, 12)),
+        _trial(
+            "T3a",
+            "ctgov",
+            "NCT-ZX1046-01",
+            "ZX-1046 phase 1/2",
+            "1/2",
+            "planned",
+            sid,
+            ing,
+            date(2026, 9, 10),
+            date(2026, 9, 12),
+        ),
+        _trial(
+            "T3b",
+            "ctgov",
+            "NCT-ZX1046-02",
+            "ZX-1047 phase 2/3",
+            "2/3",
+            "recruiting",
+            sid,
+            ing,
+            date(2026, 9, 10),
+            date(2026, 9, 12),
+        ),
         # 4: terminated с причиной + withdrawn
-        _trial("T4a", "ctgov", "NCT-ZX1040-01", "ZX-1040 terminated", "2", "terminated", sid, ing,
-               date(2026, 5, 1), date(2026, 5, 5), StatusReason="слабая эффективность"),
-        _trial("T4b", "ctgov", "NCT-ZX1039-01", "ZX-1039 withdrawn", "1", "withdrawn", sid, ing,
-               date(2026, 4, 1), date(2026, 4, 5)),
+        _trial(
+            "T4a",
+            "ctgov",
+            "NCT-ZX1040-01",
+            "ZX-1040 terminated",
+            "2",
+            "terminated",
+            sid,
+            ing,
+            date(2026, 5, 1),
+            date(2026, 5, 5),
+            StatusReason="слабая эффективность",
+        ),
+        _trial(
+            "T4b",
+            "ctgov",
+            "NCT-ZX1039-01",
+            "ZX-1039 withdrawn",
+            "1",
+            "withdrawn",
+            sid,
+            ing,
+            date(2026, 4, 1),
+            date(2026, 4, 5),
+        ),
         # 5: утечка будущего — публикация с ingest_date после as_of (в A отбрасывается)
-        _publication("P-1", "ZX-1043 interim results", "NCT-ZX1043-01", "2026-10-20", sid,
-                     date(2026, 10, 1), date(2026, 10, 5), event=date(2026, 10, 1)),
+        _publication(
+            "P-1",
+            "ZX-1043 interim results",
+            "NCT-ZX1043-01",
+            "2026-10-20",
+            sid,
+            date(2026, 10, 1),
+            date(2026, 10, 5),
+            event=date(2026, 10, 1),
+        ),
         # 6: две когорты одной программы (mHSPC и mCRPC)
-        _trial("T6a", "ctgov", "NCT-ZX1041-01", "ZX-1041 mHSPC combo", "3", "recruiting", sid, ing,
-               date(2026, 6, 1), date(2026, 6, 10), conditions=["mHSPC"]),
-        _trial("T6b", "ctgov", "NCT-ZX1041-02", "ZX-1041 mCRPC after ARPI", "2", "recruiting", sid, ing,
-               date(2026, 6, 1), date(2026, 6, 10), conditions=["mCRPC"]),
+        _trial(
+            "T6a",
+            "ctgov",
+            "NCT-ZX1041-01",
+            "ZX-1041 mHSPC combo",
+            "3",
+            "recruiting",
+            sid,
+            ing,
+            date(2026, 6, 1),
+            date(2026, 6, 10),
+            conditions=["mHSPC"],
+        ),
+        _trial(
+            "T6b",
+            "ctgov",
+            "NCT-ZX1041-02",
+            "ZX-1041 mCRPC after ARPI",
+            "2",
+            "recruiting",
+            sid,
+            ing,
+            date(2026, 6, 1),
+            date(2026, 6, 10),
+            conditions=["mCRPC"],
+        ),
         # 7: пересекающиеся когорты — BRCA+ внутри mCRPC
-        _trial("T7", "ctgov", "NCT-ZX1041-03", "ZX-1041 mCRPC BRCA+ subgroup", "2", "recruiting", sid, ing,
-               date(2026, 6, 15), date(2026, 6, 20),
-               eligibility="confirmed pathogenic BRCA1/2 variant; mCRPC after ARPI"),
+        _trial(
+            "T7",
+            "ctgov",
+            "NCT-ZX1041-03",
+            "ZX-1041 mCRPC BRCA+ subgroup",
+            "2",
+            "recruiting",
+            sid,
+            ing,
+            date(2026, 6, 15),
+            date(2026, 6, 20),
+            eligibility="confirmed pathogenic BRCA1/2 variant; mCRPC after ARPI",
+        ),
         # 10: клеточный продукт
-        _trial("T8", "ctgov", "NCT-ZX1044-01", "ZX-1044 CAR-T", "1/2", "recruiting", sid, ing,
-               date(2026, 8, 1), date(2026, 8, 5)),
+        _trial(
+            "T8",
+            "ctgov",
+            "NCT-ZX1044-01",
+            "ZX-1044 CAR-T",
+            "1/2",
+            "recruiting",
+            sid,
+            ing,
+            date(2026, 8, 1),
+            date(2026, 8, 5),
+        ),
         # 9: противоречие реестров (enrollment 120 vs 150)
-        _trial("T9a", "ctgov", "NCT-ZX1048-01", "ZX-1048 phase 2", "2", "recruiting", sid, ing,
-               date(2026, 9, 1), date(2026, 9, 3), enrollment={"EnrollmentCount": 120}),
-        _trial("T9b", "jrct", "jRCT-ZX1048-01", "ZX-1048 phase 2", "2", "recruiting", sid, ing,
-               date(2026, 9, 1), date(2026, 9, 4), SecondaryId="NCT-ZX1048-01", enrollment={"EnrollmentCount": 150}),
+        _trial(
+            "T9a",
+            "ctgov",
+            "NCT-ZX1048-01",
+            "ZX-1048 phase 2",
+            "2",
+            "recruiting",
+            sid,
+            ing,
+            date(2026, 9, 1),
+            date(2026, 9, 3),
+            enrollment={"EnrollmentCount": 120},
+        ),
+        _trial(
+            "T9b",
+            "jrct",
+            "jRCT-ZX1048-01",
+            "ZX-1048 phase 2",
+            "2",
+            "recruiting",
+            sid,
+            ing,
+            date(2026, 9, 1),
+            date(2026, 9, 4),
+            SecondaryId="NCT-ZX1048-01",
+            enrollment={"EnrollmentCount": 150},
+        ),
         # публикация, которая исчезнет в B (retracted)
-        _publication("P-3", "ZX-1041 safety notice", "NCT-ZX1041-01", "2026-09-05", sid,
-                     date(2026, 9, 5), date(2026, 9, 5)),
+        _publication(
+            "P-3", "ZX-1041 safety notice", "NCT-ZX1041-01", "2026-09-05", sid, date(2026, 9, 5), date(2026, 9, 5)
+        ),
         # 11: рег-события US/JP (CN недоступен)
-        _reg_event("R-1", "fda", "BLA-ZX1042", "approval", "ZX-1042", "mCRPC", sid,
-                   date(2026, 9, 18), ing),
-        _reg_event("R-2", "pmda", "PMDA-ZX1043", "refusal", "ZX-1043", "mCRPC", sid,
-                   date(2026, 9, 22), ing),
-        _reg_event("R-3", "fda", "BLA-ZX1040", "withdrawal", "ZX-1040", "mCRPC", sid,
-                   date(2026, 9, 25), ing),
+        _reg_event("R-1", "fda", "BLA-ZX1042", "approval", "ZX-1042", "mCRPC", sid, date(2026, 9, 18), ing),
+        _reg_event("R-2", "pmda", "PMDA-ZX1043", "refusal", "ZX-1043", "mCRPC", sid, date(2026, 9, 22), ing),
+        _reg_event("R-3", "fda", "BLA-ZX1040", "withdrawal", "ZX-1040", "mCRPC", sid, date(2026, 9, 25), ing),
     ]
     counts: dict[str, int] = {}
     for r in recs:
@@ -222,57 +395,239 @@ def snapshot_a() -> tuple[SnapshotManifest, list[SourceRecord]]:
 def snapshot_b() -> tuple[SnapshotManifest, list[SourceRecord]]:
     sid, as_of, ing = SNAPSHOT_B, date(2026, 10, 31), date(2026, 10, 31)
     recs = [
-        _trial("T1a", "ctgov", "NCT-ZX1042-01", "ZX-1042 in mHSPC", "3", "active", sid, ing,
-               date(2026, 10, 12), date(2026, 10, 14), enrollment={"EnrollmentCount": 600}),
-        _trial("T1b", "jrct", "jRCT-ZX1042-01", "Zexenol in mHSPC (noval trial)", "3", "active", sid, ing,
-               date(2026, 10, 12), date(2026, 10, 14), SecondaryId="NCT-ZX1042-01"),
+        _trial(
+            "T1a",
+            "ctgov",
+            "NCT-ZX1042-01",
+            "ZX-1042 in mHSPC",
+            "3",
+            "active",
+            sid,
+            ing,
+            date(2026, 10, 12),
+            date(2026, 10, 14),
+            enrollment={"EnrollmentCount": 600},
+        ),
+        _trial(
+            "T1b",
+            "jrct",
+            "jRCT-ZX1042-01",
+            "Zexenol in mHSPC (noval trial)",
+            "3",
+            "active",
+            sid,
+            ing,
+            date(2026, 10, 12),
+            date(2026, 10, 14),
+            SecondaryId="NCT-ZX1042-01",
+        ),
         # T2a: актив→completed + впервые опубликован результат (results_appeared)
-        _trial("T2a", "ctgov", "NCT-ZX1043-01", "ZX-1043 phase 2 mCRPC BRCA", "2", "completed", sid, ing,
-               date(2026, 10, 2), date(2026, 10, 3), results_posted="2026-10-28"),
-        _trial("T2b", "jrct", "jRCT-ZX1043-01", "ZX-1043 phase 2 mCRPC BRCA", "2", "completed", sid, ing,
-               date(2026, 10, 2), date(2026, 10, 3)),
-        _trial("T3a", "ctgov", "NCT-ZX1046-01", "ZX-1046 phase 1/2", "1/2", "recruiting", sid, ing,
-               date(2026, 10, 5), date(2026, 10, 6)),
-        _trial("T3b", "ctgov", "NCT-ZX1046-02", "ZX-1047 phase 2/3", "2/3", "recruiting", sid, ing,
-               date(2026, 9, 10), date(2026, 9, 12)),
-        _trial("T4a", "ctgov", "NCT-ZX1040-01", "ZX-1040 terminated", "2", "terminated", sid, ing,
-               date(2026, 5, 1), date(2026, 5, 5), StatusReason="слабая эффективность"),
-        _trial("T4b", "ctgov", "NCT-ZX1039-01", "ZX-1039 withdrawn", "1", "withdrawn", sid, ing,
-               date(2026, 4, 1), date(2026, 4, 5)),
+        _trial(
+            "T2a",
+            "ctgov",
+            "NCT-ZX1043-01",
+            "ZX-1043 phase 2 mCRPC BRCA",
+            "2",
+            "completed",
+            sid,
+            ing,
+            date(2026, 10, 2),
+            date(2026, 10, 3),
+            results_posted="2026-10-28",
+        ),
+        _trial(
+            "T2b",
+            "jrct",
+            "jRCT-ZX1043-01",
+            "ZX-1043 phase 2 mCRPC BRCA",
+            "2",
+            "completed",
+            sid,
+            ing,
+            date(2026, 10, 2),
+            date(2026, 10, 3),
+        ),
+        _trial(
+            "T3a",
+            "ctgov",
+            "NCT-ZX1046-01",
+            "ZX-1046 phase 1/2",
+            "1/2",
+            "recruiting",
+            sid,
+            ing,
+            date(2026, 10, 5),
+            date(2026, 10, 6),
+        ),
+        _trial(
+            "T3b",
+            "ctgov",
+            "NCT-ZX1046-02",
+            "ZX-1047 phase 2/3",
+            "2/3",
+            "recruiting",
+            sid,
+            ing,
+            date(2026, 9, 10),
+            date(2026, 9, 12),
+        ),
+        _trial(
+            "T4a",
+            "ctgov",
+            "NCT-ZX1040-01",
+            "ZX-1040 terminated",
+            "2",
+            "terminated",
+            sid,
+            ing,
+            date(2026, 5, 1),
+            date(2026, 5, 5),
+            StatusReason="слабая эффективность",
+        ),
+        _trial(
+            "T4b",
+            "ctgov",
+            "NCT-ZX1039-01",
+            "ZX-1039 withdrawn",
+            "1",
+            "withdrawn",
+            sid,
+            ing,
+            date(2026, 4, 1),
+            date(2026, 4, 5),
+        ),
         # P-1 теперь в пределах as_of — принимается (проверка деградации фильтра C3)
-        _publication("P-1", "ZX-1043 interim results", "NCT-ZX1043-01", "2026-10-20", sid,
-                     date(2026, 10, 1), date(2026, 10, 5), event=date(2026, 10, 1)),
-        _trial("T6a", "ctgov", "NCT-ZX1041-01", "ZX-1041 mHSPC combo", "3", "recruiting", sid, ing,
-               date(2026, 6, 1), date(2026, 6, 10), conditions=["mHSPC"]),
+        _publication(
+            "P-1",
+            "ZX-1043 interim results",
+            "NCT-ZX1043-01",
+            "2026-10-20",
+            sid,
+            date(2026, 10, 1),
+            date(2026, 10, 5),
+            event=date(2026, 10, 1),
+        ),
+        _trial(
+            "T6a",
+            "ctgov",
+            "NCT-ZX1041-01",
+            "ZX-1041 mHSPC combo",
+            "3",
+            "recruiting",
+            sid,
+            ing,
+            date(2026, 6, 1),
+            date(2026, 6, 10),
+            conditions=["mHSPC"],
+        ),
         # C4-подготовка: негативный исход одной программы
-        _trial("T6b", "ctgov", "NCT-ZX1041-02", "ZX-1041 mCRPC after ARPI", "2", "terminated", sid, ing,
-               date(2026, 10, 20), date(2026, 10, 21), conditions=["mCRPC"], StatusReason="слабая эффективность"),
-        _trial("T7", "ctgov", "NCT-ZX1041-03", "ZX-1041 mCRPC BRCA+ subgroup", "2", "recruiting", sid, ing,
-               date(2026, 6, 15), date(2026, 6, 20),
-               eligibility="confirmed pathogenic BRCA1/2 variant; mCRPC after ARPI"),
-        _trial("T8", "ctgov", "NCT-ZX1044-01", "ZX-1044 CAR-T", "1/2", "recruiting", sid, ing,
-               date(2026, 8, 1), date(2026, 8, 5)),
-        _trial("T9a", "ctgov", "NCT-ZX1048-01", "ZX-1048 phase 2", "2", "recruiting", sid, ing,
-               date(2026, 9, 1), date(2026, 9, 3), enrollment={"EnrollmentCount": 120}),
-        _trial("T9b", "jrct", "jRCT-ZX1048-01", "ZX-1048 phase 2", "2", "recruiting", sid, ing,
-               date(2026, 9, 1), date(2026, 9, 4), SecondaryId="NCT-ZX1048-01", enrollment={"EnrollmentCount": 150}),
+        _trial(
+            "T6b",
+            "ctgov",
+            "NCT-ZX1041-02",
+            "ZX-1041 mCRPC after ARPI",
+            "2",
+            "terminated",
+            sid,
+            ing,
+            date(2026, 10, 20),
+            date(2026, 10, 21),
+            conditions=["mCRPC"],
+            StatusReason="слабая эффективность",
+        ),
+        _trial(
+            "T7",
+            "ctgov",
+            "NCT-ZX1041-03",
+            "ZX-1041 mCRPC BRCA+ subgroup",
+            "2",
+            "recruiting",
+            sid,
+            ing,
+            date(2026, 6, 15),
+            date(2026, 6, 20),
+            eligibility="confirmed pathogenic BRCA1/2 variant; mCRPC after ARPI",
+        ),
+        _trial(
+            "T8",
+            "ctgov",
+            "NCT-ZX1044-01",
+            "ZX-1044 CAR-T",
+            "1/2",
+            "recruiting",
+            sid,
+            ing,
+            date(2026, 8, 1),
+            date(2026, 8, 5),
+        ),
+        _trial(
+            "T9a",
+            "ctgov",
+            "NCT-ZX1048-01",
+            "ZX-1048 phase 2",
+            "2",
+            "recruiting",
+            sid,
+            ing,
+            date(2026, 9, 1),
+            date(2026, 9, 3),
+            enrollment={"EnrollmentCount": 120},
+        ),
+        _trial(
+            "T9b",
+            "jrct",
+            "jRCT-ZX1048-01",
+            "ZX-1048 phase 2",
+            "2",
+            "recruiting",
+            sid,
+            ing,
+            date(2026, 9, 1),
+            date(2026, 9, 4),
+            SecondaryId="NCT-ZX1048-01",
+            enrollment={"EnrollmentCount": 150},
+        ),
         # НОВОЕ: I фаза — новый протокол (КС слайд 10)
-        _trial("T10", "ctgov", "NCT-ZX1045-01", "ZX-1045 first-in-human", "1", "recruiting", sid, ing,
-               date(2026, 10, 25), date(2026, 10, 26)),
+        _trial(
+            "T10",
+            "ctgov",
+            "NCT-ZX1045-01",
+            "ZX-1045 first-in-human",
+            "1",
+            "recruiting",
+            sid,
+            ing,
+            date(2026, 10, 25),
+            date(2026, 10, 26),
+        ),
         # НОВОЕ: II фаза — промежуточные результаты (публикация)
-        _publication("P-2", "ZX-1043 final phase 2 results", "NCT-ZX1043-01", "2026-10-28", sid,
-                     date(2026, 10, 28), date(2026, 10, 29)),
+        _publication(
+            "P-2",
+            "ZX-1043 final phase 2 results",
+            "NCT-ZX1043-01",
+            "2026-10-28",
+            sid,
+            date(2026, 10, 28),
+            date(2026, 10, 29),
+        ),
         # ИСЧЕЗЛО: публикация отозвана
         # (P-3 отсутствует в B)
         # НОВОЕ рег-событие: одобрение программы ZX-1041
-        _reg_event("R-4", "fda", "BLA-ZX1041", "approval", "ZX-1041", "mHSPC", sid,
-                   date(2026, 10, 27), ing, pathway="breakthrough"),
-        _reg_event("R-1", "fda", "BLA-ZX1042", "approval", "ZX-1042", "mCRPC", sid,
-                   date(2026, 9, 18), ing),
-        _reg_event("R-2", "pmda", "PMDA-ZX1043", "refusal", "ZX-1043", "mCRPC", sid,
-                   date(2026, 9, 22), ing),
-        _reg_event("R-3", "fda", "BLA-ZX1040", "withdrawal", "ZX-1040", "mCRPC", sid,
-                   date(2026, 9, 25), ing),
+        _reg_event(
+            "R-4",
+            "fda",
+            "BLA-ZX1041",
+            "approval",
+            "ZX-1041",
+            "mHSPC",
+            sid,
+            date(2026, 10, 27),
+            ing,
+            pathway="breakthrough",
+        ),
+        _reg_event("R-1", "fda", "BLA-ZX1042", "approval", "ZX-1042", "mCRPC", sid, date(2026, 9, 18), ing),
+        _reg_event("R-2", "pmda", "PMDA-ZX1043", "refusal", "ZX-1043", "mCRPC", sid, date(2026, 9, 22), ing),
+        _reg_event("R-3", "fda", "BLA-ZX1040", "withdrawal", "ZX-1040", "mCRPC", sid, date(2026, 9, 25), ing),
     ]
     counts: dict[str, int] = {}
     for r in recs:
@@ -282,15 +637,12 @@ def snapshot_b() -> tuple[SnapshotManifest, list[SourceRecord]]:
 
 def write_fixtures(root: str = FIXTURES_DIR) -> dict[str, str]:
     """Запись фикстур на диск (детерминированная); возвращает sha256 манифестов."""
-    from radar.ingest.loader import write_snapshot
 
     out: dict[str, str] = {}
     for name, builder in (("A", snapshot_a), ("B", snapshot_b)):
         manifest, recs = builder()
         write_snapshot(f"{root}/{name}", manifest, recs)
-        from radar.provenance.chain import sha256_hex as _h
-
-        out[name] = _h((f"{root}/{name}/manifest.json"))
+        out[name] = sha256_hex(Path(f"{root}/{name}/manifest.json").read_text(encoding="utf-8"))
     return out
 
 

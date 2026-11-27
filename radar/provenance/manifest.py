@@ -9,12 +9,14 @@ from __future__ import annotations
 
 import subprocess
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 
 from radar.provenance.atomic import atomic_write_json
-from radar.provenance.chain import HashChain, ChainRecordType, canonical_json, sha256_hex
+from contracts.enums import ChainRecordType
+from radar.provenance.chain import HashChain, canonical_json, sha256_hex
 
 DOC_PATHS = {
     "master_prompt": "RADAR_SWARM_MASTER_PROMPT.md",
@@ -41,7 +43,7 @@ class RunManifest:
 
 def git_sha(repo_root: Path | None = None) -> str:
     try:
-        out = subprocess.run(  # noqa: S603
+        out = subprocess.run(
             ["/usr/bin/git", "rev-parse", "HEAD"],
             capture_output=True,
             text=True,
@@ -85,7 +87,7 @@ class RunRecorder:
         self.output_hashes: dict[str, str] = {}
         self.cost_cents: int | None = None
 
-    def record_step(self, step_name: str, fn: object) -> object:
+    def record_step(self, step_name: str, fn: Callable[[], object]) -> object:
         t = time.monotonic()
         result = fn()
         self.step_timings[step_name] = round(time.monotonic() - t, 6)

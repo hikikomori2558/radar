@@ -12,12 +12,15 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
+try:
+    import numpy as np
+except ImportError:  # pragma: no cover — numpy опционален
+    np = None
+
 
 def _numpy_safe(obj: Any) -> Any:
     """Конвертация numpy-скаляров и спецтипов в нативные (default=float урок)."""
-    try:
-        import numpy as np
-
+    if np is not None:
         if isinstance(obj, np.integer):
             return int(obj)
         if isinstance(obj, np.floating):
@@ -26,8 +29,6 @@ def _numpy_safe(obj: Any) -> Any:
             return bool(obj)
         if isinstance(obj, np.ndarray):
             return obj.tolist()
-    except ImportError:
-        pass
     if hasattr(obj, "isoformat"):
         return obj.isoformat()
     raise TypeError(f"not JSON-serializable: {type(obj)!r}")

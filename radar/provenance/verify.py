@@ -6,6 +6,7 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from radar.provenance.atomic import atomic_write_text
 from radar.provenance.chain import GENESIS_HASH, HashChain, canonical_json, sha256_hex  # noqa: F401
 
 DEFAULT_CHAIN = "data/artifacts/chain.jsonl"
@@ -42,8 +43,6 @@ def verify_tip_continuity(chain_path: str = DEFAULT_CHAIN, snapshot_path: str = 
 
 def save_tip_snapshot(chain_path: str = DEFAULT_CHAIN, out_path: str = DEFAULT_TIP_BACKUP) -> str:
     """Копия цепи для независимой проверки tip-continuity (бэкап на верификатор)."""
-    from radar.provenance.atomic import atomic_write_text
-
     content = Path(chain_path).read_text(encoding="utf-8") if Path(chain_path).exists() else ""
     atomic_write_text(out_path, content)
     return out_path
