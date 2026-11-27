@@ -40,3 +40,15 @@ def repo_root() -> Path:
 @pytest.fixture
 def fixed_now() -> datetime:
     return datetime(2026, 11, 27, 12, 0, 0, tzinfo=UTC)
+
+
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    """ADR-0005: авто-маркер canary/redteam по каталогу — канарейки не теряются молча."""
+    root = REPO_ROOT
+    for item in items:
+        rel = Path(str(item.fspath)).relative_to(root)
+        if len(rel.parts) >= 2:
+            if rel.parts[1] == "canary":
+                item.add_marker(pytest.mark.canary)
+            elif rel.parts[1] == "red_team":
+                item.add_marker(pytest.mark.redteam)

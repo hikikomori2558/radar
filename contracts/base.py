@@ -61,6 +61,25 @@ class Provenance(BaseModel):
             raise ValueError("raw_sha256 обязан быть hex-строкой sha256 длиной 64")
         return self
 
+    @model_validator(mode="after")
+    def _chronology(self) -> Provenance:
+        """ADR-0005: событие не может быть позже публикации, публикация — позже загрузки.
+
+        Будущий ingest_date относительно астрономического «сейчас» здесь НЕ
+        проверяется (недетерминизм запрещён П9); утечку ловит фильтр as_of (C3).
+        """
+        if (
+            self.event_date is not None
+            and self.publication_date is not None
+            and self.event_date > self.publication_date
+        ):
+            raise ValueError("event_date не может быть позже publication_date")
+        if self.publication_date is not None and self.publication_date > self.ingest_date:
+            raise ValueError("publication_date не может быть позже ingest_date")
+        if self.event_date is not None and self.event_date > self.ingest_date:
+            raise ValueError("event_date не может быть позже ingest_date")
+        return self
+
 
 class Candidate(BaseModel, Generic[T]):
     """Один из конфликтующих вариантов значения (при CONFLICT)."""
@@ -90,6 +109,8 @@ class Field(BaseModel, Generic[T]):
         if self.status is FieldStatus.KNOWN:
             if self.value is None:
                 raise ValueError("KNOWN требует value")
+            if isinstance(self.value, str) and not self.value.strip():
+                raise ValueError("KNOWN со строковым значением обязано быть непустым (ADR-0005)")
             if not self.provenance:
                 raise ValueError("KNOWN без provenance невалидно (МП §6.1)")
             if self.candidates:
