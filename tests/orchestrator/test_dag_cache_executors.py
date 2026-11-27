@@ -120,10 +120,6 @@ def test_lease_ttl_reissue_after_death(tmp_path: Path) -> None:
     coord.close()
 
 
-def _unused_import_guard() -> None:
-    from decimal import Decimal  # noqa: F401
-
-
 def test_capability_routing(tmp_path: Path) -> None:
     """Роутинг по Capability: eval требует full_golden — воркер без него не получит."""
     coord = Coordinator(tmp_path / "q.db")
