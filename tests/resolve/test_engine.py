@@ -10,7 +10,7 @@ from eval.er_metrics import evaluate
 from radar.ingest.fixtures import snapshot_a
 from radar.ingest.loader import load_snapshot_mapped, write_snapshot
 from radar.normalize.engine import NormalizedRecord, normalize_all
-from radar.resolve.engine import resolve
+from radar.resolve.engine import ResolutionEdge, resolve
 
 
 @pytest.fixture(scope="module")
@@ -138,6 +138,39 @@ def test_veto_blocks_id_link_when_phase_conflicts(tmp_path: Path) -> None:
     a, b = rec("A1", "phase1"), rec("A2", "phase2")
     a.fields["secondary_id"] = "NCT-A2"
     res = resolve({"A1": a, "A2": b})
-    assert res.trial_key["A1"] != res.trial_key["A2"]
-    assert res.veto_pairs  # пара зафиксирована как cannot-link
-    assert any(i.a == "A1" and i.b == "A2" for i in res.review_queue)
+    # МП §S2: veto обусловлен «совпадением только названия»; объекТИВНЫЙ ID-якорь (П2)
+    # его не блокирует — расхождение фаз фиксируется как CONFLICT для S3
+    assert res.trial_key["A1"] == res.trial_key["A2"]
+    assert res.conflict_pairs, "расхождение фаз у ID-пары обязано попасть в conflict_pairs"
+
+
+def test_veto_blocks_net_candidate_but_not_id_link() -> None:
+    """Veto обязателен для микросетевых кандидатов (МП: «score ≥ порог И нет veto»),
+    но не для объективных ID-связей."""
+
+    def rec(rid: str, phase: str, sponsor: str = "novaparma") -> NormalizedRecord:
+        return NormalizedRecord(
+            record_id=rid,
+            source_id="ctgov",
+            kind="trial",
+            fields={
+                "registry_code": f"NCT-{rid}",
+                "secondary_id": None,
+                "phase": phase,
+                "title": f"trial {rid}",
+                "title_norm": f"trial {rid}",
+                "sponsor_norm": sponsor,
+                "conditions": ["mCRPC"],
+                "enrollment": None,
+            },
+            unknown_fields=[],
+            rule_log=None,
+            provenance={},
+        )
+
+    x, y = rec("X1", "phase1"), rec("X2", "phase2")
+    net_edge = ResolutionEdge(a="X1", b="X2", basis="net_score", score=0.99, model_version="stub-v1")
+    res = resolve({"X1": x, "X2": y}, net_candidates=[net_edge])
+    assert res.trial_key["X1"] != res.trial_key["X2"], "микросетевой кандидат при veto НЕ сливается"
+    assert res.veto_pairs, "veto зафиксирован"
+    assert res.edges == [], "ребро не создано"

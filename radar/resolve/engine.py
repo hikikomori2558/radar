@@ -54,7 +54,8 @@ class ResolutionResult:
     review_queue: list[ReviewItem]
     program_key: dict[str, str]  # record_id → program_key
     mol_id: dict[str, str]  # record_id → mol_id
-    veto_pairs: list[tuple[str, str, str]] = field(default_factory=list)  # (a, b, причина)
+    veto_pairs: list[tuple[str, str, str]] = field(default_factory=list)  # (a, b, причина) — блокированные кандидаты
+    conflict_pairs: list[tuple[str, str, str]] = field(default_factory=list)  # ID-пары с расхождением → S3
 
 
 class UnionFind:
@@ -96,6 +97,7 @@ def resolve(  # noqa: PLR0912, PLR0915 — один проход правил; �
     edges: list[ResolutionEdge] = []
     review_queue: list[ReviewItem] = []
     veto_pairs: list[tuple[str, str, str]] = []
+    conflict_pairs: list[tuple[str, str, str]] = []  # ID-пары с расхождением полей → S3 CONFLICT
 
     by_code = {
         r.fields.get("registry_code"): rid
@@ -103,24 +105,37 @@ def resolve(  # noqa: PLR0912, PLR0915 — один проход правил; �
         if r.fields.get("registry_code")
     }
 
-    def link(rid_a: str, rid_b: str, rule_id: str) -> None:
-        """Слияние одного исследования; через cannot-link запрещено."""
+    def link(rid_a: str, rid_b: str, rule_id: str, objective_id: bool) -> None:
+        """Слияние одного исследования.
+
+        МП §S2: veto («несовместимые фазы при совпадении только названия»,
+        «разные спонсоры при отсутствии общих ID») обусловлен слабыми
+        основаниями — объекТИВНЫЙ ID-якорь (П2) его не блокирует; расхождение
+        полей у ID-пары фиксируется как потенциальный CONFLICT для S3.
+        Микросетевые кандидаты, наоборот, обязаны пройти veto (МП: «score ≥
+        порог И нет veto»).
+        """
         lo, hi = sorted((rid_a, rid_b))
         reason = _veto_reason(records[rid_a], records[rid_b])
         if reason is not None:
-            veto_pairs.append((lo, hi, reason))
-            review_queue.append(
-                ReviewItem(a=lo, b=hi, reason=f"ID-совпадение {rule_id}, но veto: {reason}", default="not_merged")
-            )
-            return
+            if objective_id:
+                conflict_pairs.append((lo, hi, f"{rule_id}: {reason}"))
+            else:
+                veto_pairs.append((lo, hi, reason))
+                review_queue.append(
+                    ReviewItem(a=lo, b=hi, reason=f"кандидат микросети, но veto: {reason}", default="not_merged")
+                )
+                return
         uf.union(rid_a, rid_b)
-        edges.append(ResolutionEdge(a=rid_a, b=rid_b, basis="rule_id", rule_id=rule_id))
+        edges.append(
+            ResolutionEdge(a=rid_a, b=rid_b, basis="rule_id" if objective_id else "net_score", rule_id=rule_id)
+        )
 
     # R-ID-SECONDARY: secondary_id записи == registry_code записи другого реестра
     for rid in trial_ids:
         sec = records[rid].fields.get("secondary_id")
         if sec and sec in by_code and by_code[sec] != rid:
-            link(by_code[sec], rid, "R-ID-SECONDARY")
+            link(by_code[sec], rid, "R-ID-SECONDARY", objective_id=True)
 
     # Серая зона: совпадение заголовка+спонсора без ID → очередь ревью (микросеть выключена)
     by_title: dict[tuple[str, str], list[str]] = {}
@@ -146,7 +161,7 @@ def resolve(  # noqa: PLR0912, PLR0915 — один проход правил; �
     # Микросеть-кандидаты: сливаются только при отсутствии veto
     for cand in net_candidates:
         if cand.a in uf.parent and cand.b in uf.parent:
-            link(cand.a, cand.b, f"NET({cand.model_version})")
+            link(cand.a, cand.b, f"NET({cand.model_version})", objective_id=False)
 
     clusters: dict[str, list[str]] = {}
     for rid in trial_ids:
@@ -204,6 +219,7 @@ def resolve(  # noqa: PLR0912, PLR0915 — один проход правил; �
         program_key=program_key,
         mol_id=mol_id,
         veto_pairs=veto_pairs,
+        conflict_pairs=conflict_pairs,
     )
 
 
