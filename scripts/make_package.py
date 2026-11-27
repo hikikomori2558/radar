@@ -3,11 +3,12 @@
 
 Исключения (ADR-0003): manual.md, *.pdf, data/external, секреты, .zcode/.video_agent,
 .venv, .worktrees — НЕ попадают в пакет. RADAR_SWARM_MASTER_PROMPT.md входит
-(спецификация проекта). Проверка состава — тест.
+(спецификация проекта). Проверка состава — тест; дубли имён в zip запрещены.
 """
 
 from __future__ import annotations
 
+import os
 import zipfile
 from pathlib import Path
 
@@ -24,22 +25,12 @@ EXCLUDED_DIRS = {
     ".pytest_cache",
     ".hypothesis",
     "__pycache__",
+    "dist",
     "data/external",
     "data/artifacts",
     "data/snapshots",
     "data/reference",
-}
-
-INCLUDED_ROOT_FILES = {
-    "README.md",
-    "RADAR_SWARM_MASTER_PROMPT.md",
-    "pyproject.toml",
-    "uv.lock",
-    "Makefile",
-    "Dockerfile",
-    "docker-compose.yml",
-    ".dockerignore",
-    ".gitignore",
+    "data/backups",
 }
 
 
@@ -55,38 +46,31 @@ def _excluded(path: Path, root: Path) -> bool:
 
 
 def make_package(root: Path, out_path: Path) -> Path:
-    """ZIP с деревом проекта (без исключений) + manifest состава."""
+    """ZIP с деревом проекта (без исключений) + manifest состава. Дубли имён запрещены."""
     out_path.parent.mkdir(parents=True, exist_ok=True)
+    seen: set[str] = set()
     with zipfile.ZipFile(out_path, "w", zipfile.ZIP_DEFLATED) as zf:
-        for f in sorted(INCLUDED_ROOT_FILES):
-            if (root / f).exists():
-                zf.write(root / f, f)
-        for dirpath, dirnames, filenames in __import__("os").walk(root):
+        for dirpath, dirnames, filenames in os.walk(root):
+            rel_dir = Path(dirpath).relative_to(root).as_posix()
+            if rel_dir in EXCLUDED_DIRS:
+                dirnames[:] = []
+                continue
             dirnames[:] = [
                 d
                 for d in dirnames
-                if f"{Path(dirpath).relative_to(root).as_posix()}/{d}".strip("/") not in EXCLUDED_DIRS
-                and d
-                not in {
-                    ".git",
-                    ".venv",
-                    ".zcode",
-                    ".video_agent",
-                    ".worktrees",
-                    "__pycache__",
-                    ".mypy_cache",
-                    ".ruff_cache",
-                    ".pytest_cache",
-                    ".hypothesis",
-                }
+                if f"{rel_dir}/{d}".strip("/") not in EXCLUDED_DIRS and not d.startswith(".")
             ]
             for name in sorted(filenames):
                 p = Path(dirpath) / name
                 if _excluded(p, root):
                     continue
                 rel = p.relative_to(root).as_posix()
+                if rel in seen:
+                    raise AssertionError(f"дубль имени в пакете: {rel}")
+                seen.add(rel)
                 zf.write(p, rel)
         zf.writestr("PACKAGE_MANIFEST.txt", _manifest_text(root))
+        seen.add("PACKAGE_MANIFEST.txt")
     return out_path
 
 
