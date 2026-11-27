@@ -1,0 +1,59 @@
+"""API три экрана (МП §13): индикаторы, числа с источником, объяснение «без LLM»."""
+
+from __future__ import annotations
+
+from fastapi.testclient import TestClient
+from radar.api.main import _explanation, app
+from radar.calc.recalc import RecalcOutput, recalc
+
+client = TestClient(app)
+
+
+def test_index_links_three_screens() -> None:
+    r = client.get("/")
+    assert r.status_code == 200
+    assert "/run" in r.text and "/dossier/" in r.text and "/recalc" in r.text
+
+
+def test_run_screen_source_indicators() -> None:
+    """Экран «Запуск»: ok / partial / unavailable видны (КС слайд 13)."""
+    r = client.get("/run?from_snapshot=2026-09-30&to_snapshot=2026-10-31")
+    assert r.status_code == 200
+    assert "unavailable" in r.text  # nmpa виден, не молча
+    assert "ok" in r.text
+
+
+def test_dossier_screen_numbers_with_source() -> None:
+    """Экран «Досье»: у каждого числа — источник; дисклеймер обязателен."""
+    r = client.get("/dossier/demo")
+    assert r.status_code == 200
+    assert "бизнес-разведки" in r.text
+    assert "источник" in r.text
+
+
+def test_recalc_explanation_deterministic_and_no_llm() -> None:
+    """Экран «Пересчёт»: объяснение детерминированное (два вызова — равны) и помечено «без LLM»."""
+    r1 = client.get("/recalc?price=50000&prescribing=0.3")
+    r2 = client.get("/recalc?price=50000&prescribing=0.3")
+    assert r1.status_code == 200 and r2.status_code == 200
+    assert "без LLM" in r1.text
+    # детерминизм: одно и то же объяснение при тех же входах
+    assert _explanation(_recalc_out()) == _explanation(_recalc_out())
+    assert r1.text.count("без LLM") >= 1
+
+
+def _recalc_out() -> RecalcOutput:
+    from decimal import Decimal
+
+    from contracts.calc import DemandViewKind, Override, ScenarioKind
+    from radar.calc.inputs import load_assumptions, load_thresholds
+
+    values = load_assumptions("config/calc_defaults.yml")
+    return recalc(
+        values_before=values,
+        overrides=[Override(key="price_per_pack", value=Decimal("50000"), scenario=None)],
+        scenario=ScenarioKind.BASE,
+        view_before=DemandViewKind.COHORT,
+        view_after=DemandViewKind.COHORT,
+        thresholds=load_thresholds("config/calc_defaults.yml"),
+    )

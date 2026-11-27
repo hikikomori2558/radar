@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="ru">
+<head><meta charset="utf-8"><title>Пересчёт — Радар</title>
+<style>body{font-family:-apple-system,sans-serif;margin:2rem;background:#0d1b2a;color:#e0e1dd}label{display:block;margin-top:1rem}input{width:20rem}.badge{background:#e6c97a;color:#0d1b2a;padding:.2rem .5rem;border-radius:4px}</style></head>
+<body>
+<h1>3. Пересчёт</h1>
+<form method="get" action="/recalc">
+  <label>Цена упаковки, ₽: <input type="number" name="price" value="{{ price }}" step="1000"></label>
+  <label>Доля назначений: <input type="number" name="prescribing" value="{{ prescribing }}" step="0.05" min="0" max="1"></label>
+  <button type="submit">Пересчитать</button>
+</form>
+<h2>Результат</h2>
+<p>Выручка: {{ before_revenue }} → {{ after_revenue }} ₽</p>
+<p><span class="badge">{{ no_llm }}</span> Объяснение (детерминированное, из данных): {{ explanation }}</p>
+<p>Пересечённые пороги: {% for t in crossed %}{{ t.rule }} {% endfor %}</p>
+<p><small>sha256 объяснения: {{ text_sha }}</small></p>
+<p><a href="/">← назад</a></p>
+</body></html>
