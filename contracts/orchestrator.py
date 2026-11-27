@@ -64,9 +64,7 @@ class Job(BaseModel):
 
     job_id: str
     step: StepSpec
-    inputs_hash: (
-        str  # ключ кэша: sha256(step + code_version + config_hash + inputs); hex64, ADR-0005
-    )
+    inputs_hash: str  # ключ кэша: sha256(step + code_version + config_hash + inputs); hex64, ADR-0005
 
     @model_validator(mode="after")
     def _inputs_hash_shape(self) -> Job:

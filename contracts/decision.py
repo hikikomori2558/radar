@@ -13,13 +13,9 @@ class ActionJustification(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    develop: str | None = (
-        None  # какой продукт создать/улучшить, какие исследования, права, технологии
-    )
+    develop: str | None = None  # какой продукт создать/улучшить, какие исследования, права, технологии
     license: str | None = None  # кто распоряжается правами, территория, что выяснить на переговорах
-    manufacture: str | None = (
-        None  # субстанция или ГЛФ, заказчик, перенос технологии, площадка, права
-    )
+    manufacture: str | None = None  # субстанция или ГЛФ, заказчик, перенос технологии, площадка, права
     source_ids: list[str] = []
 
 

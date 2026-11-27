@@ -116,9 +116,7 @@ class ComputedFactsBlock(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    facts: list[
-        dict[str, str]
-    ]  # EnrichmentFact сериализованные (mol_id, key, value, method, tool_version)
+    facts: list[dict[str, str]]  # EnrichmentFact сериализованные (mol_id, key, value, method, tool_version)
     plugin_name: str
     plugin_version: str
 
@@ -150,6 +148,4 @@ class Dossier(BaseModel):
     contradictions: list[Conflict]
     unavailable: list[SourceGap]
     assumption_keys: list[str]
-    disclaimer: str = (
-        "Аналитический инструмент бизнес-разведки; не является клинической рекомендацией."
-    )
+    disclaimer: str = "Аналитический инструмент бизнес-разведки; не является клинической рекомендацией."
