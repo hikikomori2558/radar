@@ -1,0 +1,28 @@
+# Решающие правила рекомендации (МП §S8, КС слайды 9, 13). Пороги — Assumption:
+# каждое число здесь должно прослеживаться до допущения; реальные значения —
+# от компании (TODO_HUMAN §20 п.2). Учебные пороги помечены.
+
+schema_version: "1.0"
+
+rules:
+  revenue_watch_floor:
+    metric: revenue
+    op: ">="
+    value: 10000000
+    note: "учебный порог: выручка ниже — не выше WATCH; реальные — TODO_HUMAN"
+  treated_watch_floor:
+    metric: treated
+    op: ">="
+    value: 100
+    note: "учебный порог значимости когорты"
+  rights_gate:
+    note: "права unknown → LICENSE/MANUFACTURE не выше WATCH (МП §S8); правило в коде, не здесь"
+  negative_outcome:
+    note: "терминация/отзыв/отказ → строго ниже с событием-причиной; правило в коде"
+
+company_profile:
+  _comment: "TODO_HUMAN §20 п.2: профиль возможностей компании; до заполнения — unknown"
+  known: false
+  modalities: []
+  sites: []
+  tech_transfer: false

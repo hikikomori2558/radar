@@ -1,0 +1,120 @@
+"""S8 решающие правила (МП §S8): 4 обязательных поля, негативные события, права, пороги."""
+
+from __future__ import annotations
+
+from decimal import Decimal
+
+from contracts.calc import DemandResult, DemandViewKind, ScenarioKind
+from contracts.decision import Decision
+from contracts.entities import RightsStatus
+from contracts.enums import RecommendationAction
+from radar.decide.engine import DecisionInput, decide, load_rules_config
+from radar.issue.builder import action_rank, priority_lowered
+
+RULES = load_rules_config("config/decide_rules.yml")
+
+
+def demand(treated: int = 120, revenue: str = "28800000") -> DemandResult:
+    return DemandResult(
+        cohort_key="c1",
+        scenario=ScenarioKind.BASE,
+        view=DemandViewKind.COHORT,
+        eligible=1000,
+        access_share=Decimal("0.6"),
+        prescribing_share=Decimal("0.2"),
+        treated=treated,
+        patient_months=Decimal("720"),
+        packs=Decimal("720"),
+        net_price_per_pack=Decimal("40000"),
+        revenue=Decimal(revenue),
+        assumption_keys=["price_per_pack"],
+    )
+
+
+def inp(**kw: object) -> DecisionInput:
+    base: dict[str, object] = {
+        "program_key": "p-1",
+        "cohort_key": "c1",
+        "demand": demand(),
+        "evidence_comparable": "yes",
+        "evidence_grade": "A",
+        "rights_status": RightsStatus.KNOWN,
+    }
+    base.update(kw)
+    return DecisionInput(**base)  # type: ignore[arg-type]
+
+
+def test_develop_with_strong_evidence() -> None:
+    d = decide(inp(), RULES)
+    assert d.action is RecommendationAction.DEVELOP
+    assert d.primary_basis and d.primary_risk and d.revisit_condition
+    assert d.triggered_rule_ids
+    assert d.includes_clinical_uncertainty
+    assert d.includes_launch_year
+
+
+def test_watch_with_weak_evidence() -> None:
+    d = decide(inp(evidence_grade="D", evidence_comparable="partial"), RULES)
+    assert d.action is RecommendationAction.WATCH
+    assert "слабые" in d.primary_basis
+
+
+def test_below_floors_watch() -> None:
+    d = decide(inp(demand=demand(treated=50, revenue="3000000")), RULES)
+    assert d.action is RecommendationAction.WATCH
+    assert "ниже порогов" in d.primary_basis
+
+
+def test_negative_outcome_strictly_lower_with_reason() -> None:
+    """C4: терминация → строго ниже с записью события-причины (правило в коде)."""
+    good = decide(inp(), RULES)
+    bad = decide(inp(reg_event_negative="terminated"), RULES)
+    assert bad.action is RecommendationAction.DEPRIORITIZE
+    assert priority_lowered(good.action, bad.action)
+    assert "terminated" in bad.primary_basis
+    assert "R-negative-outcome" in bad.triggered_rule_ids
+
+
+def test_withdrawn_and_refusal_lower() -> None:
+    for event in ("withdrawal", "refusal"):
+        d = decide(inp(reg_event_negative=event), RULES)
+        assert d.action is RecommendationAction.DEPRIORITIZE
+
+
+def test_rights_unknown_caps_action_at_watch() -> None:
+    """Права unknown → LICENSE/MANUFACTURE не выше WATCH (МП §S8)."""
+    d = decide(inp(rights_status=RightsStatus.UNKNOWN), RULES)
+    assert d.action is RecommendationAction.WATCH
+    assert d.includes_rights_limits
+    assert "R-rights-unknown" in d.triggered_rule_ids
+    rank = action_rank(d.action)
+    assert rank <= action_rank(RecommendationAction.WATCH)
+
+
+def test_unknown_company_profile_marked() -> None:
+    """Профиль компании TODO_HUMAN → пометка «ограничено неизвестным профилем»."""
+    d = decide(inp(), RULES)
+    assert d.limited_by_unknown_profile
+    good = decide(inp(company_profile_known=True), RULES)
+    assert not good.limited_by_unknown_profile
+
+
+def test_four_fields_always_present() -> None:
+    """КС слайд 9: действие, основание, риск, условие пересмотра — всегда."""
+    for variant in (
+        inp(),
+        inp(reg_event_negative="withdrawal"),
+        inp(rights_status=RightsStatus.UNKNOWN),
+        inp(demand=demand(treated=1, revenue="1")),
+    ):
+        d = decide(variant, RULES)
+        assert d.primary_basis and d.primary_risk and d.revisit_condition and d.action
+        assert isinstance(d, Decision)
+
+
+def test_not_defined_demand_handled() -> None:
+    """«Не определено» → WATCH с рыночным риском, не ноль-рекомендация."""
+    empty = demand(treated=0, revenue="0")
+    d = decide(inp(demand=empty), RULES)
+    assert d.action is RecommendationAction.WATCH
+    assert "ниже порогов" in d.primary_basis
