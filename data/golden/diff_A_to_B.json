@@ -60,6 +60,10 @@
         "status": {
           "a": "recruiting",
           "b": "terminated"
+        },
+        "status_reason": {
+          "a": null,
+          "b": "слабая эффективность"
         }
       },
       "kind": "trial",

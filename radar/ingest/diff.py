@@ -88,8 +88,13 @@ def diff_mapped(a: MappedSnapshot, b: MappedSnapshot) -> SnapshotDiff:
         changed: dict[str, dict[str, Any]] = {}
         for fname in TRACKED_FIELDS:
             va, vb = rec_a.get(fname), rec_b.get(fname)
-            if va is not None and vb is not None and va != vb:
-                changed[fname] = {"a": va, "b": vb}
+            # None-переходы фиксируются явно (ревью omni_review Ф1): исчезновение
+            # и появление поля — не молчаливая потеря, а изменение.
+            if va is None and vb is None:
+                continue
+            if va == vb:
+                continue
+            changed[fname] = {"a": va, "b": vb}
         va_res, vb_res = rec_a.get(RESULTS_POSTED_FIELD), rec_b.get(RESULTS_POSTED_FIELD)
         if va_res is None and vb_res is not None:
             diff.results_appeared.append(rid)
