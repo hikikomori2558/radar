@@ -57,25 +57,38 @@ def index() -> HTMLResponse:
 
 @app.get("/run", response_class=HTMLResponse)
 def run_screen(from_snapshot: str = "2026-09-30", to_snapshot: str = "2026-10-31") -> HTMLResponse:
-    """Экран 1 «Запуск»: выпуск по паре снимков + индикаторы источников."""
-    tpl = _env.get_template("run.html")
-    # На демонстрации выпуск собирается из фикстурного diff (без сети, МП §7)
-    from radar.ingest.fixtures import snapshot_a, snapshot_b
-    from radar.ingest.loader import load_snapshot, write_snapshot
-    from radar.paths import run_dir as _run_dir
+    """Экран 1 «Запуск»: реальный diff снимков + индикаторы источников (без подделок).
 
-    tmp = _run_dir(f"api-{from_snapshot}-{to_snapshot}")
-    write_snapshot(tmp / "A", *snapshot_a())
-    write_snapshot(tmp / "B", *snapshot_b())
-    snap_a = load_snapshot(tmp / "A")
-    snap_b = load_snapshot(tmp / "B")
-    sources = [{"source_id": s.source_id, "status": s.status.value} for s in snap_b.manifest.sources]
+    Снимки читаются из data/snapshots или data/fixtures/snapshots; при отсутствии —
+    честная ошибка страницы, а не синтетические события.
+    """
+    tpl = _env.get_template("run.html")
+    from radar.ingest.diff import diff_mapped
+    from radar.ingest.loader import load_snapshot, load_snapshot_mapped
+    from radar.pipeline import PipelineError, resolve_snapshot
+
+    try:
+        snap_a = resolve_snapshot(from_snapshot)
+        snap_b = resolve_snapshot(to_snapshot)
+    except PipelineError as e:
+        return HTMLResponse(
+            f"<h1>Запуск невозможен</h1><p>{e}</p>"
+            "<p>Соберите фикстуры: radar fixtures --out data/fixtures/snapshots</p>",
+            status_code=404,
+        )
+    manifest_b = load_snapshot(snap_b).manifest
+    sources = [{"source_id": s.source_id, "status": s.status.value} for s in manifest_b.sources]
+    diff = diff_mapped(load_snapshot_mapped(snap_a), load_snapshot_mapped(snap_b))
     events = [
-        {"record_id": r.record_id, "was": "—", "now": "новая запись", "field": "record"}
-        for r in [snap_b.records[k] for k in sorted(set(snap_b.records) - set(snap_a.records))]
-    ][:10]
+        {"record_id": t["record_id"], "was": t["from"], "now": t["to"], "field": "status"}
+        for t in diff.status_transitions
+    ]
+    events += [
+        {"record_id": rid, "was": "—", "now": "результаты опубликованы", "field": "results"}
+        for rid in diff.results_appeared
+    ]
     return HTMLResponse(
-        tpl.render(from_snapshot=from_snapshot, to_snapshot=to_snapshot, sources=sources, events=events)
+        tpl.render(from_snapshot=from_snapshot, to_snapshot=to_snapshot, sources=sources, events=events[:10])
     )
 
 

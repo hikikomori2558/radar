@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from fastapi.testclient import TestClient
 from radar.api.main import _explanation, app
 from radar.calc.recalc import RecalcOutput, recalc
@@ -15,12 +17,27 @@ def test_index_links_three_screens() -> None:
     assert "/run" in r.text and "/dossier/" in r.text and "/recalc" in r.text
 
 
-def test_run_screen_source_indicators() -> None:
-    """Экран «Запуск»: ok / partial / unavailable видны (КС слайд 13)."""
-    r = client.get("/run?from_snapshot=2026-09-30&to_snapshot=2026-10-31")
+def test_run_screen_source_indicators(tmp_path: Path) -> None:
+    """Экран «Запуск»: ok / partial / unavailable видны (КС слайд 13), снимки — реальные файлы."""
+    from radar.ingest.fixtures import SNAPSHOT_A, SNAPSHOT_B, snapshot_a, snapshot_b
+    from radar.ingest.loader import write_snapshot
+
+    write_snapshot(tmp_path / SNAPSHOT_A, *snapshot_a())
+    write_snapshot(tmp_path / SNAPSHOT_B, *snapshot_b())
+    r = client.get(
+        "/run",
+        params={"from_snapshot": str(tmp_path / SNAPSHOT_A), "to_snapshot": str(tmp_path / SNAPSHOT_B)},
+    )
     assert r.status_code == 200
     assert "unavailable" in r.text  # nmpa виден, не молча
     assert "ok" in r.text
+
+
+def test_run_screen_missing_snapshot_is_honest() -> None:
+    """Нет снимка → честная ошибка страницы, не синтетические события."""
+    r = client.get("/run?from_snapshot=2099-01-01&to_snapshot=2099-02-01")
+    assert r.status_code == 404
+    assert "снимок не найден" in r.text
 
 
 def test_dossier_screen_numbers_with_source() -> None:
