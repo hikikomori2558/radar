@@ -30,12 +30,20 @@ def project_root() -> Path:
     raise RuntimeError(f"не найден корень проекта от {pkg_root}; задайте env {_ENV_ROOT}")
 
 
+def source_root() -> Path:
+    """Корень ИСХОДНИКОВ (пакета): конфиги/вертикали — часть кода, не состояния.
+
+    RADAR_HOME изолирует СОСТОЯНИЕ (data/run, кэш, цепь), но не конфиги.
+    """
+    return Path(__file__).resolve().parents[1]
+
+
 def data_dir() -> Path:
     return project_root() / "data"
 
 
 def config_dir() -> Path:
-    return project_root() / "config"
+    return source_root() / "config"
 
 
 def run_dir(run_id: str) -> Path:

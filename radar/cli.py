@@ -18,7 +18,7 @@ import yaml
 from contracts.calc import DemandResult
 
 from radar import __version__
-from radar.paths import data_dir, project_root, run_dir
+from radar.paths import data_dir, run_dir, source_root
 
 app = typer.Typer(name="radar", help="Радар перспективных лекарственных молекул", no_args_is_help=True)
 
@@ -123,7 +123,7 @@ def recalc(
         for path, sid in zip(saved_dirs, snapshot_ids, strict=True)
     ]
 
-    base_cfg = project_root() / "config" / "calc_defaults.yml"
+    base_cfg = source_root() / "config" / "calc_defaults.yml"
     raw: dict[str, Any] = yaml.safe_load(base_cfg.read_text(encoding="utf-8"))
     for token in overrides:
         if "=" not in token:
@@ -145,9 +145,11 @@ def recalc(
     (cfg_dir / "calc_defaults.yml").write_text(
         yaml.safe_dump(raw, allow_unicode=True, sort_keys=False), encoding="utf-8"
     )
-    (cfg_dir / "decide_rules.yml").write_text(
-        (project_root() / "config" / "decide_rules.yml").read_text(encoding="utf-8"), encoding="utf-8"
-    )
+    # Полный альтернативный набор конфигов: шаги читают свои файлы из этого каталога
+    for config_file in (source_root() / "config").glob("*.yml"):
+        target = cfg_dir / config_file.name
+        if not target.exists():
+            target.write_text(config_file.read_text(encoding="utf-8"), encoding="utf-8")
     try:
         res = run_pipeline(
             snapshot_specs[0], snapshot_specs[1], assumptions_path=cfg_dir / "calc_defaults.yml", out_dir=out

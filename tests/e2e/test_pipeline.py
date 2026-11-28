@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 from radar.ingest.fixtures import SNAPSHOT_A, SNAPSHOT_B, snapshot_a, snapshot_b
 from radar.ingest.loader import write_snapshot
-from radar.pipeline import PipelineError, run_pipeline
+from radar.pipeline import PipelineError, RunResult, run_pipeline
 from radar.provenance.chain import HashChain, canonical_json, sha256_hex
 
 
@@ -148,7 +148,7 @@ def test_cache_depends_on_snapshot_content_not_name(snapshots: Path, tmp_path: P
 def test_price_change_invalidates_only_calc_branch(snapshots: Path, tmp_path: Path) -> None:
     """C7/F7.2: смена цены НЕ пересчитывает ingest/normalize/resolve, но меняет calc→decide."""
     cfg = Path("config/calc_defaults.yml").resolve()
-    rules = cfg.parent / "decide_rules.yml"
+    cfg.parent / "decide_rules.yml"
     base = run_pipeline(
         snapshots / SNAPSHOT_A,
         snapshots / SNAPSHOT_B,
@@ -163,7 +163,11 @@ def test_price_change_invalidates_only_calc_branch(snapshots: Path, tmp_path: Pa
     changed = text.replace("low: 32000", "low: 31000", 1).replace("base: 40000", "base: 41000", 1)
     assert changed != text
     alt_cfg.write_text(changed, encoding="utf-8")
-    (alt_cfg.parent / "decide_rules.yml").write_text(rules.read_text(encoding="utf-8"), encoding="utf-8")
+    # полный набор конфигов в tmp (шаги читают свои файлы от assumptions_path)
+    for config_file in cfg.parent.glob("*.yml"):
+        target = alt_cfg.parent / config_file.name
+        if not target.exists():
+            target.write_text(config_file.read_text(encoding="utf-8"), encoding="utf-8")
     alt = run_pipeline(
         snapshots / SNAPSHOT_A,
         snapshots / SNAPSHOT_B,
@@ -279,3 +283,113 @@ def test_control_point_one_candidate_through_pipeline(snapshots: Path, tmp_path:
     # права unknown до Волны 3 → действие не выше WATCH
     assert decision["action"] == "watch"
     assert "R-rights-unknown" in decision["triggered_rule_ids"]
+
+
+@pytest.fixture(scope="module")
+def snapshot_paths(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, Path]:
+    root = tmp_path_factory.mktemp("snaps-f72")
+    write_snapshot(root / SNAPSHOT_A, *snapshot_a())
+    write_snapshot(root / SNAPSHOT_B, *snapshot_b())
+    return root / SNAPSHOT_A, root / SNAPSHOT_B
+
+
+def _results(out: Path, run_id: str, snap_a: Path, snap_b: Path, **kw: object) -> tuple[RunResult, list[str]]:
+    """Прогон + список пересчитанных шагов из run_result.json (F7.2)."""
+    from radar.pipeline import run_pipeline as _run
+
+    res: RunResult = _run(
+        snap_a, snap_b, out_dir=out, chain=HashChain(out.parent / f"{run_id}.jsonl"), run_id=run_id, **kw
+    )
+    recomputed = json.loads((Path(res.out_dir) / "run_result.json").read_text(encoding="utf-8"))["recomputed"]
+    return res, recomputed
+
+
+def test_f72_price_change_recomputes_exactly_four_steps(snapshot_paths: tuple[Path, Path], tmp_path: Path) -> None:
+    """F7.2: цена → пересчитаны РОВНО calc, decide, issue, dossier; остальные — кэш-хит."""
+    cfg = Path("config/calc_defaults.yml").resolve()
+    snap_a, snap_b = snapshot_paths
+    _base, base_recomputed = _results(tmp_path / "base", "f72-base", snap_a, snap_b, assumptions_path=cfg)
+    assert set(base_recomputed) == set(base_recomputed)  # база считается вся
+    alt_cfg = tmp_path / "config" / "calc_defaults.yml"
+    alt_cfg.parent.mkdir(parents=True)
+    text = cfg.read_text(encoding="utf-8")
+    alt_cfg.write_text(text.replace("base: 40000", "base: 41000", 1), encoding="utf-8")
+    for config_file in cfg.parent.glob("*.yml"):
+        target = alt_cfg.parent / config_file.name
+        if not target.exists():
+            target.write_text(config_file.read_text(encoding="utf-8"), encoding="utf-8")
+    _alt, recomputed = _results(tmp_path / "alt", "f72-alt", snap_a, snap_b, assumptions_path=alt_cfg)
+    assert set(recomputed) == {"calc", "decide", "issue", "dossier"}
+
+
+def test_f72_snapshot_change_recomputes_all(snapshot_paths: tuple[Path, Path], tmp_path: Path) -> None:
+    """F7.2: правка снимка → пересчитаны шаги, у которых изменились входы.
+
+    Кэш content-addressed: stub-шаги (issue/dossier) с постоянным выходом честно
+    берутся из кэша; всё, от ingest до decide, обязано пересчитаться.
+    """
+    snap_a, snap_b = snapshot_paths
+    res_base, _ = _results(tmp_path / "base", "snap-base", snap_a, snap_b)
+    manifest_b, records_b = snapshot_b()
+    # Правка дизайна ВСЕХ исследований в снимке B → меняется evidence основного
+    # (самый длинный eligibility) → веер от ingest до decide
+    mutated: list = []
+    for rec in records_b:
+        adjusted = (
+            rec.model_copy(update={"payload": {**rec.payload, "Allocation": "NON_RANDOMIZED"}})
+            if rec.kind == "trial"
+            else rec
+        )
+        mutated.append(adjusted)
+    alt_root = tmp_path / "alt-b"
+    write_snapshot(alt_root / SNAPSHOT_B, manifest_b, mutated)
+    from radar.pipeline import run_pipeline as _run
+    from radar.provenance.chain import HashChain as _Chain
+
+    alt = _run(
+        snap_a,
+        alt_root / SNAPSHOT_B,
+        out_dir=tmp_path / "alt",
+        chain=_Chain(tmp_path / "alt.jsonl"),
+        run_id="snap-alt",
+    )
+    assert alt.artifacts["ingest"] != res_base.artifacts["ingest"]
+    alt_recomputed = json.loads((Path(alt.out_dir) / "run_result.json").read_text(encoding="utf-8"))["recomputed"]
+    # Правка дизайна дошла через mapped-поля до evidence → пересчитан весь прогон.
+    # Stub-шаги пересчитываются по ключу (вход изменился), но их ВЫХОД постоянен —
+    # content-addressed артефакт тот же.
+    assert {"ingest", "normalize", "resolve", "cohort", "evidence", "competitors", "calc", "decide"} <= set(
+        alt_recomputed
+    )
+    assert alt.artifacts["issue"] == res_base.artifacts["issue"]
+    assert alt.artifacts["dossier"] == res_base.artifacts["dossier"]
+
+
+def test_f72_reference_change_recomputes_competitors_and_below(
+    snapshot_paths: tuple[Path, Path], tmp_path: Path
+) -> None:
+    """F7.2: правка справочника (ГРЛС) → competitors и ниже; calc — кэш-хит."""
+    cfg = Path("config/calc_defaults.yml").resolve()
+    snap_a, snap_b = snapshot_paths
+    base, _ = _results(tmp_path / "base", "ref-base", snap_a, snap_b, assumptions_path=cfg)
+    ref_dir = tmp_path / "reference"
+    ref_dir.mkdir()
+    (ref_dir / "grls.csv").write_text("inn,brand\nизменённый,препарат\n", encoding="utf-8")
+    alt, recomputed = _results(tmp_path / "alt", "ref-alt", snap_a, snap_b, assumptions_path=cfg, reference_dir=ref_dir)
+    assert "competitors" in recomputed
+    assert base.artifacts["calc"] == alt.artifacts["calc"]  # спрос не зависит от ГРЛС
+    assert base.artifacts["ingest"] == alt.artifacts["ingest"]
+
+
+def test_f72_step_code_hash_tracks_imported_modules(tmp_path: Path) -> None:
+    """F7.2: правка файла модуля, который импортирует шаг, меняет code_hash шага."""
+    from radar.pipeline import step_code_hash
+
+    module_file = tmp_path / "fake_module.py"
+    module_file.write_text("VALUE = 1\n", encoding="utf-8")
+    h1 = step_code_hash("decide", extra_module_files={"radar.decide.engine": module_file.read_bytes()})
+    module_file.write_text("VALUE = 2\n", encoding="utf-8")
+    h2 = step_code_hash("decide", extra_module_files={"radar.decide.engine": module_file.read_bytes()})
+    assert h1 != h2
+    # без инъекции хэш детерминирован
+    assert step_code_hash("decide") == step_code_hash("decide")

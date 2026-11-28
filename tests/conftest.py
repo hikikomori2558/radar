@@ -28,6 +28,15 @@ def make_provenance(
     )
 
 
+@pytest.fixture(autouse=True)
+def isolated_state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Состояние прогонов изолировано: RADAR_HOME → tmp (кэш/артефакты не текут между тестами)."""
+    root = tmp_path / "radar-home"
+    root.mkdir()
+    (root / "pyproject.toml").write_text("", encoding="utf-8")
+    monkeypatch.setenv("RADAR_HOME", str(root))
+
+
 def known_field(value: object) -> Field[object]:
     return Field(status=FieldStatus.KNOWN, value=value, provenance=[make_provenance()])
 
