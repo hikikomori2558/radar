@@ -78,7 +78,9 @@ def test_price_basis_field() -> None:
         note="",
     )
     assert pa.price_basis == "incl_vat"
-    with pytest.raises(Exception):
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError):
         PriceAssumption(
             key="x",
             unit="₽",
@@ -119,7 +121,9 @@ def test_demand_result_horizon_fields() -> None:
     assert dr.revenue_horizon_total == sum(dr.revenue_by_year.values())
     assert dr.view_note
     # поля обязательны в v2
-    with pytest.raises(Exception):
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError):
         DemandResult(
             cohort_key="c",
             scenario=ScenarioKind.BASE,

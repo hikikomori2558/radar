@@ -60,8 +60,7 @@ def tornado(
 
     def metric_value(vals: dict[str, Assumption]) -> Decimal:
         res = compute(vals, ScenarioKind.BASE, view_key, config=config)
-        value = res.derived.get(metric, res.result.revenue)
-        return value
+        return res.derived.get(metric, res.result.revenue)
 
     for key in sorted(values):
         a = values[key]

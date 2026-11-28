@@ -97,7 +97,7 @@ def survival_curve(month_index: int, months_on_therapy: Decimal, kind: str = "fi
     raise ValueError(f"survival kind не поддерживается: {kind!r} (table — TODO_HUMAN)")
 
 
-def monthly_packs(
+def monthly_packs(  # noqa: PLR0917 — месячная модель: параметры читаются как форма расчёта
     treated: int,
     values: dict[str, Assumption],
     scenario: ScenarioKind,
