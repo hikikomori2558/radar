@@ -30,6 +30,7 @@ def _soffice_available() -> bool:
         return False
 
 
+@pytest.mark.needs_soffice
 @pytest.mark.skipif(not _soffice_available(), reason="LibreOffice недоступен")
 def test_xlsx_formulas_match_python(tmp_path: Path) -> None:
     values = _values_base()
@@ -46,6 +47,7 @@ def test_xlsx_formulas_match_python(tmp_path: Path) -> None:
     assert Decimal(rows["revenue"]).normalize() == expected_revenue.normalize()
 
 
+@pytest.mark.needs_soffice
 @pytest.mark.skipif(not _soffice_available(), reason="LibreOffice недоступен")
 def test_xlsx_recalc_on_edit(tmp_path: Path) -> None:
     """Редактируемая модель: меняем цену в Inputs → пересчёт LibreOffice даёт новую выручку."""

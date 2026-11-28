@@ -110,6 +110,7 @@ markers = [
     "canary: канареечные тесты C1–C7 (RED-TEAM, обязаны срабатывать каждый прогон CI)",
     "redteam: адверсариальные тесты RED-TEAM",
     "slow: долгие проверки (не входят в make verify-fast)",
+    "needs_soffice: тест требует LibreOffice (в CI-job с soffice выполняется, без — skip)",
 ]
 
 [tool.coverage.run]

@@ -55,7 +55,7 @@ line_of_therapy:
     terms_ru: ["после ARPI", "после прогрессии на ARPI", "после абиратерона", "после энзалутамида", "прогрессия на ARPI"]
   after_taxane:
     terms_en: ["after taxane", "post-taxane", "after docetaxel", "taxane-pretreated"]
-    terms_ru: ["после таксанов", "после доцетаксела", "претreated таксаном"]
+    terms_ru: ["после таксанов", "после доцетаксела", "после претритованных таксанов"]
 
 biomarkers:
   brca1_2:

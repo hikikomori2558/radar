@@ -80,7 +80,6 @@ def build_issue(
             pk = program_of_record.get(str(event.get("record_id")), "unknown-program")
             programs.setdefault(pk, []).append(event)
             all_programs.add(pk)
-        _ = programs.items
         sections[section] = [
             Signal(program_key=pk, section=section, events=evs) for pk, evs in sorted(programs.items())
         ]
@@ -99,7 +98,7 @@ def build_issue(
 
     # ЧЕСТНОЕ число кандидатов: без добивания шумом (КС слайд 12: 3–5, если достаточно)
     honest_shortage = len(all_programs) < CANDIDATE_LIMIT_MIN
-    _candidate_programs = sorted(all_programs)[:CANDIDATE_LIMIT_MAX]  # рендер досье/URL
+    top_programs = sorted(all_programs)[:CANDIDATE_LIMIT_MAX]  # порядок отбора — F2.7
 
     # radar_candidates_log: ВСЕ кандидаты независимо от попадания (МП П4); формат JSONL
     log_lines = [
