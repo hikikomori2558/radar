@@ -14,6 +14,7 @@ resolve, calc, decide). Шаги Волн 2–4 (cohort/evidence/competitors/iss
 from __future__ import annotations
 
 import json
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -158,14 +159,18 @@ def step_decide(deps: dict[str, Any], ctx: StepContext) -> str:
         name: Decimal(str(calc["scenarios"][name]["revenue"])) for name in ("pessimistic", "base", "optimistic")
     }
     evidence = deps["evidence"]
+    competitors = deps["competitors"]
+    cohort_payload = deps["cohort"]
+    cohort_key = str(cohort_payload["cohort"]["cohort_key"])
     inp = DecisionInput(
         program_key=primary_program,
-        cohort_key=demand.cohort_key,
+        cohort_key=cohort_key,
         demand=demand,
         evidence_comparable=str(evidence["comparable"]),
         evidence_grade=evidence["grade"],
         rights_status=RightsStatus(str(resolve_payload["rights_status"])),
         scenario_revenues=revenues,
+        competitor_count=int(competitors["world_programs_count"]),
     )
     decision = decide(inp, load_rules_config(ctx.config_path("decide_rules.yml")))
     return canonical_json(
@@ -177,36 +182,218 @@ def step_decide(deps: dict[str, Any], ctx: StepContext) -> str:
     )
 
 
-# --- S3..S6, S9, S10: честные заглушки с явным статусом (Волны 2–4) -------
+# --- S3..S6: реальные шаги Волны 2 --------------------------------------
 
 
-def step_cohort(_deps: dict[str, Any], _ctx: StepContext) -> str:
-    """S3/S4: извлечение когорт — Волна 2 (F4). Честный статус stub."""
+def _primary_program(resolve_payload: dict[str, Any]) -> str:
+    """Основная программа прогона: больше всего записей, ничьи — лексикографически."""
+    counts: Counter[str] = Counter(resolve_payload["program_key"].values())
+    ranked = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
+    return str(ranked[0][0])
+
+
+def _program_trials(
+    normalize_payload: dict[str, Any], resolve_payload: dict[str, Any], program: str
+) -> list[tuple[str, dict[str, Any]]]:
+    return [
+        (rid, payload)
+        for rid, payload in sorted(normalize_payload["to"].items())
+        if payload["kind"] == "trial" and resolve_payload["program_key"].get(rid) == program
+    ]
+
+
+def step_cohort(deps: dict[str, Any], _ctx: StepContext) -> str:
+    """S3: rule-LF извлечение когорты основной программы (F4).
+
+    Текст критериев — самый длинный eligibility среди исследований программы
+    (детерминированно; какой record_id выбран — пишется в артефакт). Пустой текст —
+    честные UNKNOWN, а не догадка.
+    """
+    from contracts.base import Provenance
+
+    from radar.cohort.extractor import extract_cohort
+
+    resolve_payload = deps["resolve"]
+    program = _primary_program(resolve_payload)
+    trials = _program_trials(deps["normalize"], resolve_payload, program)
+    if not trials:
+        raise ValueError(f"у программы {program} нет trial-записей — когорта не извлекается")
+    rid, record = max(trials, key=lambda item: (len(str(item[1]["fields"].get("eligibility") or "")), item[0]))
+    text = str(record["fields"].get("eligibility") or "")
+    provenance = [Provenance.model_validate(record["provenance"])]
+    ex = extract_cohort(
+        text,
+        conditions=list(record["fields"].get("conditions") or []),
+        provenance=provenance,
+        cohort_key_seed=program,
+    )
+    payload = {
+        "stage": "real",
+        "primary_program": program,
+        "source_record_id": rid,
+        "trial_keys": [resolve_payload["trial_key"].get(r, r) for r, _p in trials],
+        "cohort": json.loads(ex.cohort.model_dump_json()),
+        "spans": [span.__dict__ for span in ex.spans],
+        "unknown_fields": ex.unknown_fields,
+        "conflict_fields": ex.conflict_fields,
+        "sections_found": ex.sections_found,
+    }
+    return canonical_json(payload)
+
+
+def _endpoint_type(fields: dict[str, Any]) -> str | None:
+    endpoints = fields.get("primary_endpoints") or []
+    if not endpoints:
+        return None
+    measure = str(endpoints[0].get("measure", "")).lower()
+    for kind, patterns in (
+        ("os", ("overall survival", "общая выживаемость")),
+        ("rpfs", ("radiographic", "rpfs", "радиографическ")),
+        ("pfs", ("progression-free", "pfs", "выживаемость без прогрессирования")),
+        ("orr", ("response rate", "orr", "частота ответа")),
+    ):
+        if any(pattern in measure for pattern in patterns):
+            return kind
+    return None
+
+
+def _control_type(fields: dict[str, Any]) -> str | None:
+    arms = " ".join(str(label).lower() for label in (fields.get("arm_labels") or []))
+    interventions = " ".join(str(item.get("name", "")).lower() for item in (fields.get("interventions") or []))
+    if "placebo" in arms or "плацебо" in arms or "placebo" in interventions:
+        return "placebo"
+    arms_count = fields.get("arms_count")
+    if isinstance(arms_count, int) and arms_count >= 2:
+        return "active"
+    if arms_count == 1:
+        return "none"
+    return None
+
+
+def _randomized(fields: dict[str, Any]) -> bool | None:
+    allocation = str(fields.get("allocation") or "").upper()
+    if allocation == "RANDOMIZED":
+        return True
+    if allocation in ("NON_RANDOMIZED", "SINGLE_GROUP"):
+        return False
+    return None
+
+
+def step_evidence(deps: dict[str, Any], ctx: StepContext) -> str:
+    """S5: грейд дизайна основной программы + флаги сопоставимости (F5-A)."""
+    from radar.evidence.comparator import TrialEvidence, compare, grade_single, load_evidence_rules
+
+    rules = load_evidence_rules(ctx.config_path("evidence_rules.yml"))
+    cohort_payload = deps["cohort"]
+    cohort = cohort_payload["cohort"]
+    program = cohort_payload["primary_program"]
+    trials = _program_trials(deps["normalize"], deps["resolve"], program)
+
+    def to_evidence(rid_payload: tuple[str, dict[str, Any]]) -> TrialEvidence:
+        rid, record = rid_payload
+        fields = record["fields"]
+        biomarkers = {
+            key
+            for key, field in (cohort.get("biomarkers") or {}).items()
+            if field.get("status") == "known" and field.get("value") == "required_positive"
+        }
+        prior = set((cohort.get("prior_therapy") or {}).get("value") or [])
+        line_field = cohort.get("line_of_therapy") or {}
+        return TrialEvidence(
+            trial_key=deps["resolve"]["trial_key"].get(rid, rid),
+            randomized=_randomized(fields),
+            control=_control_type(fields),
+            endpoint_type=_endpoint_type(fields),
+            primary_completion=fields.get("primary_completion_date"),
+            n=fields.get("enrollment"),
+            single_arm=(fields.get("arms_count") == 1 if isinstance(fields.get("arms_count"), int) else None),
+            biomarkers=biomarkers,
+            prior_therapy=prior,
+            line=line_field.get("value") if line_field.get("status") == "known" else None,
+        )
+
+    def evidence_dict(ev: Any) -> dict[str, Any]:
+        return {
+            "trial_key": ev.trial_key,
+            "randomized": ev.randomized,
+            "control": ev.control,
+            "endpoint_type": ev.endpoint_type,
+            "primary_completion": ev.primary_completion,
+            "n": ev.n,
+            "single_arm": ev.single_arm,
+            "biomarkers": sorted(ev.biomarkers),
+            "prior_therapy": sorted(ev.prior_therapy),
+            "line": ev.line,
+        }
+
+    primary = to_evidence(max(trials, key=lambda item: (len(str(item[1]["fields"].get("eligibility") or "")), item[0])))
+    grade, grade_basis = grade_single(primary, rules)
+    comparisons = []
+    comparable = "unknown"
+    for item in trials:
+        candidate = to_evidence(item)
+        if candidate.trial_key == primary.trial_key:
+            continue
+        result = compare(primary, candidate, rules)
+        comparisons.append(
+            {
+                "trial_key": candidate.trial_key,
+                "comparable": result.comparable,
+                "reasons": result.reasons,
+                "blocked": result.blocked,
+            }
+        )
+        if result.comparable == "yes":
+            comparable = "yes"
+        elif result.comparable == "partial" and comparable == "unknown":
+            comparable = "partial"
+        elif result.comparable == "no" and comparable == "unknown":
+            comparable = "no"
     return canonical_json(
         {
-            "stage": "stub",
-            "reason": "F4 (секции/негации/биомаркеры/ECOG) — Волна 2; rule-LF v1 будет подключён",
-            "cohorts": {},
+            "stage": "real",
+            "primary_program": program,
+            "grade": grade,
+            "grade_basis": grade_basis,
+            "comparable": comparable,
+            "primary": evidence_dict(primary),
+            "comparisons": comparisons,
         }
     )
 
 
-def step_evidence(_deps: dict[str, Any], _ctx: StepContext) -> str:
-    """S5: comparator — Волна 2 (F5-A). stub."""
-    return canonical_json(
-        {
-            "stage": "stub",
-            "reason": "F5-A структурные флаги/грейд — Волна 2",
-            "comparable": "unknown",
-            "grade": None,
-            "comparisons": {},
-        }
+def step_competitors(deps: dict[str, Any], ctx: StepContext) -> str:
+    """S6: карта конкурентов по когорте (F5-B): ГРЛС РФ + мировые программы."""
+    from radar.evidence.competitors import build_competitor_map
+
+    cohort = deps["cohort"]["cohort"]
+    features = frozenset(
+        str(field["value"])
+        for field in (cohort.get("disease_state"), cohort.get("metastasis"), cohort.get("hormone_sensitivity"))
+        if field and field.get("status") == "known" and field.get("value") is not None
     )
+    world_programs = []
+    resolve_payload = deps["resolve"]
+    clusters = resolve_payload["clusters"]
+    for _trial_key, record_ids in sorted(clusters.items()):
+        phases = [
+            str(deps["normalize"]["to"][rid]["fields"].get("phase") or "")
+            for rid in record_ids
+            if rid in deps["normalize"]["to"]
+        ]
+        program = resolve_payload["program_key"].get(record_ids[0], "")
+        world_programs.append({"program_key": program, "phase": max(phases) if phases else ""})
+    competitor_map = build_competitor_map(features, world_programs, reference_dir=Path(ctx.reference_dir))
+    payload = {
+        "stage": "real",
+        "cohort_features": sorted(features),
+        "competitors": json.loads(competitor_map.to_json()),
+        "world_programs_count": len(competitor_map.world_programs),
+    }
+    return canonical_json(payload)
 
 
-def step_competitors(_deps: dict[str, Any], _ctx: StepContext) -> str:
-    """S6: конкуренты — Волна 2 (F5-B). stub."""
-    return canonical_json({"stage": "stub", "reason": "F5-B фильтр по когорте/gaps — Волна 2", "competitors": {}})
+# --- S9, S10: честные заглушки с явным статусом (Волна 4) -----------------
 
 
 def step_issue(_deps: dict[str, Any], _ctx: StepContext) -> str:

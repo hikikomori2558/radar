@@ -39,6 +39,7 @@ class DecisionInput:
     rights_status: RightsStatus
     # v2 (F5.16): выручка всех трёх сценариев ОБЯЗАТЕЛЬНО (facts не подменяются base-числом)
     scenario_revenues: dict[str, Decimal]  # pessimistic | base | optimistic
+    competitor_count: int | None = None  # из карты конкурентов F5-B (None = не считали)
     reg_event_negative: str | None = None  # refused | withdrawal | terminated | None
     molecule_label: str = ""  # человеческое имя молекулы для текста
     company_profile_known: bool = False
@@ -146,7 +147,7 @@ def decide(inp: DecisionInput, rules: dict[str, Any]) -> Decision:
         revenue_optimistic=inp.scenario_revenues["optimistic"],
         revenue_horizon_total=demand.revenue_horizon_total,
         thresholds={"revenue_watch": revenue_floor, "treated_watch": Decimal(treated_floor)},
-        competitor_count=None,  # заполняет F5-B (Волна 2) из карты конкурентов
+        competitor_count=inp.competitor_count,
         evidence_grade=inp.evidence_grade,
         comparable=inp.evidence_comparable,
     )

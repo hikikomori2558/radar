@@ -63,8 +63,21 @@ def test_decide_uses_resolve_and_calc(ctx: StepContext) -> None:
     normalize = json.loads(STEPS["normalize"]({"ingest": ingest}, ctx))
     resolve = json.loads(STEPS["resolve"]({"normalize": normalize}, ctx))
     calc = json.loads(STEPS["calc"]({}, ctx))
-    evidence = json.loads(STEPS["evidence"]({}, ctx))
-    decide = json.loads(STEPS["decide"]({"calc": calc, "resolve": resolve, "evidence": evidence}, ctx))
+    cohort = json.loads(STEPS["cohort"]({"resolve": resolve, "normalize": normalize}, ctx))
+    evidence = json.loads(STEPS["evidence"]({"cohort": cohort, "normalize": normalize, "resolve": resolve}, ctx))
+    competitors = json.loads(STEPS["competitors"]({"cohort": cohort, "normalize": normalize, "resolve": resolve}, ctx))
+    decide = json.loads(
+        STEPS["decide"](
+            {
+                "calc": calc,
+                "resolve": resolve,
+                "evidence": evidence,
+                "cohort": cohort,
+                "competitors": competitors,
+            },
+            ctx,
+        )
+    )
     decision = decide["decision"]
     assert decide["stage"] == "real"
     assert decision["program_key"] in decide["program_keys"]  # ключ из резолва, не литерал
@@ -77,7 +90,7 @@ def test_decide_uses_resolve_and_calc(ctx: StepContext) -> None:
 
 
 def test_stub_steps_are_explicit(ctx: StepContext) -> None:
-    for name in ("cohort", "evidence", "competitors", "issue", "dossier"):
+    for name in ("issue", "dossier"):
         payload = json.loads(STEPS[name]({}, ctx))
         assert payload["stage"] == "stub"
         assert payload["reason"]  # причина видна, не молчаливая пустота

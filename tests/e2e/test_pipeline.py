@@ -39,9 +39,13 @@ def test_pipeline_runs_all_real_steps(snapshots: Path, chain: HashChain, tmp_pat
         chain=chain,
         run_id="e2e-1",
     )
-    real_steps = [s for s in ("ingest", "normalize", "resolve", "calc", "decide") if s not in res.stub_steps]
-    assert real_steps == ["ingest", "normalize", "resolve", "calc", "decide"]
-    assert res.stub_steps == ["cohort", "competitors", "dossier", "evidence", "issue"]  # Волны 2–4
+    real_steps = [
+        s
+        for s in ("ingest", "normalize", "resolve", "cohort", "evidence", "competitors", "calc", "decide")
+        if s not in res.stub_steps
+    ]
+    assert real_steps == ["ingest", "normalize", "resolve", "cohort", "evidence", "competitors", "calc", "decide"]
+    assert res.stub_steps == ["dossier", "issue"]  # Волна 4 (F2); остальное — реальные шаги
     assert res.decisions  # решение построено реальными правилами
     assert all(res.artifacts[s] for s in res.artifacts)  # у каждого шага есть хэш артефакта
 
@@ -222,7 +226,7 @@ def test_c3_future_record_does_not_change_pipeline(snapshots: Path, tmp_path: Pa
         chain=HashChain(tmp_path / "c2.jsonl"),
         run_id="c3-alt",
     )
-    for step in ("normalize", "resolve", "calc", "decide"):
+    for step in ("normalize", "resolve", "cohort", "evidence", "calc", "decide"):
         assert base.artifacts[step] == alt.artifacts[step], f"шаг {step} протёк из будущего"
     assert base.artifacts["ingest"] != alt.artifacts["ingest"]  # dropped_future виден в артефакте
 
@@ -236,3 +240,42 @@ def test_step_code_hash_distinguishes_steps() -> None:
     assert all(len(h) == 64 for h in hashes.values())
     # повторный вызов детерминирован
     assert step_code_hash("decide") == hashes["decide"]
+
+
+def test_control_point_one_candidate_through_pipeline(snapshots: Path, tmp_path: Path) -> None:
+    """КОНТРОЛЬНАЯ ТОЧКА Волны 2: один кандидат проходит весь пайплайн на реальных шагах.
+
+    Когорта извлечена из текста критериев, грейд — по дизайну, конкуренты — из
+    справочников/программ, решение — реальными правилами; досье/выпуск ещё stub.
+    """
+    res = run_pipeline(
+        snapshots / SNAPSHOT_A,
+        snapshots / SNAPSHOT_B,
+        out_dir=tmp_path / "control",
+        chain=HashChain(tmp_path / "c.jsonl"),
+        run_id="control-1",
+    )
+    assert res.stub_steps == ["dossier", "issue"]
+    cohort_payload = res.step_outputs["cohort"]
+    assert cohort_payload["stage"] == "real"
+    assert cohort_payload["source_record_id"]  # из какого текста извлекли — видно
+    cohort = cohort_payload["cohort"]
+    assert cohort["cohort_key"] == f"c-{cohort_payload['primary_program']}"
+
+    evidence = res.step_outputs["evidence"]
+    assert evidence["stage"] == "real"
+    assert evidence["grade"] in ("A", "B", "C", "D", None)
+    assert evidence["grade_basis"]
+
+    competitors = res.step_outputs["competitors"]
+    assert competitors["stage"] == "real"
+    assert competitors["competitors"]["rf_data_available"] is False  # справочников РФ нет — честно
+    assert isinstance(competitors["competitors"]["world_programs"], list)
+
+    decision = next(iter(res.decisions.values()))
+    assert decision["cohort_key"] == cohort["cohort_key"]
+    assert decision["facts"]["evidence_grade"] == evidence["grade"]
+    assert decision["facts"]["competitor_count"] == competitors["world_programs_count"]
+    # права unknown до Волны 3 → действие не выше WATCH
+    assert decision["action"] == "watch"
+    assert "R-rights-unknown" in decision["triggered_rule_ids"]
