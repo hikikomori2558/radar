@@ -162,6 +162,16 @@ class Coordinator:
         self.conn.execute("UPDATE jobs SET state = 'parked', park_reason = ? WHERE job_id = ?", (reason, job_id))
         self.conn.commit()
 
+    def lease(self, job_id: str) -> Lease | None:
+        """Текущий lease задачи (для проверки продления без таймеров)."""
+        row = self.conn.execute(
+            "SELECT job_id, worker_id, token, expires_at, heartbeat_at FROM leases WHERE job_id = ?",
+            (job_id,),
+        ).fetchone()
+        if row is None:
+            return None
+        return Lease(row[0], row[1], row[2], row[3], row[4])
+
     def job(self, job_id: str) -> Job | None:
         row = self.conn.execute(
             "SELECT job_id, step, inputs_hash, requires, state, attempts, park_reason FROM jobs WHERE job_id = ?",
