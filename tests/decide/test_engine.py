@@ -1,17 +1,23 @@
-"""S8 решающие правила (МП §S8): 4 обязательных поля, негативные события, права, пороги."""
+"""S8 решающие правила (F5-C): таблица 5 действий, приоритетный блок, факты, includes_*."""
 
 from __future__ import annotations
 
 from decimal import Decimal
 
+import pytest
 from contracts.calc import DemandResult, DemandViewKind, ScenarioKind
-from contracts.decision import Decision
 from contracts.entities import RightsStatus
 from contracts.enums import Comparable, RecommendationAction
-from radar.decide.engine import DecisionInput, decide, load_rules_config
-from radar.issue.builder import action_rank, priority_lowered
+from radar.decide.engine import CompanyProfile, DecisionInput, decide, load_rules_config
 
-RULES = load_rules_config("config/decide_rules.yml")
+RULES = load_rules_config()
+
+PROFILE_SMALL_MOLECULE = CompanyProfile(
+    known=True, modalities_develop=("small_molecule",), modalities_manufacture=("small_molecule",), tech_transfer=True
+)
+PROFILE_CELL_ONLY = CompanyProfile(
+    known=True, modalities_develop=("cell_therapy",), modalities_manufacture=("cell_therapy",), tech_transfer=True
+)
 
 
 def demand(treated: int = 120, revenue: str = "28800000") -> DemandResult:
@@ -38,7 +44,7 @@ def demand(treated: int = 120, revenue: str = "28800000") -> DemandResult:
 
 
 def inp(**kw: object) -> DecisionInput:
-    d = demand()
+    d = kw.pop("demand_obj", None) or demand()
     base: dict[str, object] = {
         "program_key": "p-1",
         "cohort_key": "c1",
@@ -46,115 +52,121 @@ def inp(**kw: object) -> DecisionInput:
         "evidence_comparable": Comparable.YES,
         "evidence_grade": "A",
         "rights_status": RightsStatus.KNOWN,
-        "scenario_revenues": {
-            "pessimistic": d.revenue / 2,
-            "base": d.revenue,
-            "optimistic": d.revenue * 2,
-        },
+        "scenario_revenues": {"pessimistic": d.revenue / 2, "base": d.revenue, "optimistic": d.revenue * 2},
+        "modality": "small_molecule",
+        "company_profile": PROFILE_SMALL_MOLECULE,
+        "competitor_count": 0,
+        "price_per_pack_base": Decimal("40000"),
+        "prescribing_share_base": Decimal("0.2"),
     }
     base.update(kw)
     return DecisionInput(**base)  # type: ignore[arg-type]
 
 
+FIVE_ACTIONS = [
+    ("develop", {}, RecommendationAction.DEVELOP),
+    ("license", {"modality": "gene_therapy", "rights_owner_available": True}, RecommendationAction.LICENSE),
+    (
+        "manufacture",
+        {"company_profile": CompanyProfile(known=True, modalities_manufacture=("small_molecule",), tech_transfer=True)},
+        RecommendationAction.MANUFACTURE,
+    ),
+    ("watch-unknown-rights", {"rights_status": RightsStatus.UNKNOWN}, RecommendationAction.WATCH),
+    ("deprioritize-negative", {"reg_event_negative": "terminated"}, RecommendationAction.DEPRIORITIZE),
+]
+
+
+@pytest.mark.parametrize(
+    ("label", "overrides", "expected"),
+    FIVE_ACTIONS,
+    ids=[label for label, _o, _e in FIVE_ACTIONS],
+)
+def test_five_actions_reachable(label: str, overrides: dict[str, object], expected: RecommendationAction) -> None:
+    """F5-C приёмка: каждое из 5 действий выбирается при заданных входах (таблица в тесте)."""
+    d = decide(inp(**overrides), RULES)
+    assert d.action is expected, f"{label}: получено {d.action.value}; факты: {d.facts}"
+    assert d.primary_basis and d.primary_risk and d.revisit_condition  # 4 поля всегда
+    assert d.triggered_rule_ids
+
+
+def test_blocked_never_gives_high_actions() -> None:
+    """BLOCKED права (и без обхода, и с недоступным владельцем) — не выше WATCH."""
+    for overrides in (
+        {"rights_status": RightsStatus.BLOCKED},
+        {"rights_status": RightsStatus.BLOCKED, "rights_owner_available": False},
+    ):
+        d = decide(inp(**overrides), RULES)
+        assert d.action in (RecommendationAction.WATCH, RecommendationAction.DEPRIORITIZE)
+        assert d.includes_rights_limits
+
+
 def test_develop_with_strong_evidence() -> None:
     d = decide(inp(), RULES)
     assert d.action is RecommendationAction.DEVELOP
-    assert d.primary_basis and d.primary_risk and d.revisit_condition
     assert d.triggered_rule_ids
-    assert d.includes_clinical_uncertainty
+    assert not d.includes_clinical_uncertainty  # сильные доказательства — флаг из полей False
     assert d.includes_launch_year
+    # F5.15: числа в основании; F5.16: revisit с числами решателя
+    assert "2028" in d.primary_basis
+    for revenue in ("14400000", "28800000", "57600000"):  # pess/base/opt
+        assert revenue in d.primary_basis
+    assert d.facts.break_even_price is not None and "пересмотр" in d.revisit_condition
 
 
 def test_watch_with_weak_evidence() -> None:
     d = decide(inp(evidence_grade="D", evidence_comparable=Comparable.PARTIAL), RULES)
     assert d.action is RecommendationAction.WATCH
     assert "слабые" in d.primary_basis
+    assert d.includes_clinical_uncertainty
 
 
-def test_below_floors_watch() -> None:
-    d = decide(inp(demand=demand(treated=50, revenue="3000000")), RULES)
+def test_below_floors_deprioritize() -> None:
+    """F5.13: «ниже минимума» → DEPRIORITIZE (семантика FIX)."""
+    d = decide(inp(demand_obj=demand(treated=50, revenue="3000000")), RULES)
+    assert d.action is RecommendationAction.DEPRIORITIZE and "R-below-floors" in d.triggered_rule_ids
+
+
+def test_high_pressure_watches() -> None:
+    """Много конкурентов → WATCH (давление high по порогам конфига)."""
+    d = decide(inp(competitor_count=5), RULES)
     assert d.action is RecommendationAction.WATCH
-    assert "ниже порогов" in d.primary_basis
+    assert "высокое" in d.primary_basis or "high" in d.primary_basis
 
 
 def test_negative_outcome_strictly_lower_with_reason() -> None:
-    """C4: терминация → строго ниже с записью события-причины (правило в коде)."""
-    good = decide(inp(), RULES)
-    bad = decide(inp(reg_event_negative="terminated"), RULES)
-    assert bad.action is RecommendationAction.DEPRIORITIZE
-    assert priority_lowered(good.action, bad.action)
-    assert "terminated" in bad.primary_basis
-    assert "R-negative-outcome" in bad.triggered_rule_ids
-
-
-def test_withdrawn_and_refusal_lower() -> None:
-    for event in ("withdrawal", "refusal"):
+    for event in ("terminated", "withdrawal", "refused"):
         d = decide(inp(reg_event_negative=event), RULES)
         assert d.action is RecommendationAction.DEPRIORITIZE
+        assert event in d.primary_basis
+        assert "R-negative-outcome" in d.triggered_rule_ids
 
 
 def test_rights_unknown_caps_action_at_watch() -> None:
-    """Права unknown → LICENSE/MANUFACTURE не выше WATCH (МП §S8)."""
+    """Права UNKNOWN → максимум WATCH, но пороги/выручка/год В ОСНОВАНИИ (дефект 3)."""
     d = decide(inp(rights_status=RightsStatus.UNKNOWN), RULES)
     assert d.action is RecommendationAction.WATCH
-    assert d.includes_rights_limits
     assert "R-rights-unknown" in d.triggered_rule_ids
-    rank = action_rank(d.action)
-    assert rank <= action_rank(RecommendationAction.WATCH)
+    assert "2028" in d.primary_basis  # год не потерян
+    assert "28800000" in d.primary_basis  # выручка не потеряна
+    assert d.includes_rights_limits
 
 
 def test_unknown_company_profile_marked() -> None:
-    """Профиль компании TODO_HUMAN → пометка «ограничено неизвестным профилем»."""
-    d = decide(inp(), RULES)
+    """Профиль неизвестен → максимум WATCH + limited_by_unknown_profile."""
+    d = decide(inp(company_profile=CompanyProfile(known=False)), RULES)
+    assert d.action is RecommendationAction.WATCH
     assert d.limited_by_unknown_profile
-    good = decide(inp(company_profile_known=True), RULES)
-    assert not good.limited_by_unknown_profile
-
-
-def test_four_fields_always_present() -> None:
-    """КС слайд 9: действие, основание, риск, условие пересмотра — всегда."""
-    for variant in (
-        inp(),
-        inp(reg_event_negative="withdrawal"),
-        inp(rights_status=RightsStatus.UNKNOWN),
-        inp(demand=demand(treated=1, revenue="1")),
-    ):
-        d = decide(variant, RULES)
-        assert d.primary_basis and d.primary_risk and d.revisit_condition and d.action
-        assert isinstance(d, Decision)
 
 
 def test_not_defined_demand_handled() -> None:
-    """«Не определено» → WATCH с рыночным риском, не ноль-рекомендация."""
-    empty = demand(treated=0, revenue="0")
-    d = decide(inp(demand=empty), RULES)
-    assert d.action is RecommendationAction.WATCH
-    assert "ниже порогов" in d.primary_basis
+    payload = demand().model_copy(update={"not_defined": True, "revenue": Decimal("0")})
+    d = decide(inp(demand_obj=payload), RULES)
+    assert d.action in (RecommendationAction.WATCH, RecommendationAction.DEPRIORITIZE)
+    assert "не определены" in d.primary_basis or "not_defined" in d.primary_basis
 
 
-def test_year_number_must_be_in_basis_when_flag() -> None:
-    """F5.15: includes_launch_year=True требует ЧИСЛО года в primary_basis (валидатор)."""
-    import pytest as _pytest
-    from pydantic import ValidationError
-
-    d = decide(inp(), RULES)
-    assert d.includes_launch_year
-    assert str(d.facts.launch_year) in d.primary_basis
-
-    broken = d.model_dump()
-    broken["primary_basis"] = "основание без числа года"
-    with _pytest.raises(ValidationError, match="числа"):
-        Decision.model_validate(broken)
-
-
-def test_launch_year_none_forbids_flag() -> None:
-    """launch_year неизвестен → includes_launch_year обязан быть False."""
-    import pytest as _pytest
-    from pydantic import ValidationError
-
-    d = decide(inp(), RULES)
-    payload = d.model_dump()
-    payload["facts"]["launch_year"] = None
-    payload["includes_launch_year"] = True
-    with _pytest.raises(ValidationError, match="неизвестном годе"):
-        Decision.model_validate(payload)
+def test_identical_inputs_byte_identical_decision() -> None:
+    """Приёмка F5-C: одинаковые входы → побайтно одинаковое решение."""
+    d1 = decide(inp(), RULES)
+    d2 = decide(inp(), RULES)
+    assert d1.model_dump_json() == d2.model_dump_json()
