@@ -39,7 +39,7 @@ def test_assumption_has_favorable_direction() -> None:
     vat = _assumption(key="vat_rate", favorable="down", low=Decimal("0"), base=Decimal("0"), high=Decimal("0.2"))
     assert vat.favorable == "down"
     # favorable отсутствует → ошибка (поле обязательное в v2)
-    with pytest.raises(Exception):
+    with pytest.raises(ValidationError, match="favorable"):
         Assumption(
             key="x",
             unit="₽",

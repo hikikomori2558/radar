@@ -226,7 +226,7 @@ class CalcConfig:
         return cls(horizon=horizon, ramp_months=ramp_months, survival_kind=survival_kind)
 
 
-def _view_note(
+def _view_note(  # noqa: PLR0917 — подпись из данных расчёта
     view: DemandViewKind, horizon: Horizon, launch_year: int, ramp_months: int, survival_kind: str, packs: Decimal
 ) -> str:
     """view_note из данных (F3.4): объясняет расхождение представлений."""
