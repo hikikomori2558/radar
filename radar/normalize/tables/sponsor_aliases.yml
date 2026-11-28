@@ -1,0 +1,12 @@
+# Канонизация имён спонсоров (F6.7): справочник соответствий «форма имени → канон».
+# ДАННЫЕ (пополняет человек/парсеры), не автогенерация: канонизация названий компаний
+# — не слияние сущностей (LOCKED_DECISIONS п.4 к молекулам, не к спонсорам).
+aliases:
+  novartis pharma: novartis
+  "pfizer inc": pfizer
+  "johnson & johnson": jnj
+  janssen: jnj
+  janssen pharmaceutica: jnj
+  "bayer ag": bayer
+  "roche holding": roche
+  hoffmann la roche: roche

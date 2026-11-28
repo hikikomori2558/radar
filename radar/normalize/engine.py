@@ -317,11 +317,41 @@ def _norm_title(title: str | None) -> str | None:
     return " ".join(cleaned.split())
 
 
-def _norm_sponsor(sponsor: str | None) -> str | None:
+def load_sponsor_aliases(tables_dir: Path | None = None) -> dict[str, str]:
+    """Канонизация имён спонсоров (F6.7): справочник — данные, пополняется человеком."""
+    import yaml as _yaml
+
+    directory = tables_dir or TABLES_DIR
+    path = Path(directory) / "sponsor_aliases.yml"
+    if not path.exists():
+        return {}
+    data = _yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    return {str(k).lower(): str(v).lower() for k, v in dict(data.get("aliases", {})).items()}
+
+
+def load_sponsor_suffixes(tables_dir: Path | None = None) -> list[str]:
+    """Юридические суффиксы из таблицы (F6.7): список — конфиг, не код."""
+    import yaml as _yaml
+
+    directory = tables_dir or TABLES_DIR
+    path = Path(directory) / "sponsor_suffixes.yml"
+    if not path.exists():
+        raise ValueError(f"таблица суффиксов спонсоров не найдена: {path}")
+    data = _yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    return [str(suf).lower().rstrip(".") for suf in data.get("suffixes", [])]
+
+
+def _norm_sponsor(sponsor: str | None, suffixes: list[str] | None = None) -> str | None:
+    """NFKC + lower + снятие пунктуации и юридических суффиксов (F6.7).
+
+    «Novartis Pharma AG» и «Novartis» → одна каноническая форма; суффиксы — из
+    таблицы sponsor_suffixes.yml (точки снимаются до сравнения).
+    """
     if sponsor is None:
         return None
+    suffix_list = suffixes if suffixes is not None else load_sponsor_suffixes()
     cleaned = unicodedata.normalize("NFKC", str(sponsor)).lower().replace(",", " ")
-    for suffix in (" inc", " ltd", " llc", " gmbh", " co", " corp", " plc"):
-        if cleaned.endswith(suffix):
-            cleaned = cleaned[: -len(suffix)]
-    return " ".join(cleaned.split())
+    cleaned = cleaned.replace(".", " ")
+    words = [w for w in cleaned.split() if w not in suffix_list]
+    joined = " ".join(words)
+    return load_sponsor_aliases().get(joined, joined)
