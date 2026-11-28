@@ -16,6 +16,8 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
+from contracts.enums import Comparable
+
 
 def load_evidence_rules(path: str | Path | None = None) -> dict[str, Any]:
     """Пороги правил доказательств из config/evidence_rules.yml (без дефолтов в коде)."""
@@ -53,7 +55,7 @@ class TrialEvidence:
 
 @dataclass
 class ComparisonResult:
-    comparable: str  # yes | partial | no | unknown
+    comparable: Comparable  # F5.17: enum, не строка
     reasons: list[str]
     grade: str | None  # A–D по правилам дизайна
     grade_basis: str
@@ -74,7 +76,7 @@ def compare(  # noqa: PLR0912, PLR0915 — ветви = независимые �
     # ЗАПРЕТ (МП §S5): однорукавное нельзя ставить рядом с рандомизированным
     if (a.single_arm and b.randomized) or (b.single_arm and a.randomized):
         return ComparisonResult(
-            comparable="no",
+            comparable=Comparable.NO,
             reasons=["однорукавное исследование не сравнивается с рандомизированным напрямую (МП §S5)"],
             grade=None,
             grade_basis="blocked",
@@ -145,14 +147,14 @@ def compare(  # noqa: PLR0912, PLR0915 — ветви = независимые �
         if gap_days > threshold:
             reasons.append(f"разрыв сроков наблюдения {gap_days} дн. > порога {threshold} дн.")
 
-    comparable = "yes"
+    comparable = Comparable.YES
     if reasons:
         comparable = (
-            "no"
+            Comparable.NO
             if any(
                 r.startswith(("разные ТИПЫ", "разные линии", "разный дизайн")) or "однорукавное" in r for r in reasons
             )
-            else "partial"
+            else Comparable.PARTIAL
         )
 
     grade, basis = _grade(a, b, config)

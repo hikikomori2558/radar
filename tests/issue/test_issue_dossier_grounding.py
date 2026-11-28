@@ -45,7 +45,7 @@ def _decision(program_key: str, action: RecommendationAction) -> Decision:
         program_key=program_key,
         cohort_key="c1",
         action=action,
-        primary_basis="учебное основание",
+        primary_basis="учебное основание; год запуска: 2028",
         primary_risk="учебный риск",
         revisit_condition="пересмотр при новых данных",
         triggered_rule_ids=["R-revenue-watch-floor"],

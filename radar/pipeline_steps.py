@@ -145,6 +145,7 @@ def step_decide(deps: dict[str, Any], ctx: StepContext) -> str:
 
     from contracts.calc import DemandResult
     from contracts.entities import RightsStatus
+    from contracts.enums import Comparable
 
     from radar.decide.engine import DecisionInput, decide, load_rules_config
 
@@ -166,7 +167,7 @@ def step_decide(deps: dict[str, Any], ctx: StepContext) -> str:
         program_key=primary_program,
         cohort_key=cohort_key,
         demand=demand,
-        evidence_comparable=str(evidence["comparable"]),
+        evidence_comparable=Comparable(str(evidence["comparable"])),
         evidence_grade=evidence["grade"],
         rights_status=RightsStatus(str(resolve_payload["rights_status"])),
         scenario_revenues=revenues,

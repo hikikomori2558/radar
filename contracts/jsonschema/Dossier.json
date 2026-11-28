@@ -384,6 +384,17 @@
       "title": "Cohort",
       "type": "object"
     },
+    "Comparable": {
+      "description": "Сопоставимость доказательств (F5.17): enum вместо свободной строки.\n\nЗначения совпадают с ComparisonResult.comparator (radar/evidence/comparator.py).",
+      "enum": [
+        "yes",
+        "partial",
+        "no",
+        "unknown"
+      ],
+      "title": "Comparable",
+      "type": "string"
+    },
     "CompetitorMap": {
       "additionalProperties": false,
       "description": "Конкуренты: РФ-регистрация, мировые программы, КР (МП §S6).\n\n«Нет данных по РФ» помечается отдельно от «альтернатив нет».",
@@ -659,14 +670,13 @@
         "comparable": {
           "anyOf": [
             {
-              "type": "string"
+              "$ref": "#/$defs/Comparable"
             },
             {
               "type": "null"
             }
           ],
-          "default": null,
-          "title": "Comparable"
+          "default": null
         },
         "competitor_count": {
           "anyOf": [
@@ -693,8 +703,15 @@
           "title": "Evidence Grade"
         },
         "launch_year": {
-          "title": "Launch Year",
-          "type": "integer"
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Launch Year"
         },
         "revenue_base": {
           "anyOf": [
