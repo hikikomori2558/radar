@@ -86,7 +86,7 @@ MUTATIONS: dict[str, Mutation] = {
             file="radar/cohort/text.py",
             old=r"""return re.compile(rf"(?<![\w-]){re.escape(term)}(?![\w-])", re.IGNORECASE | re.UNICODE)""",
             new=r"""return re.compile(rf"{re.escape(term)}", re.IGNORECASE | re.UNICODE)""",
-            test="tests/cohort/test_extractor_v2.py::test_word_boundary_mcrpc_not_inside_nmcrpc",
+            test="tests/cohort/test_extractor_v2.py::test_word_boundary_hyphen_prefix_not_a_match",
             wave=2,
         ),
     ]

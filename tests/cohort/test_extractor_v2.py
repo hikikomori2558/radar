@@ -108,3 +108,11 @@ def test_tumor_from_lexicon_meta() -> None:
     """F4.8: опухоль — из lexicon.meta.tumor, не литерал в коде."""
     ex = extract_cohort("mCRPC", cohort_key_seed="t", provenance=PROV)
     assert ex.cohort.tumor == "C61"
+
+
+def test_word_boundary_hyphen_prefix_not_a_match() -> None:
+    """F4.2: «non-castration-resistant» — не «castration-resistant» (дефис = граница)."""
+    ex = extract_cohort("non-castration-resistant disease", cohort_key_seed="w2", provenance=PROV)
+    hs = ex.cohort.hormone_sensitivity
+    assert hs.value != "resistant"
+    assert hs.status is FieldStatus.UNKNOWN
