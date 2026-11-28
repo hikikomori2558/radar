@@ -59,8 +59,8 @@ line_of_therapy:
 
 biomarkers:
   brca1_2:
-    terms_en: ["BRCA1", "BRCA2", "BRCA1/2", "pathogenic BRCA"]
-    terms_ru: ["BRCA1/2", "патогенный вариант BRCA"]
+    terms_en: ["BRCA1", "BRCA2", "BRCA1/2", "pathogenic BRCA", "BRCA mutation", "BRCA1/2 mutation"]
+    terms_ru: ["BRCA1/2", "патогенный вариант BRCA", "мутация BRCA"]
   hrr:
     terms_en: ["HRR", "homologous recombination repair"]
     terms_ru: ["HRR", "репарация гомологичной рекомбинации"]
@@ -97,3 +97,45 @@ progression:
   psa_progression:
     terms_en: ["PSA progression", "biochemical progression"]
     terms_ru: ["прогрессия PSA", "биохимическая прогрессия"]
+
+# F4.1: заголовки секций критериев (EN/RU — проверены на фикстурах; JP/ZH — verified:false,
+# нужен носитель/эксперт). Всё, что до первого заголовка, — "other" (не inclusion).
+sections:
+  inclusion:
+    - "inclusion criteria"
+    - "key inclusion criteria"
+    - "критерии включения"
+    - "選択基準"
+    - "入选标准"
+  exclusion:
+    - "exclusion criteria"
+    - "key exclusion criteria"
+    - "критерии исключения"
+    - "критерии невключения"
+    - "除外基準"
+    - "排除标准"
+
+# F4.5: маркеры негации в окне 40 символов СЛЕВА от термина.
+negation:
+  markers:
+    - "no "
+    - "not "
+    - "without "
+    - "negative"
+    - "absence"
+    - "excluded"
+    - "free of"
+    - "must not"
+    - "без "
+    - "не "
+    - "нет "
+    - "отсутств"
+    - "исключ"
+    - "негативн"
+
+# F4.3: subsumes — частный термин поглощает общий. Иерархию стадий НЕ вводим:
+# упоминание двух стадий (mCRPC и mHSPC) — повод для CONFLICT и человека, а не
+# для тихого выбора поздней. Здесь только общие формулировки внутри частной.
+subsumes:
+  disease_state:
+    mcrpc: [localized]   # «localized» в тексте mCRPC — историческое, не признак

@@ -80,6 +80,15 @@ MUTATIONS: dict[str, Mutation] = {
             test="tests/ingest/test_mappings_v2.py::test_mapping_extracts_v2_fields",
             wave=2,
         ),
+        Mutation(
+            mutation_id="f4-word-boundary",
+            issue="F4.2 (границы слов: mCRPC не внутри nmCRPC)",
+            file="radar/cohort/text.py",
+            old=r"""return re.compile(rf"(?<![\w-]){re.escape(term)}(?![\w-])", re.IGNORECASE | re.UNICODE)""",
+            new=r"""return re.compile(rf"{re.escape(term)}", re.IGNORECASE | re.UNICODE)""",
+            test="tests/cohort/test_extractor_v2.py::test_word_boundary_mcrpc_not_inside_nmcrpc",
+            wave=2,
+        ),
     ]
 }
 
