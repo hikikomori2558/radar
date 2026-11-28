@@ -197,6 +197,7 @@ def test_inn_map_unions_molecules_without_keyerror(normalized: dict) -> None:
 def test_trial_key_stable_under_cluster_growth() -> None:
     """F6.4: ключ кластера = hash(якоря); запись-спутник, сливающаяся позже, ключ не меняет."""
     import tempfile
+
     from radar.ingest.fixtures import snapshot_a as snap_a
     from radar.ingest.loader import load_snapshot_mapped as lsm
     from radar.normalize.engine import normalize_all as na

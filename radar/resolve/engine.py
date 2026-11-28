@@ -62,17 +62,15 @@ class ResolutionResult:
 REGISTRY_PRIORITY = ("ctgov", "jrct", "jprn", "cde", "chictr")
 
 
-def _cluster_anchor(rids: list[str], records: dict[str, NormalizedRecord]) -> tuple[str, str]:
+def _cluster_anchor(rids: list[str], records: dict[str, NormalizedRecord]) -> str:
     """Якорь кластера (F6.4): запись с наивысшим приоритетом реестра, ничья — код/record_id."""
     best: tuple[int, str, str] = (len(REGISTRY_PRIORITY), "￿", "")  # ￿ — max code point
     for r in rids:
         code = str(records[r].fields.get("registry_code") or r)
         source = records[r].source_id
         priority = REGISTRY_PRIORITY.index(source) if source in REGISTRY_PRIORITY else len(REGISTRY_PRIORITY)
-        candidate = (priority, code, r)
-        if candidate < best:
-            best = candidate
-    return best[1], best[2]
+        best = min(best, (priority, code, r))
+    return best[1]
 
 
 class UnionFind:
@@ -199,7 +197,7 @@ def resolve(  # noqa: PLR0912, PLR0915 — один проход правил; �
     cluster_key: dict[str, str] = {}
     trial_key_history: list[dict[str, str]] = []
     for root, rids in clusters.items():
-        anchor_code, anchor_record = _cluster_anchor(rids, records)
+        anchor_code = _cluster_anchor(rids, records)
         key = "t-" + sha256_hex(anchor_code)[:16]
         cluster_key[root] = key
         for r in rids:
