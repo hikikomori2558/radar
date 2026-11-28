@@ -53,6 +53,11 @@ EVAL принимает фазу по этой матрице. Статусы: �
 | I-07 | Run manifest: git sha, config_hash, снимки, хэши артефактов и документов, время/стоимость/ручные правки | МП §11, КС слайд 15 | `radar/provenance/manifest.py` | тест прослеживаемости | ✅ |
 | I-08 | Фикстуры: все 11 случаев §7, две версии снимка A/B, seed | МП §7 | `radar/ingest/fixtures.py` | побайтная повторяемость | ✅ |
 | I-09 | Point-in-time: записи с ingest_date > as_of не влияют | МП П4, МЗ урок 1.1 | `radar/ingest/` | C3 | ✅ |
+| I-10 | Единый вход `run_pipeline`: снимки с диска, отсутствие снимка → ошибка; RunResult с хэшами/решениями/stub-шагами | FIX F1 | `radar/pipeline.py` | `tests/e2e/test_pipeline.py` | ✅ |
+| I-11 | Шаг получает ТОЛЬКО артефакты прямых зависимостей; недоделанные шаги — явный `stage="stub"` с причиной | FIX F1.1 | `radar/pipeline_steps.py`, `radar/orchestrator/dag.py::DEPS` | `tests/e2e/test_pipeline_steps.py` | ✅ |
+| I-12 | Кэш шага по прямым входам; вход шага-источника — хэш содержимого снимка; цена меняет только calc→decide | FIX F7.2, C7 | `radar/pipeline.py`, `radar/orchestrator/cache.py` | `test_price_change_invalidates_only_calc_branch`; мутации `f7-content-hash`, `c7-step-config` | ✅ |
+| I-13 | Цепь покрывает прогон: SNAPSHOT×2 → DECISION → RUN с `manifest_sha256` | МП §11 | `radar/pipeline.py` | `test_pipeline_manifest_has_doc_hashes` | ✅ |
+| I-14 | CLI: `run` (нет снимка → ≠0), `fixtures --out`, `recalc` = полный rerun, `dossier` из артефакта | FIX F1 | `radar/cli.py` | `tests/e2e/test_cli.py` | ✅ |
 
 ## Нормализация и ER (Фаза 2)
 
