@@ -1,0 +1,533 @@
+<!doctype html>
+<html lang="ru" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OncoCore Workbench — пан-онкологическая геномика</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap&subset=cyrillic" rel="stylesheet">
+<link rel="stylesheet" href="/css/styles.css">
+<script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2/plotly.min.js" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/3dmol@2/build/3Dmol-min.js" defer></script>
+</head>
+<body>
+
+<!-- ======================= ЛЕВАЯ НАВИГАЦИЯ ======================= -->
+<aside id="sidebar" class="collapsed-none">
+  <div class="brand">
+    <svg class="brand-mark" width="20" height="20" viewBox="0 0 20 20" fill="none"
+         stroke="currentColor" stroke-width="1.5">
+      <circle cx="10" cy="10" r="8"/><path d="M2 10h16M10 2c2.6 2.2 2.6 13.8 0 16M10 2C7.4 4.2 7.4 15.8 10 18"/>
+    </svg>
+    <span class="brand-name">OncoCore <em>Workbench</em></span>
+  </div>
+  <nav id="nav">
+    <button class="nav-item" data-view="datasets">
+      <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5"><ellipse cx="8" cy="4" rx="6" ry="2.4"/><path d="M2 4v8c0 1.3 2.7 2.4 6 2.4s6-1.1 6-2.4V4"/><path d="M2 8c0 1.3 2.7 2.4 6 2.4s6-1.1 6-2.4"/></svg>
+      <span class="nav-label">Когорты и загрузка данных</span>
+    </button>
+    <button class="nav-item" data-view="genome">
+      <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="7"/><circle cx="8" cy="8" r="3.6"/><path d="M8 1v4M8 11v4M1 8h4M11 8h4"/></svg>
+      <span class="nav-label">Геномная карта опухоли</span>
+    </button>
+    <button class="nav-item" data-view="drivers">
+      <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 13.5h12M3 13.5V7M6.5 13.5V4M10 13.5V8.5M13.5 13.5V2.5"/><circle cx="6.5" cy="4" r="1.6"/><circle cx="13.5" cy="2.5" r="1.6"/></svg>
+      <span class="nav-label">Драйверы и сигнатуры</span>
+    </button>
+    <button class="nav-item" data-view="proteins">
+      <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 13c0-3 2-4 4-5s3-2 3-4"/><path d="M13 3c0 3-2 4-4 5s-3 2-3 4"/><circle cx="3" cy="13" r="1.4"/><circle cx="13" cy="3" r="1.4"/></svg>
+      <span class="nav-label">Белки, химия (WT/Mut) и 3D</span>
+    </button>
+    <button class="nav-item" data-view="onco">
+      <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1.5" y="2.5" width="4" height="3" rx=".6"/><rect x="6.5" y="2.5" width="4" height="3" rx=".6"/><rect x="11.5" y="2.5" width="3" height="3" rx=".6"/><rect x="1.5" y="6.5" width="4" height="3" rx=".6"/><rect x="6.5" y="6.5" width="4" height="3" rx=".6"/><rect x="11.5" y="6.5" width="3" height="3" rx=".6"/><rect x="1.5" y="10.5" width="4" height="3" rx=".6"/><rect x="6.5" y="10.5" width="4" height="3" rx=".6"/></svg>
+      <span class="nav-label">Онкофармакология и КР МЗ РФ</span>
+    </button>
+    <button class="nav-item" data-view="stats">
+      <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 14h12M4 14v-4M8 14V6M12 14V3"/></svg>
+      <span class="nav-label">Статистика и экспорт</span>
+    </button>
+  </nav>
+  <div class="sidebar-foot">
+    <button id="sidebar-toggle" title="Свернуть навигацию (Ctrl+B)">
+      <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M7 3 3 8l4 5M12 3 8 8l4 5"/></svg>
+      <span class="nav-label">Свернуть</span>
+    </button>
+  </div>
+</aside>
+
+<!-- ======================= ОСНОВНАЯ КОЛОНКА ======================= -->
+<div id="main">
+  <header id="topbar">
+    <div class="crumbs" id="crumbs"><span>OncoCore</span><span class="sep">/</span><span id="crumb-view">Когорты и загрузка</span></div>
+    <div class="topbar-search">
+      <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg>
+      <input id="global-search" type="text" placeholder="Поиск: ген (EGFR), chr7:55000000-56000000, образец или нозология   ( / )" spellcheck="false">
+      <button id="palette-open-badge" class="kbd-badge" title="Командная палитра (Ctrl+K)"><kbd>Ctrl</kbd><kbd>K</kbd></button>
+    </div>
+    <div class="topbar-status">
+      <span class="chip" id="chip-dataset" title="Образцов в когорте">нет образцов</span>
+      <span class="res-group" id="vm-resources" title="Ресурсы Linux VM">
+        <span class="res" id="res-cpu">CPU –</span>
+        <span class="res" id="res-ram">RAM –</span>
+        <span class="res" id="res-disk">Диск –</span>
+      </span>
+      <button id="theme-toggle" title="Переключить светлую/тёмную тему">
+        <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="3.2"/><path d="M8 1v2M8 13v2M1 8h2M13 8h2M3 3l1.4 1.4M11.6 11.6 13 13M13 3l-1.4 1.4M4.4 11.6 3 13"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main id="views">
+
+    <!-- ============ 1. КОГОРТЫ И ЗАГРУЗКА ============ -->
+    <section class="view" id="view-datasets" hidden>
+      <div class="readout-ribbon" id="ribbon-datasets"></div>
+      <div class="view-head">
+        <div>
+          <h2>Когорты и загрузка данных пациентов</h2>
+          <p class="muted">cBioPortal / NCI GDC (TCGA) + локальные VCF/MAF + ручной ввод HGVS.
+             При недоступности API включается встроенная эталонная пан-онко когорта (24 профиля).</p>
+        </div>
+        <div class="view-head-actions">
+          <input id="cbio-token" type="password" placeholder="Токен cBioPortal (опционально)" class="input mono" style="width:210px">
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-row presets">
+          <span class="panel-label">Пресет</span>
+          <button class="btn preset-btn" data-preset="pancancer_reference">Эталонная пан-онко панель</button>
+          <button class="btn preset-btn" data-preset="by_cancer_type">По локализации (OncoTree)</button>
+          <button class="btn preset-btn" data-preset="custom_study">Своё исследование (studyId)</button>
+          <span class="flex-spacer"></span>
+          <select id="harvest-cancer-type" class="input" hidden>
+            <option value="">Нозология…</option>
+            <option value="LUAD">LUAD — аденокарцинома лёгкого</option>
+            <option value="LUSC">LUSC — плоскоклеточный РЛ</option>
+            <option value="BRCA">BRCA — рак молочной железы</option>
+            <option value="COAD">COAD — рак ободочной кишки</option>
+            <option value="READ">READ — рак прямой кишки</option>
+            <option value="SKCM">SKCM — меланома</option>
+            <option value="STAD">STAD — рак желудка</option>
+            <option value="PAAD">PAAD — поджелудочная железа</option>
+            <option value="KIRC">KIRC — почечно-клеточный рак</option>
+            <option value="PRAD">PRAD — рак простаты</option>
+            <option value="OV">OV — рак яичников</option>
+            <option value="UCEC">UCEC — рак эндометрия</option>
+            <option value="GBM">GBM — глиобластома</option>
+            <option value="THCA">THCA — рак щитовидной железы</option>
+            <option value="BLCA">BLCA — рак мочевого пузыря</option>
+            <option value="HNSC">HNSC — опухоли головы и шеи</option>
+            <option value="LAML">LAML — ОМЛ</option>
+            <option value="CML">CML — ХМЛ</option>
+            <option value="CLL">CLL — ХЛЛ</option>
+            <option value="DLBC">DLBC — DLBCL</option>
+          </select>
+          <input id="custom-study" class="input mono" style="width:230px" placeholder="studyId или TCGA-XXX" hidden>
+          <input id="max-samples" class="input mono" style="width:110px" placeholder="макс. образцов" title="Ограничить число образцов">
+          <button class="btn btn-primary" id="btn-harvest">
+            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 2v8M5 7l3 3 3-3M2.5 13.5h11"/></svg>
+            Загрузить когорту
+          </button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="cols-2">
+          <div>
+            <div class="panel-row table-tools"><span class="panel-label">Файлы пациента</span></div>
+            <div class="dropzone" id="upload-dropzone">
+              <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M12 16V6M8 9l4-4 4 4"/><path d="M4 17v2.5A1.5 1.5 0 0 0 5.5 21h13a1.5 1.5 0 0 0 1.5-1.5V17"/></svg>
+              <p>Перетащите <b>.vcf</b> / <b>.vcf.gz</b> / <b>.maf</b> / <b>.tsv</b> сюда
+                 или <button class="linklike" id="btn-browse">выберите файл</button></p>
+              <input type="file" id="file-input" accept=".vcf,.gz,.maf,.tsv,.txt" hidden>
+            </div>
+            <div class="panel-row" style="margin-top:8px">
+              <input id="upload-sample-id" class="input mono" style="width:130px" placeholder="Sample ID">
+              <select id="upload-cancer-type" class="input">
+                <option value="">Нозология…</option>
+                <option value="LUAD">LUAD</option><option value="LUSC">LUSC</option>
+                <option value="BRCA">BRCA</option><option value="COAD">COAD</option>
+                <option value="READ">READ</option><option value="SKCM">SKCM</option>
+                <option value="STAD">STAD</option><option value="PAAD">PAAD</option>
+                <option value="KIRC">KIRC</option><option value="PRAD">PRAD</option>
+                <option value="OV">OV</option><option value="UCEC">UCEC</option>
+                <option value="GBM">GBM</option><option value="LGG">LGG</option>
+                <option value="THCA">THCA</option><option value="BLCA">BLCA</option>
+                <option value="HNSC">HNSC</option><option value="LAML">LAML</option>
+                <option value="CML">CML</option><option value="CLL">CLL</option>
+                <option value="DLBC">DLBC</option><option value="OTHER">OTHER</option>
+              </select>
+              <input id="upload-purity" class="input mono" style="width:110px" placeholder="чистота 0–1">
+              <button class="btn btn-sm btn-primary" id="btn-upload">Загрузить файл</button>
+            </div>
+          </div>
+          <div style="border-left:1px solid var(--border);padding-left:16px">
+            <div class="panel-row table-tools"><span class="panel-label">Ручной ввод альтераций (HGVS)</span></div>
+            <textarea id="manual-text" class="input mono" rows="4" style="width:100%"
+              placeholder="EGFR p.L858R, KRAS G12C, TP53 R248Q, EGFR del19, ERBB2 amp, CDKN2A homdel, EML4-ALK fusion, BCR-ABL1, MSI-H, TMB 16.4, HRD+"></textarea>
+            <div class="panel-row" style="margin-top:8px">
+              <input id="manual-sample-id" class="input mono" style="width:130px" placeholder="Sample ID">
+              <select id="manual-cancer-type" class="input">
+                <option value="">Нозология…</option>
+                <option value="LUAD">LUAD</option><option value="LUSC">LUSC</option>
+                <option value="BRCA">BRCA</option><option value="COAD">COAD</option>
+                <option value="READ">READ</option><option value="SKCM">SKCM</option>
+                <option value="STAD">STAD</option><option value="PAAD">PAAD</option>
+                <option value="KIRC">KIRC</option><option value="PRAD">PRAD</option>
+                <option value="OV">OV</option><option value="UCEC">UCEC</option>
+                <option value="GBM">GBM</option><option value="THCA">THCA</option>
+                <option value="BLCA">BLCA</option><option value="HNSC">HNSC</option>
+                <option value="LAML">LAML</option><option value="CML">CML</option>
+                <option value="CLL">CLL</option><option value="DLBC">DLBC</option>
+                <option value="GIST">GIST</option><option value="OTHER">OTHER</option>
+              </select>
+              <input id="manual-purity" class="input mono" style="width:110px" placeholder="чистота 0–1">
+              <button class="btn btn-sm btn-primary" id="btn-manual">Добавить образец</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-row table-tools">
+          <input id="sample-search" class="input" style="width:240px" placeholder="Фильтр образцов…">
+          <span class="flex-spacer"></span>
+          <span class="muted mono" id="sample-count"></span>
+        </div>
+        <div class="table-wrap" style="max-height:34vh">
+          <table class="data-table" id="samples-table">
+            <thead><tr>
+              <th style="width:26px"></th><th>Sample ID</th><th>Нозология</th><th>МКБ-10</th>
+              <th>Источник</th><th>TMB</th><th>MSI</th><th>HRD</th>
+              <th>Варианты</th><th>Драйверы</th><th>Статус</th><th style="width:60px"></th>
+            </tr></thead>
+            <tbody id="samples-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel" id="analysis-launcher">
+        <div class="panel-row presets">
+          <span class="panel-label">Анализ</span>
+          <span class="muted">Панель (Мб)</span>
+          <input id="param-capture" class="input mono" style="width:70px" value="38" title="размер таргетного экзома для TMB, Мб">
+          <span class="muted">Порог TMB-H</span>
+          <input id="param-tmb-high" class="input mono" style="width:60px" value="10" title="мут./Мб">
+          <span class="muted">Мин. VAF</span>
+          <input id="param-min-vaf" class="input mono" style="width:60px" value="0.02">
+          <label class="check"><input type="checkbox" id="param-uniprot" checked> <span>UniProt WT/Mut</span></label>
+          <label class="check"><input type="checkbox" id="param-alphafold"> <span>AlphaFold 3D</span></label>
+          <label class="check"><input type="checkbox" id="param-civic" checked> <span>CIViC (уровень 3)</span></label>
+          <span class="flex-spacer"></span>
+          <button class="btn btn-primary" id="btn-analyze">Запустить анализ</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 2. ГЕНОМНАЯ КАРТА ОПУХОЛИ ============ -->
+    <section class="view" id="view-genome" hidden>
+      <div class="view-head">
+        <div><h2>Геномная карта опухоли (GRCh38)</h2>
+        <p class="muted">24 хромосомы: плотность соматических мутаций, CNV амплификации/гомозиготные делеции,
+           дуги генных слияний (EML4–ALK, BCR–ABL1), драйверные маркеры. Клик по хромосоме — линейный браузер.</p></div>
+        <div class="view-head-actions" id="circos-legend"></div>
+      </div>
+      <div class="split split-62" id="genome-split">
+        <div class="panel" id="circos-panel"><div id="circos" class="circos-holder">
+          <div class="circos-hud" id="circos-hud"></div>
+        </div></div>
+        <div class="split-resizer" id="genome-resizer" title="Перетащите, чтобы изменить пропорции"></div>
+        <div class="panel" id="browser-panel">
+          <div class="panel-row table-tools">
+            <button class="btn btn-sm" id="browser-zoom-out">−</button>
+            <button class="btn btn-sm" id="browser-zoom-in">+</button>
+            <span class="mono muted" id="browser-range">1 – 40,000</span>
+            <select id="jump-locus" class="input" title="Перейти к ключевому онкогену">
+              <option value="">Перейти к онкогену…</option>
+              <option value="EGFR">EGFR (7q11)</option>
+              <option value="KRAS">KRAS (12p12)</option>
+              <option value="BRAF">BRAF (7q34)</option>
+              <option value="TP53">TP53 (17p13)</option>
+              <option value="BRCA1">BRCA1 (17q21)</option>
+              <option value="BRCA2">BRCA2 (13q13)</option>
+              <option value="ERBB2">ERBB2 / HER2 (17q12)</option>
+              <option value="ALK">ALK (2p23)</option>
+              <option value="ABL1">ABL1 (9q34)</option>
+              <option value="FLT3">FLT3 (13q12)</option>
+              <option value="BTK">BTK (Xq22)</option>
+            </select>
+            <span class="flex-spacer"></span>
+            <span class="muted" id="browser-hint">клик по кольцу — переход · кнопки +/- — масштаб</span>
+          </div>
+          <div id="linear-browser"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 3. ДРАЙВЕРЫ И СИГНАТУРЫ ============ -->
+    <section class="view" id="view-drivers" hidden>
+      <div class="view-head">
+        <div><h2>Драйверы, горячие точки и сигнатуры</h2>
+        <p class="muted">Реккурентность когорты, Pan-Cancer Breadth, энтропия Шеннона по позициям белка,
+           положительный отбор dN/dS, интерактивная lollipop-диаграмма и 96-тринуклеотидный спектр COSMIC.</p></div>
+      </div>
+      <div class="panel">
+        <div class="panel-row table-tools">
+          <select id="driver-pathway" class="input">
+            <option value="">Все пути</option>
+            <option value="RTK_RAS">RTK / RAS / MAPK</option>
+            <option value="PI3K_MTOR">PI3K / AKT / mTOR</option>
+            <option value="P53">p53</option>
+            <option value="CELL_CYCLE">Клеточный цикл</option>
+            <option value="WNT">WNT</option>
+            <option value="NOTCH">Notch</option>
+            <option value="MYC">MYC</option>
+            <option value="HIPPO">Hippo</option>
+            <option value="TGF_BETA">TGF-β</option>
+            <option value="NRF2">NRF2</option>
+            <option value="DNA_REPAIR">Репарация ДНК (HRD/MMR)</option>
+            <option value="EPIGENETICS">Эпигенетика</option>
+            <option value="SPLICING_HEMATO">Сплайсинг и гемопоэз</option>
+          </select>
+          <select id="driver-role" class="input">
+            <option value="">Все роли</option>
+            <option value="oncogene">Онкоген</option>
+            <option value="tsg">Супрессор</option>
+            <option value="dual">Двойная роль</option>
+          </select>
+          <input id="driver-search" class="input" style="width:160px" placeholder="Ген…">
+          <span class="flex-spacer"></span>
+          <span class="kbd-hint"><kbd>↑</kbd><kbd>↓</kbd> навигация по таблице</span>
+          <span class="muted mono" id="driver-count"></span>
+        </div>
+        <div class="table-wrap" style="max-height:36vh">
+          <table class="data-table" id="drivers-table">
+            <thead><tr><th>Ген</th><th>Роль</th><th>Сигнальный путь</th>
+              <th>Встречаемость</th><th>Локализаций</th><th>Горячая точка</th>
+              <th>Энтропия H</th><th>dN/dS мис.</th><th>dN/dS усеч.</th><th>Индекс</th></tr></thead>
+            <tbody id="drivers-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="split split-50">
+        <div class="panel">
+          <div class="panel-row table-tools">
+            <span class="mono" id="lollipop-title" style="font-weight:600">Lollipop-диаграмма доменов</span>
+            <span class="flex-spacer"></span>
+            <button class="btn btn-sm" id="btn-open-3d" hidden>Открыть в 3D</button>
+          </div>
+          <div id="lollipop-view" class="chart-holder"></div>
+          <div class="panel-row table-tools" style="margin-top:6px">
+            <span class="muted mono" id="wt-mut-diff-title">WT vs Mutant (±15 а.о.)</span>
+          </div>
+          <div id="wt-mut-diff" class="mono wt-mut-diff"></div>
+        </div>
+        <div class="panel">
+          <div class="panel-row table-tools">
+            <span class="panel-label">96-тринуклеотидный спектр COSMIC + NNLS-сигнатуры</span>
+            <span class="flex-spacer"></span>
+            <select id="sig-scope" class="input">
+              <option value="cohort">Вся когорта</option>
+              <option value="sample">Выбранный образец</option>
+            </select>
+          </div>
+          <div id="sbs-96-view" class="chart-holder"></div>
+          <div id="sbs-weights" class="bar-list"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 4. БЕЛКИ, ХИМИЯ (WT/MUT) И 3D ============ -->
+    <section class="view" id="view-proteins" hidden>
+      <div class="view-head">
+        <div><h2>Белки, химия (WT/Mut) и 3D-структура</h2>
+        <p class="muted">Паспорта WT → Mutant ключевых драйверов: биофизика, эффект Варбурга (pH 7,4 vs 6,5),
+           дистанция Грантама, онко-мотивы, неоантигены 9/15-мер, 7-факторный OncoTarget Score.</p></div>
+      </div>
+      <div class="readout-ribbon" id="ribbon-proteins"></div>
+      <div class="cols-3" id="proteins-cols">
+        <div class="panel" id="proteins-list-col">
+          <div class="panel-row table-tools">
+            <input id="protein-search" class="input" style="width:140px" placeholder="Ген…">
+            <select id="protein-sort" class="input">
+              <option value="score">По OncoTarget Score</option>
+              <option value="gene">По гену</option>
+              <option value="length">По длине</option>
+              <option value="mw">По массе</option>
+            </select>
+          </div>
+          <div class="panel-row table-tools">
+            <span class="muted">Профиль:</span>
+            <select id="score-preset" class="input" title="Профиль скоринга мишеней">
+              <option value="balanced">Сбалансированный</option>
+              <option value="small_molecule">Таргетная малая молекула</option>
+              <option value="neoantigen_vaccine">Неоантиген-онковакцина</option>
+            </select>
+            <span class="flex-spacer"></span>
+            <span class="kbd-hint"><kbd>↑</kbd><kbd>↓</kbd></span>
+          </div>
+          <div class="table-wrap" style="max-height:60vh">
+            <table class="data-table" id="proteins-table">
+              <thead><tr><th>Ген</th><th>Мутация</th><th>Индекс</th><th>а.о.</th><th>кДа</th><th>pI</th></tr></thead>
+              <tbody id="proteins-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="split-resizer" id="proteins-resizer-a" title="Перетащите, чтобы изменить пропорции"></div>
+        <div class="panel" id="protein-3d-panel">
+          <div class="panel-row table-tools">
+            <span class="mono" id="protein-3d-title">3D-структура</span>
+            <span class="flex-spacer"></span>
+            <span class="muted" style="font-size:11.5px">ЛКМ — вращение · колесо — зум · ПКМ — сдвиг</span>
+            <select id="structure-style" class="input">
+              <option value="cartoon">Ленты (Cartoon)</option>
+              <option value="surface">Поверхность (Surface)</option>
+              <option value="stick">Связи (Stick)</option>
+            </select>
+            <select id="structure-color" class="input">
+              <option value="plddt">Уверенность pLDDT</option>
+              <option value="hotspots">Горячие точки мутаций</option>
+              <option value="spectrum">Спектр N→C</option>
+            </select>
+          </div>
+          <div id="protein-3d" class="mol-holder">
+            <div class="muted" id="mol-placeholder">выберите белок — здесь появится модель AlphaFold</div>
+            <div class="mol-loading" id="mol-loading" hidden>
+              <span class="skeleton"></span><span>Загрузка структуры AlphaFold…</span>
+            </div>
+            <div class="mol-toolbar" id="mol-toolbar">
+              <button id="mol-btn-reset" title="Сбросить камеру">
+                <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="2.4"/><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.6v2.8h-2.8"/></svg>
+              </button>
+              <button id="mol-btn-spin" title="Авто-вращение (Spin)">
+                <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><ellipse cx="8" cy="8" rx="6" ry="2.6"/><path d="M8 2v12"/><circle cx="12.6" cy="4.4" r="1.5"/></svg>
+              </button>
+              <button id="mol-btn-snap" title="Снимок PNG (для презентации)">
+                <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1.5" y="3.5" width="13" height="9" rx="1"/><circle cx="8" cy="8" r="2.2"/><path d="M5.5 3.5 6.6 1.8h2.8l1.1 1.7"/></svg>
+              </button>
+              <button id="mol-btn-expand" title="Развернуть 3D на всю ширину">
+                <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 6V2h4M14 6V2h-4M2 10v4h4M14 10v4h-4"/></svg>
+              </button>
+            </div>
+          </div>
+          <div id="mol-legend" class="mol-legend"></div>
+        </div>
+        <div class="split-resizer" id="proteins-resizer-b" title="Перетащите, чтобы изменить пропорции"></div>
+        <div class="panel" id="protein-passport">
+          <div class="panel-row table-tools"><span class="mono" id="passport-title">Паспорт белка (WT / Mut)</span></div>
+          <div id="passport-body" class="passport"><p class="muted">Белок не выбран.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 5. ОНКОФАРМАКОЛОГИЯ И КР МЗ РФ ============ -->
+    <section class="view" id="view-onco" hidden>
+      <div class="readout-ribbon" id="ribbon-onco"></div>
+      <div class="view-head">
+        <div><h2>Онкофармакология и КР Минздрава РФ</h2>
+        <p class="muted">Онкопринт когорты, поражение сигнальных путей TCGA, матрица «образцы × классы терапии»,
+           ко-мутации и взаимоисключение (Фишер + БХ), карточка 3-уровневой интерпретации (RUO).</p></div>
+        <div class="view-head-actions">
+          <span class="chip badge-ruo" id="ruo-badge" title="RUO: research use only">RUO</span>
+        </div>
+      </div>
+      <div class="split split-50">
+        <div class="panel"><div class="panel-row table-tools"><span class="panel-label">Онкопринт (образцы × драйверы)</span>
+          <span class="flex-spacer"></span><span class="muted mono" id="oncoprint-note"></span></div>
+          <div id="oncoprint-view" class="chart-holder-wide"></div></div>
+        <div class="panel"><div class="panel-row table-tools"><span class="panel-label">Поражение сигнальных путей TCGA</span>
+          <span class="flex-spacer"></span><span class="muted mono" id="pathways-note"></span></div>
+          <div id="pathways-view" class="chart-holder-wide"></div></div>
+      </div>
+      <div class="split split-50">
+        <div class="panel"><div class="panel-row table-tools"><span class="panel-label">Матрица «образцы × классы терапии»</span>
+          <span class="flex-spacer"></span><span class="muted mono" id="therapy-note"></span></div>
+          <div id="therapy-view" class="chart-holder-wide"></div></div>
+        <div class="panel"><div class="panel-row table-tools"><span class="panel-label">Ко-мутации и взаимоисключение (log2 OR, Фишер + БХ)</span>
+          <span class="flex-spacer"></span><span class="muted mono" id="comutation-note"></span></div>
+          <div id="comutation-view" class="chart-holder-wide"></div></div>
+      </div>
+      <div class="panel" id="minzdrav-panel">
+        <div class="panel-row table-tools">
+          <span class="panel-label">Карточка интерпретации образца по КР Минздрава РФ / RUSSCO + CIViC (RUO)</span>
+          <span class="flex-spacer"></span>
+          <button class="mz-copy-btn" id="mz-copy-btn" hidden>Скопировать справку (RUO)</button>
+          <select id="minzdrav-sample" class="input" aria-label="Образец для интерпретации"><option value="">— выберите образец —</option></select>
+        </div>
+        <div id="minzdrav-card" class="muted">Кликните по строке образца в матрице терапии или выберите образец в списке.</div>
+      </div>
+    </section>
+
+    <!-- ============ 6. СТАТИСТИКА И ЭКСПОРТ ============ -->
+    <section class="view" id="view-stats" hidden>
+      <div class="view-head">
+        <div><h2>Статистика и экспорт</h2>
+        <p class="muted">Публикационные графики (только Viridis/Cividis/Okabe-Ito) и центр пакетного
+           экспорта: FASTA / MAF / CSV / XLSX / JSON / автономный HTML-отчёт.</p></div>
+      </div>
+      <div class="chart-grid">
+        <div class="panel"><div class="panel-row table-tools"><span class="panel-label">Распределение TMB по локализациям</span></div><div id="chart-tmb" class="chart-holder"></div></div>
+        <div class="panel"><div class="panel-row table-tools"><span class="panel-label">Ко-мутации и взаимоисключение (log2 OR)</span></div><div id="chart-comutation" class="chart-holder"></div></div>
+        <div class="panel"><div class="panel-row table-tools"><span class="panel-label">Поражение сигнальных путей TCGA (% когорты)</span></div><div id="chart-pathways" class="chart-holder"></div></div>
+        <div class="panel"><div class="panel-row table-tools"><span class="panel-label">PCA когорты</span>
+          <select id="pca-basis" class="input"><option value="drivers">По драйверам</option><option value="sbs">По сигнатурам COSMIC SBS</option></select></div>
+          <div id="chart-pca" class="chart-holder"></div></div>
+        <div class="panel"><div class="panel-row table-tools"><span class="panel-label">Виртуальный 2D-гель протеома (MW × pI)</span></div><div id="chart-gel" class="chart-holder"></div></div>
+        <div class="panel"><div class="panel-row table-tools"><span class="panel-label">Сводка по когорте</span></div><div id="cohort-summary" class="stat-block"></div></div>
+      </div>
+      <div class="panel">
+        <div class="panel-row table-tools"><span class="panel-label">Центр экспорта (12 видов)</span></div>
+        <div class="export-grid" id="export-grid">
+          <button class="btn export-btn" data-kind="wt_mut_fasta">wt_mut_proteins.fasta</button>
+          <button class="btn export-btn" data-kind="neoantigens_fasta">neoantigens.fasta</button>
+          <button class="btn export-btn" data-kind="maf">annotated_variants.maf</button>
+          <button class="btn export-btn" data-kind="csv_drivers">drivers.csv</button>
+          <button class="btn export-btn" data-kind="csv_variants">variants.csv</button>
+          <button class="btn export-btn" data-kind="csv_cnv_fusions">cnv_fusions.csv</button>
+          <button class="btn export-btn" data-kind="csv_therapies">therapies_kr_ruo.csv</button>
+          <button class="btn export-btn" data-kind="csv_signatures">cosmic_signatures.csv</button>
+          <button class="btn export-btn" data-kind="csv_docking_pack">docking_pack.csv</button>
+          <button class="btn export-btn" data-kind="xlsx">oncocore_analysis.xlsx</button>
+          <button class="btn export-btn" data-kind="json">oncocore_snapshot.json</button>
+          <button class="btn export-btn" data-kind="html">oncocore_report.html</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ======================= КОНСОЛЬ ЗАДАЧ ======================= -->
+  <footer id="jobbar">
+    <div class="jobbar-head" id="jobbar-toggle">
+      <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 5h10M3 8h10M3 11h6"/></svg>
+      <span>Фоновые задачи</span>
+      <span class="mono muted" id="jobbar-summary">ожидание</span>
+      <span class="flex-spacer"></span>
+      <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" class="chev"><path d="m4 6 4 4 4-4"/></svg>
+    </div>
+    <div class="jobbar-body" id="jobbar-body">
+      <div id="job-cards"></div>
+      <div class="console" id="job-log"><div class="console-line muted">— журнал пайплайна —</div></div>
+    </div>
+  </footer>
+</div>
+
+<div id="toast-stack"></div>
+
+<!-- ======================= КОМАНДНАЯ ПАЛИТРА ======================= -->
+<div id="command-palette" role="dialog" aria-modal="true" aria-label="Командная палитра">
+  <div class="cp-backdrop"></div>
+  <div class="cp-panel">
+    <div class="cp-input-row">
+      <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg>
+      <input id="palette-input" type="text" placeholder="Команда, раздел, онкоген или координата…" spellcheck="false" autocomplete="off">
+      <kbd>Esc</kbd>
+    </div>
+    <div class="cp-list" id="palette-list"></div>
+  </div>
+</div>
+<script type="module" src="/js/app.js"></script>
+</body>
+</html>
