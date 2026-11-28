@@ -152,9 +152,11 @@ def test_no_tempfile_mkdtemp_in_radar() -> None:
     for path in _iter_py_files(["radar"]):
         tree = _parse(path)
         rel = path.relative_to(REPO_ROOT).as_posix()
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "mkdtemp":
-                violations.append(f"{rel}:{node.lineno}: mkdtemp — использовать radar.paths.run_dir (FIX F0.4)")
+        violations.extend(
+            f"{rel}:{node.lineno}: mkdtemp — использовать radar.paths.run_dir (FIX F0.4)"
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "mkdtemp"
+        )
     assert not violations, "; ".join(violations)
 
 
