@@ -37,7 +37,9 @@ class CompetitorMap:
     def to_json(self) -> str:
         from radar.provenance.atomic import dumps_json
 
-        return dumps_json(self.__dict__)
+        payload = dict(self.__dict__)
+        payload["cohort_features"] = sorted(self.cohort_features)  # frozenset → список
+        return dumps_json(payload)
 
 
 def load_reference_csv(path: Path) -> list[dict[str, str]]:

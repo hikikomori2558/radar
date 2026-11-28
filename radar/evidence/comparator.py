@@ -13,7 +13,22 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
+from pathlib import Path
 from typing import Any
+
+
+def load_evidence_rules(path: str | Path | None = None) -> dict[str, Any]:
+    """Пороги правил доказательств из config/evidence_rules.yml (без дефолтов в коде)."""
+    import yaml
+
+    from radar.paths import config_dir
+
+    target = Path(path) if path else config_dir() / "evidence_rules.yml"
+    data: dict[str, Any] = yaml.safe_load(target.read_text(encoding="utf-8")) or {}
+    for key in ("grade_a_min_n", "n_gap_flag", "observation_gap_days"):
+        if key not in data:
+            raise ValueError(f"evidence_rules: нет обязательного ключа {key}")
+    return data
 
 
 class IncomparableError(Exception):
@@ -144,16 +159,37 @@ def compare(  # noqa: PLR0912, PLR0915 — ветви = независимые �
     return ComparisonResult(comparable=comparable, reasons=reasons, grade=grade, grade_basis=basis)
 
 
+GRADE_ORDER = "ABCD"  # A лучше, D хуже
+
+
+def grade_single(ev: TrialEvidence, rules: dict[str, Any]) -> tuple[str | None, str]:
+    """Грейд A–D по дизайну ОДНОГО исследования (F5.2, пороги — правило из конфига).
+
+    grade_a_min_n — порог n для A (Assumption, config/evidence_rules.yml; без дефолта).
+    Неизвестный дизайн → None (грейд не выдумывается).
+    """
+    threshold = int(rules["grade_a_min_n"])
+    if ev.randomized is None:
+        return None, "дизайн неизвестен (randomized=unknown)"
+    if ev.randomized and ev.control in ("placebo", "active"):
+        if ev.n is not None and ev.n >= threshold:
+            return "A", f"рандомизированное с контролем, n={ev.n} ≥ {threshold} (Assumption)"
+        return "B", f"рандомизированное с контролем, n={ev.n} < {threshold} (Assumption)"
+    if ev.randomized:
+        return "C", "рандомизированное без контроля/контроль неизвестен"
+    return "D", "однорукавное/нерандомизированное — контекст, не сравнение"
+
+
 def _grade(a: TrialEvidence, b: TrialEvidence, config: dict[str, Any]) -> tuple[str | None, str]:
-    """Грейд A–D по ПРАВИЛАМ ДИЗАЙНА (пороги — Assumption; МП §S5)."""
-    if a.randomized and b.randomized and a.control in ("placebo", "active") and b.control in ("placebo", "active"):
-        min_n = min(x for x in (a.n, b.n) if x is not None) if (a.n and b.n) else None
-        if min_n is not None and min_n >= int(config.get("grade_a_min_n", 300)):
-            return "A", f"двойное рандомизированное с контролем, n≥{config.get('grade_a_min_n', 300)} (Assumption)"
-        return "B", "рандомизированное с контролем, n меньше порога A (Assumption)"
-    if a.randomized or b.randomized:
-        return "C", "только одно рандомизированное / контроль не совпадает"
-    return "D", "однорукавные или I/II фазы — только контекст, не сравнение"
+    """Грейд пары: худший из двух одиночных (не «средний», МП §S5)."""
+    grade_a, basis_a = grade_single(a, config)
+    grade_b, basis_b = grade_single(b, config)
+    if grade_a is None or grade_b is None:
+        return None, f"неизвестный дизайн: {basis_a}; {basis_b}"
+    worst = max(grade_a, grade_b, key=GRADE_ORDER.index)
+    if grade_a == grade_b:
+        return worst, basis_a
+    return worst, f"худший из двух: {basis_a} | {basis_b}"
 
 
 def _iso_days(iso: str) -> int:
