@@ -23,16 +23,41 @@
 | S10 dossier | всё выше | шаблонный рендер (+number-grounding) | JSON/MD/HTML/XLSX | grounding-валидатор |
 | S11 api | артефакты | FastAPI + 3 экрана | сценарий защиты | demo.sh |
 
+## Волна 1: единый пайплайн (F1) — как это работает
+
+`radar/pipeline.py::run_pipeline` — единственный публичный вход прогона:
+
+- снимки читаются с диска (`data/snapshots/<id>`, `data/fixtures/snapshots/<id>` или путь);
+  отсутствие снимка → `PipelineError` (CLI — код ≠ 0);
+- шаги DAG (`radar/orchestrator/dag.py::DEPS`) исполняются в топологическом порядке;
+  каждый шаг получает **только артефакты прямых зависимостей** и возвращает канонический
+  JSON (Decimal строками);
+- кэш шага: `sha256(step + code_version + конфиг шага + прямые входы)`; вход шага-источника —
+  хэш **содержимого** снимка (файлы по байтам), не имя каталога. Поэтому смена цены
+  пересчитывает только `calc → decide → issue → dossier` (C7), а не весь граф;
+- в `data/run/<run_id>/` пишутся `steps/<step>.json` (что реально посчитано) и
+  `run_result.json` (хэши артефактов, stub-шаги, цепь, решения); манифест —
+  `data/artifacts/<run_id>.manifest.json`;
+- шаги Волн 2–4 (`cohort`, `evidence`, `competitors`, `issue`, `dossier`) возвращают
+  `stage="stub"` с причиной; `RunResult.stub_steps` и CLI показывают это явно —
+  частичный прогон нельзя принять за полный.
+
+Мутационная проверка: `uv run python scripts/mutate.py --all` (реестр растёт с каждой
+волной; каждая мутация обязана дать RED, откат — GREEN).
+
 ## Правила детерминизма (МП П9)
 
 1. Один прогон = один run manifest: git sha, config_hash, snapshot_ids, хэши входов и выходов, seed.
 2. Случайность только с зафиксированным seed; сортировки стабильные и явные.
 3. Деньги — Decimal; сравнения метрик — на одном наборе (П5).
 4. Промежуточные артефакты content-addressed (`data/artifacts/`), запись tmp→fsync→rename, /tmp запрещён (П11).
-5. Кэш шага: sha256(step + code_version + config_hash + sorted(input_hashes)).
-6. Пересчёт по цене/доле/году инвалидирует только ветку calc→decide→issue (тест C7).
+5. Кэш шага: `sha256(step + code_version + хэш конфига шага + хэши прямых входов)`; конфиг входит
+   в ключ только тех шагов, которые его читают, а входы шага-источника — хэш содержимого снимка.
+6. Пересчёт по цене/доле/году инвалидирует только ветку calc→decide→issue/dossier (тесты C7
+   статический и `tests/e2e/test_pipeline.py::test_price_change_invalidates_only_calc_branch` на реальном прогоне).
 7. LLM в расчётах запрещён; LLM-проза опциональна и проходит number-grounding; пайплайн работает с LLM выключенным (П7).
-8. Проверка детерминизма CI: двойная генерация → одинаковые хэши (`scripts/determinism_check.py`).
+8. Проверка детерминизма CI: двойная генерация → одинаковые хэши (`scripts/determinism_check.py`),
+   плюс `test_pipeline_deterministic` на двух прогонах.
 
 ## Прослеживаемость числа
 
