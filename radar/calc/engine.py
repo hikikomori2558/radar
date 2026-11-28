@@ -23,6 +23,7 @@ from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
 from typing import Any
 
 from contracts.calc import Assumption, DemandResult, DemandViewKind, ScenarioKind
+from pydantic import BaseModel, ConfigDict, field_validator, model_validator
 
 from radar.calc.consts import MONTHS_IN_YEAR
 from radar.calc.inputs import value_for
@@ -184,46 +185,62 @@ class CalcResult:
     derived: dict[str, Decimal]  # treated/packs/revenue/… для порогов и diff
 
 
-class Horizon:
+class Horizon(BaseModel):
     """Горизонт оценки из конфига (F3.3): год начала/конца, год оценки."""
 
-    def __init__(self, start: int, end: int, view_year: int) -> None:
-        if start > end:
-            raise ValueError(f"horizon: start {start} > end {end}")
-        if not (start <= view_year <= end):
-            raise ValueError(f"view_year {view_year} вне горизонта [{start}..{end}]")
-        self.start = start
-        self.end = end
-        self.view_year = view_year
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    start: int
+    end: int
+    view_year: int
+
+    @model_validator(mode="after")
+    def _consistent(self) -> Horizon:
+        if self.start > self.end:
+            raise ValueError(f"horizon: start {self.start} > end {self.end}")
+        if not (self.start <= self.view_year <= self.end):
+            raise ValueError(f"view_year {self.view_year} вне горизонта [{self.start}..{self.end}]")
+        return self
 
 
-class CalcConfig:
-    """Схема конфига расчёта (F3.6): без config.get-default — обязательные ключи."""
+class CalcConfig(BaseModel):
+    """Схема конфига расчёта (F3.6): pydantic, обязательные ключи, без .get-default."""
 
-    def __init__(self, horizon: Horizon, ramp_months: int, survival_kind: str) -> None:
-        self.horizon = horizon
-        self.ramp_months = ramp_months
-        self.survival_kind = survival_kind
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    horizon: Horizon
+    ramp_months: int
+    survival_kind: str
+
+    @field_validator("ramp_months")
+    @classmethod
+    def _ramp_positive(cls, value: int) -> int:
+        if value <= 0:
+            raise ValueError(f"ramp_months обязан быть > 0, получено {value}")
+        return value
+
+    @field_validator("survival_kind")
+    @classmethod
+    def _survival_known(cls, value: str) -> str:
+        if value not in ("fixed", "exponential", "table"):
+            raise ValueError(f"survival_kind: fixed|exponential|table, получено {value!r}")
+        if value == "table":
+            raise ValueError("survival_kind=table — TODO_HUMAN (табличная кривая вертикали)")
+        return value
 
     @classmethod
     def from_mapping(cls, config: dict[str, Any]) -> CalcConfig:
         try:
-            horizon = Horizon(
-                start=int(config["horizon_start"]),
-                end=int(config["horizon_end"]),
-                view_year=int(config["view_year"]),
-            )
+            horizon_payload = {
+                "start": int(config["horizon_start"]),
+                "end": int(config["horizon_end"]),
+                "view_year": int(config["view_year"]),
+            }
             ramp_months = int(config["ramp_months"])
             survival_kind = str(config["survival_kind"])
         except KeyError as e:
             raise ValueError(f"config расчёта: отсутствует обязательный ключ {e} (FIX §0.3)") from e
-        if ramp_months <= 0:
-            raise ValueError(f"ramp_months обязан быть > 0, получено {ramp_months}")
-        if survival_kind not in ("fixed", "exponential", "table"):
-            raise ValueError(f"survival_kind: fixed|exponential|table, получено {survival_kind!r}")
-        if survival_kind == "table":
-            raise ValueError("survival_kind=table — TODO_HUMAN (табличная кривая вертикали)")
-        return cls(horizon=horizon, ramp_months=ramp_months, survival_kind=survival_kind)
+        return cls(horizon=Horizon(**horizon_payload), ramp_months=ramp_months, survival_kind=survival_kind)
 
 
 def _view_note(  # noqa: PLR0917 — подпись из данных расчёта

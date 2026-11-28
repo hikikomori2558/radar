@@ -292,3 +292,97 @@ def test_packs_from_dosage_ceil() -> None:
     assert round_packs_up_for_patient(Decimal("2"), 30, 30) == 2
     assert round_packs_up_for_patient(Decimal("1"), 30, 30) == 1
     assert round_packs_up_for_patient(Decimal("2.5"), 30, 30) == 3  # 75/30 → 2.5 → 3 упаковки
+
+
+def test_hypothesis_scenario_order_by_outcome(values: dict[str, Assumption]) -> None:
+    """Property (F3.1, hypothesis): при любых допустимых допущениях pess ≤ base ≤ opt.
+
+    Сценарии строятся ПО ИСХОДУ: favorable=up берёт high в оптимистичном и low в
+    пессимистичном; favorable=down — наоборот. Проверяем именно это свойство, а не
+    конкретные числа.
+    """
+    from hypothesis import given, settings
+    from hypothesis import strategies as st
+
+    @settings(max_examples=30, deadline=None)
+    @given(
+        eligible=st.integers(min_value=10, max_value=100_000),
+        access=st.decimals(min_value=Decimal("0.05"), max_value=Decimal("1"), places=2),
+        share=st.decimals(min_value=Decimal("0.01"), max_value=Decimal("1"), places=2),
+        months=st.integers(min_value=1, max_value=36),
+        packs=st.decimals(min_value=Decimal("0.5"), max_value=Decimal("4"), places=1),
+        price=st.decimals(min_value=Decimal("100"), max_value=Decimal("1000000"), places=2),
+    )
+    def _check(  # noqa: PLR0917 — аргументы hypothesis-стратегии читаются как данные
+        eligible: int,
+        access: Decimal,
+        share: Decimal,
+        months: int,
+        packs: Decimal,
+        price: Decimal,
+    ) -> None:
+        base = {key: values[key].model_copy() for key in values}
+        base["eligible"] = Assumption(
+            key="eligible",
+            kind=AssumptionKind.ASSUMPTION,
+            favorable="up",
+            unit="ед.",
+            note="property-тест",
+            low=Decimal(eligible // 2),
+            base=Decimal(eligible),
+            high=Decimal(eligible),
+        )
+        base["access_share"] = Assumption(
+            key="access_share",
+            kind=AssumptionKind.ASSUMPTION,
+            favorable="up",
+            unit="ед.",
+            note="property-тест",
+            low=access / 2,
+            base=access,
+            high=access,
+        )
+        base["prescribing_share"] = Assumption(
+            key="prescribing_share",
+            kind=AssumptionKind.ASSUMPTION,
+            favorable="up",
+            unit="ед.",
+            note="property-тест",
+            low=share / 2,
+            base=share,
+            high=share,
+        )
+        base["therapy_months"] = Assumption(
+            key="therapy_months",
+            kind=AssumptionKind.ASSUMPTION,
+            favorable="up",
+            unit="ед.",
+            note="property-тест",
+            low=Decimal(months) / 2,
+            base=Decimal(months),
+            high=Decimal(months),
+        )
+        base["packs_per_month"] = Assumption(
+            key="packs_per_month",
+            kind=AssumptionKind.ASSUMPTION,
+            favorable="up",
+            unit="ед.",
+            note="property-тест",
+            low=packs / 2,
+            base=packs,
+            high=packs,
+        )
+        base["price_per_pack"] = Assumption(
+            key="price_per_pack",
+            kind=AssumptionKind.ASSUMPTION,
+            favorable="up",
+            unit="ед.",
+            note="property-тест",
+            low=price / 2,
+            base=price,
+            high=price,
+        )
+        revs = run_all_scenarios(base, DemandViewKind.COHORT, TEST_CONFIG)
+        assert revs["pessimistic"] <= revs["base"] <= revs["optimistic"]
+
+    _check()
