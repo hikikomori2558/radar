@@ -197,3 +197,42 @@ def test_unknown_vocabulary_log_written(snapshots: Path, tmp_path: Path) -> None
     log_path = Path(res.out_dir) / "unknown_vocabulary.jsonl"
     entries = [json.loads(line) for line in log_path.read_text(encoding="utf-8").splitlines()]
     assert any(e["record_id"] == "T3a" and "phase" in e["field"] for e in entries)
+
+
+def test_c3_future_record_does_not_change_pipeline(snapshots: Path, tmp_path: Path) -> None:
+    """C3/F8.4: физически присутствующая в снимке A запись «из будущего» (P-1, ingest 05.10)
+    отбрасывается фильтром и не меняет артефакты normalize→decide."""
+    manifest_a, records_a = snapshot_a()
+    without_future = [r for r in records_a if r.record_id != "P-1"]
+    assert len(without_future) == len(records_a) - 1
+    alt_root = tmp_path / "without-future"
+    write_snapshot(alt_root / SNAPSHOT_A, manifest_a, without_future)
+
+    base = run_pipeline(
+        snapshots / SNAPSHOT_A,
+        snapshots / SNAPSHOT_B,
+        out_dir=tmp_path / "base",
+        chain=HashChain(tmp_path / "c1.jsonl"),
+        run_id="c3-base",
+    )
+    alt = run_pipeline(
+        alt_root / SNAPSHOT_A,
+        snapshots / SNAPSHOT_B,
+        out_dir=tmp_path / "alt",
+        chain=HashChain(tmp_path / "c2.jsonl"),
+        run_id="c3-alt",
+    )
+    for step in ("normalize", "resolve", "calc", "decide"):
+        assert base.artifacts[step] == alt.artifacts[step], f"шаг {step} протёк из будущего"
+    assert base.artifacts["ingest"] != alt.artifacts["ingest"]  # dropped_future виден в артефакте
+
+
+def test_step_code_hash_distinguishes_steps() -> None:
+    """F7.2: хэш кода шага свой у каждого шага и не пустой (кэш не «слепой»)."""
+    from radar.pipeline import step_code_hash
+
+    hashes = {step: step_code_hash(step) for step in ("ingest", "normalize", "decide", "dossier")}
+    assert len(set(hashes.values())) == 4
+    assert all(len(h) == 64 for h in hashes.values())
+    # повторный вызов детерминирован
+    assert step_code_hash("decide") == hashes["decide"]

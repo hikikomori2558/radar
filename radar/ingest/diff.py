@@ -12,11 +12,31 @@ from typing import Any
 
 from radar.ingest.loader import MappedSnapshot
 
-# Поля, по которым отслеживаются события (маппинг-имена, единые для всех источников)
-TRACKED_FIELDS = ("phase", "status", "status_reason", "enrollment", "sponsor", "conditions", "endpoints_text")
+# Поля, по которым отслеживаются события (маппинг-имена, единые для всех источников).
+# F8.2: добавлены eligibility/даты/конечные точки/интервенции/дизайн — правка
+# протокола не должна проходить незамеченной.
+TRACKED_FIELDS = (
+    "phase",
+    "status",
+    "status_reason",
+    "enrollment",
+    "sponsor",
+    "conditions",
+    "endpoints_text",
+    "eligibility",
+    "start_date",
+    "primary_completion_date",
+    "completion_date",
+    "primary_endpoints",
+    "secondary_endpoints",
+    "interventions",
+    "allocation",
+    "masking",
+    "arms_count",
+)
 STATUS_FIELD = "status"
 RESULTS_POSTED_FIELD = "results_posted"
-SECONDARY_ID_FIELD = "secondary_id"
+ELIGIBILITY_FIELD = "eligibility"
 
 
 @dataclass
@@ -37,6 +57,7 @@ class SnapshotDiff:
     status_transitions: list[dict[str, str]] = field(default_factory=list)  # {record_id, from, to}
     reg_events: list[dict[str, Any]] = field(default_factory=list)  # новые kind=reg_event
     results_appeared: list[str] = field(default_factory=list)  # record_id с впервые появившимся результатом
+    eligibility_amended: list[str] = field(default_factory=list)  # ELIGIBILITY_AMENDED: правка критериев
     unavailable_sources: list[str] = field(default_factory=list)  # снимок B: недоступные источники
 
     def to_json(self) -> str:
@@ -57,6 +78,7 @@ class SnapshotDiff:
             "status_transitions": sorted(self.status_transitions, key=lambda x: x["record_id"]),
             "reg_events": sorted(self.reg_events, key=lambda x: x["record_id"]),
             "results_appeared": sorted(self.results_appeared),
+            "eligibility_amended": sorted(self.eligibility_amended),
             "unavailable_sources": sorted(self.unavailable_sources),
         }
         return json.dumps(payload, ensure_ascii=False, sort_keys=True, indent=2)
@@ -102,6 +124,8 @@ def diff_mapped(a: MappedSnapshot, b: MappedSnapshot) -> SnapshotDiff:
             diff.changed.append(
                 RecordChange(record_id=rid, source_id=rec_b["source_id"], kind=rec_b["kind"], changed_fields=changed)
             )
+        if ELIGIBILITY_FIELD in changed:
+            diff.eligibility_amended.append(rid)
         if STATUS_FIELD in changed:
             diff.status_transitions.append(
                 {"record_id": rid, "from": str(changed[STATUS_FIELD]["a"]), "to": str(changed[STATUS_FIELD]["b"])}
