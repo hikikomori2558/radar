@@ -219,15 +219,16 @@ def _thresholds_text(inp: DecisionInput, rules: dict[str, Any], buf: _Basis) -> 
 
 def _evidence_text(inp: DecisionInput, pred: _Predicates) -> str:
     grade = inp.evidence_grade or "нет"
-    if pred.evidence == "strong":
-        return f"доказательства grade {grade}, сопоставимость {inp.evidence_comparable.value}"
-    return f"доказательства слабые: grade {grade}, сопоставимость {inp.evidence_comparable.value}"
+    weak = "слабые: " if pred.evidence == "weak" else ""
+    return f"доказательства {weak}grade {grade}, сопоставимость {inp.evidence_comparable.value}"
 
 
 def _pressure_text(count: int | None, pressure: str) -> str:
-    if count is None:
-        return "число конкурентов неизвестно (карта конкурентов неполна)"
-    return f"конкурентов (мировые программы II/III фаз): {count} — давление {pressure}"
+    return (
+        "число конкурентов неизвестно (карта неполна)"
+        if count is None
+        else f"конкурентов (II/III фазы): {count} — давление {pressure}"
+    )
 
 
 def _priority_block(inp: DecisionInput, buf: _Basis) -> RecommendationAction | None:

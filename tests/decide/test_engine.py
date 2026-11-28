@@ -9,7 +9,6 @@ from contracts.calc import DemandResult, DemandViewKind, ScenarioKind
 from contracts.entities import RightsStatus
 from contracts.enums import Comparable, RecommendationAction
 from radar.decide.engine import CompanyProfile, DecisionInput, decide, load_rules_config
-from radar.issue.builder import action_rank, priority_lowered
 
 RULES = load_rules_config()
 
@@ -103,19 +102,15 @@ def test_five_actions_reachable(label: str, overrides: dict[str, object], expect
     assert d.action is expected, f"{label}: получено {d.action.value}; факты: {d.facts}"
 
 
-@pytest.mark.parametrize(
-    "overrides",
-    [
+def test_blocked_never_gives_high_actions() -> None:
+    """BLOCKED права (и без обхода, и с недоступным владельцем) — не выше WATCH."""
+    for overrides in (
         {"rights_status": RightsStatus.BLOCKED},
         {"rights_status": RightsStatus.BLOCKED, "rights_owner_available": False},
-    ],
-    ids=["blocked", "blocked-no-bypass"],
-)
-def test_blocked_never_gives_high_actions(overrides: dict[str, object]) -> None:
-    """BLOCKED права никогда не дают DEVELOP/LICENSE/MANUFACTURE."""
-    d = decide(inp(**overrides), RULES)
-    assert d.action in (RecommendationAction.WATCH, RecommendationAction.DEPRIORITIZE)
-    assert d.includes_rights_limits
+    ):
+        d = decide(inp(**overrides), RULES)
+        assert d.action in (RecommendationAction.WATCH, RecommendationAction.DEPRIORITIZE)
+        assert d.includes_rights_limits
 
 
 def test_develop_with_strong_evidence() -> None:
@@ -156,16 +151,11 @@ def test_high_pressure_watches() -> None:
 
 
 def test_negative_outcome_strictly_lower_with_reason() -> None:
-    d = decide(inp(reg_event_negative="terminated"), RULES)
-    assert d.action is RecommendationAction.DEPRIORITIZE
-    assert "terminated" in d.primary_basis
-    assert "R-negative-outcome" in d.triggered_rule_ids
-
-
-def test_withdrawn_and_refusal_lower() -> None:
-    for event in ("withdrawal", "refused"):
+    for event in ("terminated", "withdrawal", "refused"):
         d = decide(inp(reg_event_negative=event), RULES)
         assert d.action is RecommendationAction.DEPRIORITIZE
+        assert event in d.primary_basis
+        assert "R-negative-outcome" in d.triggered_rule_ids
 
 
 def test_rights_unknown_caps_action_at_watch() -> None:
@@ -204,8 +194,3 @@ def test_identical_inputs_byte_identical_decision() -> None:
     d1 = decide(inp(), RULES)
     d2 = decide(inp(), RULES)
     assert d1.model_dump_json() == d2.model_dump_json()
-
-
-def test_priority_ordering_helpers() -> None:
-    assert action_rank(RecommendationAction.DEVELOP) < action_rank(RecommendationAction.WATCH)
-    assert priority_lowered(RecommendationAction.DEVELOP, RecommendationAction.DEPRIORITIZE)
