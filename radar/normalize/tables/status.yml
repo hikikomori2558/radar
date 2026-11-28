@@ -1,49 +1,77 @@
+# Словарь status (F8.2): {сырое → нормализованное}, verified, source_ref.
+# verified:false — значения сверены с публичной документацией/фикстурами, но НЕ с живым API.
+# После первых реальных ответов парсеров выставить verified:true.
 status:
   ctgov:
-    planned: planned
-    not yet recruiting: planned
-    recruiting: recruiting
-    enrolling by invitation: recruiting
-    active: active
-    active, not recruiting: active
-    completed: completed
-    terminated: terminated
-    withdrawn: withdrawn
-    suspended: suspended
-    unknown: unknown
+    verified: false
+    source_ref: 'CT.gov OverallStatus: v1 (recruiting, active, not recruiting) и v2
+      enums (RECRUITING, ACTIVE_NOT_RECRUITING, ...); документация API v2'
+    values:
+      planned: planned
+      not yet recruiting: planned
+      recruiting: recruiting
+      enrolling by invitation: recruiting
+      active: active
+      active, not recruiting: active
+      completed: completed
+      terminated: terminated
+      withdrawn: withdrawn
+      suspended: suspended
+      unknown: unknown
+      active not recruiting: active
   jrct:
-    planned: planned
-    recruiting: recruiting
-    active: active
-    completed: completed
-    terminated: terminated
-    withdrawn: withdrawn
-    suspended: suspended
-    unknown: unknown
+    verified: false
+    source_ref: jRCT status
+    values:
+      planned: planned
+      recruiting: recruiting
+      active: active
+      completed: completed
+      terminated: terminated
+      withdrawn: withdrawn
+      suspended: suspended
+      unknown: unknown
+      active not recruiting: active
+      not yet recruiting: planned
   jprn:
-    planned: planned
-    recruiting: recruiting
-    active: active
-    completed: completed
-    terminated: terminated
-    withdrawn: withdrawn
-    unknown: unknown
-    suspended: suspended
+    verified: false
+    source_ref: UMIN/JPRN status
+    values:
+      planned: planned
+      recruiting: recruiting
+      active: active
+      completed: completed
+      terminated: terminated
+      withdrawn: withdrawn
+      unknown: unknown
+      suspended: suspended
+      active not recruiting: active
+      not yet recruiting: planned
   cde:
-    planned: planned
-    recruiting: recruiting
-    active: active
-    completed: completed
-    terminated: terminated
-    withdrawn: withdrawn
-    unknown: unknown
-    suspended: suspended
+    verified: false
+    source_ref: CDE status
+    values:
+      planned: planned
+      recruiting: recruiting
+      active: active
+      completed: completed
+      terminated: terminated
+      withdrawn: withdrawn
+      unknown: unknown
+      suspended: suspended
+      active not recruiting: active
+      not yet recruiting: planned
   chictr:
-    planned: planned
-    recruiting: recruiting
-    active: active
-    completed: completed
-    terminated: terminated
-    withdrawn: withdrawn
-    suspended: suspended
-    unknown: unknown
+    verified: false
+    source_ref: ChiCTR status
+    values:
+      planned: planned
+      recruiting: recruiting
+      active: active
+      completed: completed
+      terminated: terminated
+      withdrawn: withdrawn
+      suspended: suspended
+      unknown: unknown
+      active not recruiting: active
+      not yet recruiting: planned

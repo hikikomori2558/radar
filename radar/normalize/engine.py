@@ -1,21 +1,53 @@
-"""S1 Normalizer (МП §S1): таблицы соответствий по реестрам, журнал правил.
+"""S1 Normalizer (МП §S1): словари соответствий по реестрам, журнал правил.
 
 - Каждое преобразование логируется как (rule_id, input, output) — объяснимость.
-- Совмещённые фазы сохраняются (1/2, 2/3), не схлопываются (КС слайд 10).
+- Совмещённые фазы сохраняются (1/2, 2/3), не схлопываются (КС слайд 10); список фаз
+  v2 (["PHASE1","PHASE2"]) даёт тот же совмещённый код по правилу набора.
 - Незнакомое значение → Field-статус UNKNOWN, не угадывается (П1/П3).
+- У словаря есть verified/source_ref: видно, сверен ли он с источником (F8.2).
+- Текст нормализуется NFKC (совместимость юникода: полноширинные формы и т.п.).
 - Идемпотентность: повторная нормализация не меняет результат.
 """
 
 from __future__ import annotations
 
+import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 import yaml
+from contracts.base import FieldStatus
 from contracts.enums import PhaseCode, TrialStatus
 
 TABLES_DIR = Path(__file__).parent / "tables"
+
+# Поля, за которыми следит радар (F8.2): для каждого — Field-статус, не «строка unknown».
+TRACKED_FIELDS: tuple[str, ...] = (
+    "registry_code",
+    "title",
+    "phase",
+    "status",
+    "status_reason",
+    "sponsor",
+    "conditions",
+    "eligibility",
+    "enrollment",
+    "secondary_ids",
+    "interventions",
+    "allocation",
+    "masking",
+    "arms_count",
+    "primary_endpoints",
+    "secondary_endpoints",
+    "start_date",
+    "primary_completion_date",
+    "completion_date",
+)
+
+
+# Поля событий (reg_event/publication): у них нет фазы/когорты — статусы свои.
+EVENT_FIELDS: tuple[str, ...] = ("action", "indication", "pathway", "action_date", "molecule_code", "event_id")
 
 
 @dataclass
@@ -28,52 +60,143 @@ class RuleLog:
         self.entries.append({"rule_id": rule_id, "input": str(input_value), "output": str(output_value)})
 
 
-def load_table(name: str, tables_dir: str | Path = TABLES_DIR) -> dict[str, Any]:
-    """Таблица по имени: возвращает {источник: {сырое: нормализованное}} (без верхнего ключа)."""
+@dataclass(frozen=True)
+class Vocabulary:
+    """Словарь источника: {сырое → нормализованное} + проверен ли и по чему."""
+
+    values: dict[str, str]
+    verified: bool
+    source_ref: str | None
+
+
+def _vocabulary_from_block(block: Any) -> Vocabulary:
+    if isinstance(block, dict) and "values" in block:
+        return Vocabulary(
+            values={str(k).lower(): str(v) for k, v in dict(block["values"]).items()},
+            verified=bool(block.get("verified", False)),
+            source_ref=block.get("source_ref"),
+        )
+    if isinstance(block, dict):
+        # старый формат: {сырое: нормализованное} — проверенность неизвестна
+        return Vocabulary(
+            values={str(k).lower(): str(v) for k, v in block.items()},
+            verified=False,
+            source_ref=None,
+        )
+    raise ValueError(f"кривой блок словаря: {block!r}")
+
+
+def load_vocabularies(name: str, tables_dir: str | Path = TABLES_DIR) -> dict[str, Vocabulary]:
+    """Словари по источникам: {source_id: Vocabulary} (F8.2)."""
     path = Path(tables_dir) / f"{name}.yml"
     if not path.exists():
         raise ValueError(f"таблица нормализации не найдена: {path}")
     data: dict[str, Any] = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-    if name in data:
-        inner = data[name]
-        if isinstance(inner, dict):
-            return inner
-    return data
+    inner = data.get(name, data)
+    return {str(source): _vocabulary_from_block(block) for source, block in dict(inner).items()}
+
+
+def load_table(name: str, tables_dir: str | Path = TABLES_DIR) -> dict[str, dict[str, str]]:
+    """Совместимость: {источник: {сырое: нормализованное}} (без verified/source_ref)."""
+    return {source: v.values for source, v in load_vocabularies(name, tables_dir).items()}
+
+
+def _values_for(tables: dict[str, Any], name: str, source_id: str) -> dict[str, str]:
+    """Значения словаря: поддержаны и Vocabulary, и старый формат {raw: value}."""
+    block = tables.get(name, {}).get(source_id, {})
+    if isinstance(block, Vocabulary):
+        return block.values
+    if isinstance(block, dict) and "values" in block:
+        return {str(k).lower(): str(v) for k, v in dict(block["values"]).items()}
+    return {str(k).lower(): str(v) for k, v in dict(block).items()}
+
+
+def _vocabulary_for(tables: dict[str, Any], name: str, source_id: str) -> Vocabulary | None:
+    block = tables.get(name, {}).get(source_id)
+    return block if isinstance(block, Vocabulary) else None
+
+
+def nfkc(value: Any) -> Any:
+    """NFKC-нормализация текста (F8.2): строки — да, остальное без изменений."""
+    return unicodedata.normalize("NFKC", value) if isinstance(value, str) else value
 
 
 @dataclass
 class NormalizedRecord:
-    """Нормализованная запись: значения + статусы «не знаю»."""
+    """Нормализованная запись: значения + Field-статусы и словарные ссылки."""
 
     record_id: str
     source_id: str
     kind: str
     fields: dict[str, Any]  # нормализованные значения
-    unknown_fields: list[str]  # поля, значение которых не распознано → UNKNOWN
+    field_statuses: dict[str, str]  # поле → FieldStatus.value (known|unknown)
     rule_log: RuleLog
     provenance: dict[str, Any]
+    vocabulary_refs: dict[str, str] = field(default_factory=dict)  # поле → source_ref словаря
+    vocabulary_unverified: list[str] = field(default_factory=list)  # поля на непроверенном словаре
 
     @property
     def status_is_unknown(self) -> bool:
-        return "status" in self.unknown_fields
+        return self.field_statuses.get("status") == FieldStatus.UNKNOWN.value
 
 
-def normalize_phase(raw: str | None, source_id: str, tables: dict[str, Any], log: RuleLog) -> tuple[str | None, bool]:
-    """Фаза → PhaseCode. Совмещённые сохраняются. Незнакомое → None (UNKNOWN)."""
+def _lookup(mapping: dict[str, str], raw: Any) -> str | None:
+    """Поиск с учётом регистра и подчёркиваний (v2 enums: RECRUITING, PHASE1, ACTIVE_NOT_RECRUITING)."""
+    key = str(raw).strip().lower()
+    for candidate in (key, key.replace("_", " "), key.replace(" ", "_")):
+        if candidate in mapping:
+            return mapping[candidate]
+    return None
+
+
+def _phase_from_set(values: set[str], source_id: str, raw: Any, log: RuleLog) -> tuple[str | None, bool]:
+    """Правило списка фаз → совмещённый код (F8.2).
+
+    {phase1} → phase1; {phase1, phase2} → phase1_2; {phase2, phase3} → phase2_3;
+    {phase2} → phase2; {phase3} → phase3; {phase4} → phase4; {early_phase1} →
+    early_phase1; {na} → na. Любая другая комбинация → UNKNOWN (не угадываем).
+    """
+    combo = {
+        frozenset({"phase1"}): "phase1",
+        frozenset({"phase1", "phase2"}): "phase1_2",
+        frozenset({"phase2"}): "phase2",
+        frozenset({"phase2", "phase3"}): "phase2_3",
+        frozenset({"phase3"}): "phase3",
+        frozenset({"phase4"}): "phase4",
+        frozenset({"early_phase1"}): "early_phase1",
+        frozenset({"na"}): "na",
+    }
+    value = combo.get(frozenset(values))
+    if value is None:
+        log.add(f"phase.{source_id}.unknown", raw, "UNKNOWN")
+        return None, True
+    log.add(f"phase.{source_id}.list", raw, value)
+    return value, False
+
+
+def normalize_phase(raw: Any, source_id: str, tables: dict[str, Any], log: RuleLog) -> tuple[str | None, bool]:
+    """Фаза → PhaseCode. Совмещённые сохраняются; список фаз v2 → код по набору."""
     if raw is None:
         return None, True
-    rule_id = f"phase.{source_id}"
-    key = str(raw).strip().lower()
-    mapping: dict[str, str] = tables.get("phase", {}).get(source_id, {})
-    if key in mapping:
-        value = mapping[key]
+    mapping = _values_for(tables, "phase", source_id)
+    if isinstance(raw, list):
+        parts: list[str] = []
+        for item in raw:
+            value = _lookup(mapping, item)
+            if value is None:
+                log.add(f"phase.{source_id}.unknown", item, "UNKNOWN")
+                return None, True
+            parts.append(value)
+        return _phase_from_set(set(parts), source_id, raw, log)
+    value = _lookup(mapping, raw)
+    if value is not None:
         try:
             PhaseCode(value)
         except ValueError as e:
             raise ValueError(f"таблица phase для {source_id} содержит некод {value}: {e}") from e
-        log.add(rule_id, raw, value)
+        log.add(f"phase.{source_id}", raw, value)
         return value, False
-    log.add(rule_id + ".unknown", raw, "UNKNOWN")
+    log.add(f"phase.{source_id}.unknown", raw, "UNKNOWN")
     return None, True
 
 
@@ -82,10 +205,9 @@ def normalize_status(raw: str | None, source_id: str, tables: dict[str, Any], lo
     if raw is None:
         return None, True
     rule_id = f"status.{source_id}"
-    key = str(raw).strip().lower()
-    mapping: dict[str, str] = tables.get("status", {}).get(source_id, {})
-    if key in mapping:
-        value = mapping[key]
+    mapping = _values_for(tables, "status", source_id)
+    value = _lookup(mapping, raw)
+    if value is not None:
         TrialStatus(value)
         log.add(rule_id, raw, value)
         return value, False
@@ -116,41 +238,68 @@ def normalize_int(raw: Any, field_name: str, log: RuleLog) -> tuple[int | None, 
 META_KEYS = frozenset({"record_id", "source_id", "kind", "provenance", "mapping_verified", "mapping_source_ref"})
 
 
+TEXT_FIELDS = ("title", "title_official", "sponsor", "eligibility", "status_reason")
+
+
 def normalize_record(mapped: dict[str, Any], tables: dict[str, Any] | None = None) -> NormalizedRecord:
     """Нормализация одной промежуточной записи (после mappings).
 
     Все поля mapping переносятся как есть (F8.2: interventions/даты/конечные точки
-    не теряются), затем нормализуются известные: фаза, статус, enrollment, тексты.
+    не теряются), тексты проходят NFKC, затем нормализуются фаза/статус/enrollment.
+    Для TRACKED_FIELDS выставляется Field-статус; словарные поля несут source_ref.
     """
-    t = tables or {"phase": load_table("phase"), "status": load_table("status")}
+    t = tables or {
+        "phase": load_vocabularies("phase"),
+        "status": load_vocabularies("status"),
+    }
     log = RuleLog()
-    unknown: list[str] = []
-    fields: dict[str, Any] = {k: v for k, v in mapped.items() if k not in META_KEYS}
+    fields: dict[str, Any] = {k: nfkc(v) for k, v in mapped.items() if k not in META_KEYS}
+    for name in TEXT_FIELDS:
+        if name in fields:
+            fields[name] = nfkc(fields[name])
     fields["title_norm"] = _norm_title(mapped.get("title"))
     fields["sponsor_norm"] = _norm_sponsor(mapped.get("sponsor"))
-    phase_value, phase_unknown = normalize_phase(mapped.get("phase"), mapped.get("source_id", ""), t, log)
+    source_id = mapped.get("source_id", "")
+    phase_value, phase_unknown = normalize_phase(mapped.get("phase"), source_id, t, log)
     fields["phase"] = phase_value
-    if phase_unknown:
-        unknown.append("phase")
-    status_value, status_unknown = normalize_status(mapped.get("status"), mapped.get("source_id", ""), t, log)
+    status_value, status_unknown = normalize_status(mapped.get("status"), source_id, t, log)
     fields["status"] = status_value
-    if status_unknown:
-        unknown.append("status")
     enroll_value, enroll_unknown = normalize_int(mapped.get("enrollment"), "enrollment", log)
     fields["enrollment"] = enroll_value
-    if enroll_unknown:
-        unknown.append("enrollment")
     # число рук: из arm_labels (v2) или arms_count (v1-поле источника)
     if mapped.get("arm_labels") is not None:
         fields["arms_count"] = len(mapped["arm_labels"])
+
+    override_unknown = {"phase": phase_unknown, "status": status_unknown, "enrollment": enroll_unknown}
+    tracked = TRACKED_FIELDS if mapped["kind"] == "trial" else EVENT_FIELDS
+    statuses: dict[str, str] = {}
+    for name in tracked:
+        if override_unknown.get(name):
+            statuses[name] = FieldStatus.UNKNOWN.value
+        else:
+            statuses[name] = (
+                FieldStatus.UNKNOWN.value if mapped.get(name) in (None, "", []) else FieldStatus.KNOWN.value
+            )
+    vocabulary_refs: dict[str, str] = {}
+    vocabulary_unverified: list[str] = []
+    for name in ("phase", "status"):
+        vocab = _vocabulary_for(t, name, source_id)
+        if vocab is None:
+            continue
+        if vocab.source_ref:
+            vocabulary_refs[name] = vocab.source_ref
+        if not vocab.verified:
+            vocabulary_unverified.append(name)
     return NormalizedRecord(
         record_id=mapped["record_id"],
         source_id=mapped["source_id"],
         kind=mapped["kind"],
         fields=fields,
-        unknown_fields=unknown,
+        field_statuses=statuses,
         rule_log=log,
         provenance=mapped.get("provenance", {}),
+        vocabulary_refs=vocabulary_refs,
+        vocabulary_unverified=vocabulary_unverified,
     )
 
 
@@ -159,10 +308,10 @@ def normalize_all(mapped_records: dict[str, dict[str, Any]]) -> dict[str, Normal
 
 
 def _norm_title(title: str | None) -> str | None:
-    """Канонизация заголовка: lower, схема пробелов, без пунктуации — только для сопоставления."""
+    """Канонизация заголовка: NFKC, lower, схема пробелов, без пунктуации — для сопоставления."""
     if title is None:
         return None
-    cleaned = str(title).lower()
+    cleaned = unicodedata.normalize("NFKC", str(title)).lower()
     for ch in ".,;:!?()-—«»\"'/\\":
         cleaned = cleaned.replace(ch, " ")
     return " ".join(cleaned.split())
@@ -171,7 +320,7 @@ def _norm_title(title: str | None) -> str | None:
 def _norm_sponsor(sponsor: str | None) -> str | None:
     if sponsor is None:
         return None
-    cleaned = str(sponsor).lower().replace(",", " ")
+    cleaned = unicodedata.normalize("NFKC", str(sponsor)).lower().replace(",", " ")
     for suffix in (" inc", " ltd", " llc", " gmbh", " co", " corp", " plc"):
         if cleaned.endswith(suffix):
             cleaned = cleaned[: -len(suffix)]

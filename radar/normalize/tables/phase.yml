@@ -1,78 +1,97 @@
+# Словарь phase (F8.2): {сырое → нормализованное}, verified, source_ref.
+# verified:false — значения сверены с публичной документацией/фикстурами, но НЕ с живым API.
+# После первых реальных ответов парсеров выставить verified:true.
 phase:
   ctgov:
-    '1': phase1
-    phase 1: phase1
-    1/2: phase1_2
-    phase 1/phase 2: phase1_2
-    '2': phase2
-    phase 2: phase2
-    2/3: phase2_3
-    phase 2/phase 3: phase2_3
-    '3': phase3
-    phase 3: phase3
-    '4': phase4
-    phase 4: phase4
-    '0': early_phase1
-    early phase 1: early_phase1
-    n/a: na
-    phase3: phase3
-    phase2: phase2
-    phase1: phase1
-    phase2_3: phase2_3
-    phase4: phase4
-    phase1_2: phase1_2
-    na: na
-    early_phase1: early_phase1
+    verified: false
+    source_ref: 'CT.gov Phase enum: v1 плоские (1, 1/2, phase 1) и v2 списки (PHASE1...,
+      EARLY_PHASE1, NA); документация API v2'
+    values:
+      '1': phase1
+      phase 1: phase1
+      1/2: phase1_2
+      phase 1/phase 2: phase1_2
+      '2': phase2
+      phase 2: phase2
+      2/3: phase2_3
+      phase 2/phase 3: phase2_3
+      '3': phase3
+      phase 3: phase3
+      '4': phase4
+      phase 4: phase4
+      '0': early_phase1
+      early phase 1: early_phase1
+      n/a: na
+      phase3: phase3
+      phase2: phase2
+      phase1: phase1
+      phase2_3: phase2_3
+      phase4: phase4
+      phase1_2: phase1_2
+      na: na
+      early_phase1: early_phase1
   jrct:
-    '1': phase1
-    1/2: phase1_2
-    '2': phase2
-    2/3: phase2_3
-    '3': phase3
-    phase3: phase3
-    phase2: phase2
-    phase1: phase1
-    phase2_3: phase2_3
-    phase4: phase4
-    phase1_2: phase1_2
-    na: na
-    early_phase1: early_phase1
+    verified: false
+    source_ref: 'jRCT (JPRN) API: фаза строкой'
+    values:
+      '1': phase1
+      1/2: phase1_2
+      '2': phase2
+      2/3: phase2_3
+      '3': phase3
+      phase3: phase3
+      phase2: phase2
+      phase1: phase1
+      phase2_3: phase2_3
+      phase4: phase4
+      phase1_2: phase1_2
+      na: na
+      early_phase1: early_phase1
   jprn:
-    '1': phase1
-    '2': phase2
-    '3': phase3
-    phase3: phase3
-    phase2: phase2
-    phase1: phase1
-    phase2_3: phase2_3
-    phase4: phase4
-    phase1_2: phase1_2
-    na: na
-    early_phase1: early_phase1
+    verified: false
+    source_ref: 'UMIN/JPRN: фаза строкой'
+    values:
+      '1': phase1
+      '2': phase2
+      '3': phase3
+      phase3: phase3
+      phase2: phase2
+      phase1: phase1
+      phase2_3: phase2_3
+      phase4: phase4
+      phase1_2: phase1_2
+      na: na
+      early_phase1: early_phase1
   cde:
-    '1': phase1
-    1/2: phase1_2
-    '2': phase2
-    2/3: phase2_3
-    '3': phase3
-    phase3: phase3
-    phase2: phase2
-    phase1: phase1
-    phase2_3: phase2_3
-    phase4: phase4
-    phase1_2: phase1_2
-    na: na
-    early_phase1: early_phase1
+    verified: false
+    source_ref: 'CDE (Китай) реестр: фаза строкой'
+    values:
+      '1': phase1
+      1/2: phase1_2
+      '2': phase2
+      2/3: phase2_3
+      '3': phase3
+      phase3: phase3
+      phase2: phase2
+      phase1: phase1
+      phase2_3: phase2_3
+      phase4: phase4
+      phase1_2: phase1_2
+      na: na
+      early_phase1: early_phase1
   chictr:
-    '1': phase1
-    '2': phase2
-    '3': phase3
-    '4': phase4
-    phase3: phase3
-    phase2: phase2
-    phase1: phase1
-    phase2_3: phase2_3
-    phase4: phase4
-    phase1_2: phase1_2
-    na: na
-    early_phase1: early_phase1
+    verified: false
+    source_ref: 'ChiCTR: фаза строкой'
+    values:
+      '1': phase1
+      '2': phase2
+      '3': phase3
+      '4': phase4
+      phase3: phase3
+      phase2: phase2
+      phase1: phase1
+      phase2_3: phase2_3
+      phase4: phase4
+      phase1_2: phase1_2
+      na: na
+      early_phase1: early_phase1

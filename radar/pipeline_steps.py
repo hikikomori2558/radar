@@ -70,9 +70,11 @@ def step_normalize(deps: dict[str, Any], _ctx: StepContext) -> str:
                 "source_id": rec.source_id,
                 "kind": rec.kind,
                 "fields": rec.fields,
-                "unknown_fields": sorted(rec.unknown_fields),
+                "field_statuses": rec.field_statuses,
                 "rule_log": rec.rule_log.entries,
                 "provenance": rec.provenance,
+                "vocabulary_refs": rec.vocabulary_refs,
+                "vocabulary_unverified": sorted(rec.vocabulary_unverified),
             }
             for rid, rec in sorted(normalized.items())
         }
@@ -92,9 +94,11 @@ def step_resolve(deps: dict[str, Any], _ctx: StepContext) -> str:
             source_id=payload["source_id"],
             kind=payload["kind"],
             fields=payload["fields"],
-            unknown_fields=list(payload["unknown_fields"]),
+            field_statuses=payload["field_statuses"],
             rule_log=RuleLog(entries=list(payload["rule_log"])),
             provenance=payload["provenance"],
+            vocabulary_refs=payload.get("vocabulary_refs", {}),
+            vocabulary_unverified=list(payload.get("vocabulary_unverified", [])),
         )
         for rid, payload in sorted(deps["normalize"]["to"].items())
     }

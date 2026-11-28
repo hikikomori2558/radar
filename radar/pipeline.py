@@ -159,7 +159,34 @@ def _execute_steps(
         except json.JSONDecodeError as e:
             raise PipelineError(f"артефакт шага {step} не JSON: {e}") from e
         atomic_write_text(out / "steps" / f"{step}.json", content)
+        if step == "normalize":
+            _write_unknown_vocabulary(out, outputs[step])
     return _StepRun(artifacts=artifacts, outputs=outputs, seconds=seconds)
+
+
+def _write_unknown_vocabulary(out: Path, normalize_payload: dict[str, Any]) -> None:
+    """Журнал незнакомых значений словарей (F8.2): что не распознано — видно, не спрятано.
+
+    Строки детерминированы (сортировка по record_id, rule_id, raw), файл лежит в
+    каталоге прогона: data/run/<run_id>/unknown_vocabulary.jsonl.
+    """
+    entries: list[dict[str, str]] = []
+    for side in ("from", "to"):
+        for rid, payload in sorted(normalize_payload[side].items()):
+            entries.extend(
+                {
+                    "record_id": rid,
+                    "source_id": payload["source_id"],
+                    "field": entry["rule_id"],
+                    "raw": entry["input"],
+                    "snapshot_side": side,
+                }
+                for entry in payload["rule_log"]
+                if entry["rule_id"].endswith(".unknown")
+            )
+    entries.sort(key=lambda e: (e["snapshot_side"], e["record_id"], e["field"], e["raw"]))
+    lines = [canonical_json(e) for e in entries]
+    atomic_write_text(out / "unknown_vocabulary.jsonl", "\n".join(lines) + ("\n" if lines else ""))
 
 
 def run_pipeline(
