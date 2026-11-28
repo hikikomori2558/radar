@@ -9,6 +9,7 @@ from decimal import Decimal
 
 import pytest
 from contracts.calc import Assumption, DemandResult, DemandViewKind, ScenarioKind
+from pydantic import ValidationError
 
 v2 = pytest.mark.contract_v2  # остаётся как маркер принадлежности к v2-контракту
 
