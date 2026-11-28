@@ -64,9 +64,17 @@ def _sections_text(text: str, sections: list[tuple[str, int, int]], kind: str) -
 # --- F4.2/F4.5 спаны -------------------------------------------------------
 
 
+_CYRILLIC = re.compile(r"[А-Яа-яЁё]")
+
+
 def _term_regex(term: str) -> re.Pattern[str]:
-    """Границы слова без учёта дефиса/подчёркивания (F4.2): M1 ≠ часть nmCRPC."""
-    return re.compile(rf"(?<![\w-]){re.escape(term)}(?![\w-])", re.IGNORECASE | re.UNICODE)
+    """Границы слова (F4.2): M1 ≠ часть nmCRPC.
+
+    Для русских терминов длиной ≥5 допускается падежное окончание до 3 кириллических
+    букв («абиратерона», «доцетаксела»): окончания — отдельная таблица, TODO_HUMAN.
+    """
+    suffix = r"[А-Яа-яЁё]{0,3}" if _CYRILLIC.search(term) and len(term) >= 5 else ""
+    return re.compile(rf"(?<![\w-]){re.escape(term)}{suffix}(?![\w-])", re.IGNORECASE | re.UNICODE)
 
 
 def _is_negated(text: str, offset: int, negation_markers: list[str]) -> bool:
@@ -150,7 +158,7 @@ def parse_ecog(text: str) -> tuple[set[str] | None, list[Span]]:
     упоминаний объединяются. Возвращает (значения | None, спаны).
     """
     pattern = re.compile(
-        r"ECOG(?:\s*(?:PS|performance\s+status))?\s*(?:=|:)?\s*"
+        r"(?:ECOG|СОЗ)(?:\s*(?:PS|performance\s+status))?\s*(?:=|:)?\s*"
         r"(?:(?P<lo>[0-4])\s*(?:-|–|to|or)\s*(?P<hi>[0-4])"
         r"|(?P<op>≤|<=|<|≥|>=|>)?\s*(?P<num>[0-4]))",
         re.IGNORECASE,

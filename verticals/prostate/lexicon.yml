@@ -26,8 +26,8 @@ disease_state:
 
 metastasis:
   m1:
-    terms_en: ["distant metastases", "metastatic disease", "M1"]
-    terms_ru: ["отдалённые метастазы", "M1"]
+    terms_en: ["distant metastases", "metastatic disease", "visceral metastases", "M1"]
+    terms_ru: ["отдалённые метастазы", "висцеральные метастазы", "висцеральных метастазов", "висцеральными метастазами", "M1"]
   n1m0:
     terms_en: ["regional lymph nodes", "N1M0", "N1"]
     terms_ru: ["регионарные лимфоузлы", "N1M0"]
@@ -81,8 +81,8 @@ prior_therapy:
     terms_en: ["abiraterone", "enzalutamide", "apalutamide", "darolutamide", "ARPI"]
     terms_ru: ["абиратерон", "энзалутамид", "апалутамид", "даролутамид"]
   taxane:
-    terms_en: ["docetaxel", "cabazitaxel"]
-    terms_ru: ["доцетаксел", "кабазитаксел"]
+    terms_en: ["docetaxel", "cabazitaxel", "taxane"]
+    terms_ru: ["доцетаксел", "кабазитаксел", "таксан"]
   adt:
     terms_en: ["ADT", "androgen deprivation therapy", "GnRH"]
     terms_ru: ["АДТ", "андрогендепривационная терапия"]
