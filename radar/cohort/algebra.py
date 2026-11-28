@@ -37,10 +37,27 @@ class AlgebraResult:
     leaves_total: int | None  # None = хотя бы один лист UNKNOWN или противоречие
     undefined_inputs: list[str]  # перечень недостающих входов (МП §S4)
     inconsistent: bool = False  # сумма подгрупп > родителя — противоречие данных (C2-родня)
+    # F6.5: mode = exact (отношения объявлены, листья точны) | upper_bound (пересечения
+    # неизвестны — только граница) | undefined (расчёт по листьям не ведётся)
+    mode: str = "exact"
 
     @property
     def defined(self) -> bool:
         return self.leaves_total is not None
+
+
+@dataclass(frozen=True)
+class SubgroupDecl:
+    """Объявление отношения подгруппы (F6.5) — ДАННЫЕ из config/cohort_relations.yml.
+
+    relation: subset_of (sg ⊆ parent) | mutually_exclusive_with | overlap_known
+    (overlap_n = известное пересечение). Подгруппа БЕЗ объявления → расчёт по
+    листьям не ведётся (не тихая сумма).
+    """
+
+    node: CohortNode
+    relation: str = "unknown"
+    overlap_n: int | None = None
 
 
 def intersect(a: CohortNode, b: CohortNode) -> CohortNode:
@@ -71,19 +88,34 @@ def _diff_population(a: CohortNode, b: CohortNode) -> int | None:
     return max(a.population - b.population, 0)
 
 
-def disjoint_leaves(parent: CohortNode, subgroups: list[CohortNode]) -> AlgebraResult:
-    r"""Разбиение родителя на НЕПЕРЕСЕКАЮЩИЕСЯ листья по вложенным подгруппам.
+def disjoint_leaves(
+    parent: CohortNode, subgroups: list[CohortNode], declarations: list[SubgroupDecl] | None = None
+) -> AlgebraResult:
+    r"""Разбиение родителя на НЕПЕРЕСЕКАЮЩИЕСЯ листья (F6.5).
 
-    Лист k = (родитель ∩ подгруппа k) и «родитель \ все подгруппы».
-    Признаки листьев попарно различаются добавленным признаком подгруппы (проверка).
+    Отношения подгрупп объявлены ДАННЫМИ (declarations):
+    - все отношения объявлены (subset_of / mutually_exclusive_with / overlap_known) →
+      листья ТОЧНЫ (включение-исключение);
+    - есть подгруппа без объявления → UNKNOWN-пересечение: расчёт по листьям НЕ ведётся,
+      доступна только верхняя граница = parent.population (mode=upper_bound);
+    - инвариант МП §S4: фактическая сумма листьев ≤ родитель; нарушение → противоречие.
     """
-    if not subgroups:
+    decls = {d.node.name: d for d in (declarations or [])}
+    declared_all = all(sg.name in decls and decls[sg.name].relation != "unknown" for sg in subgroups)
+    if not subgroups or not declared_all:
+        undeclared = [sg.name for sg in subgroups if sg.name not in decls or decls[sg.name].relation == "unknown"]
+        missing = [
+            *(f"relation[{name}]" for name in undeclared),
+            *([] if parent.population is not None else [f"population[{parent.name}]"]),
+        ]
         return AlgebraResult(
             leaves=[parent],
             parent_total=parent.population,
-            leaves_total=parent.population,
-            undefined_inputs=[] if parent.population is not None else [f"population[{parent.name}]"],
+            leaves_total=None,
+            undefined_inputs=missing,
+            mode="upper_bound" if parent.population is not None else "undefined",
         )
+
     seen_markers: set[str] = set()
     leaves: list[CohortNode] = []
     undefined_inputs: list[str] = []
@@ -91,17 +123,22 @@ def disjoint_leaves(parent: CohortNode, subgroups: list[CohortNode]) -> AlgebraR
         if sg.name in seen_markers:
             raise ValueError(f"пересечение листьев: подгруппа {sg.name} дублируется")
         seen_markers.add(sg.name)
+        decl = decls[sg.name]
         leaf_features = frozenset(parent.features | {f"⊂{sg.name}"})
-        pop = None
-        if parent.population is not None and sg.population is not None:
-            pop = min(parent.population, sg.population)
-        else:
+        pop: int | None = None
+        if decl.relation == "overlap_known" and decl.overlap_n is not None:
+            pop = decl.overlap_n  # известное пересечение — точно
+        elif decl.relation == "subset_of" and sg.population is not None:
+            pop = sg.population  # sg ⊆ parent → пересечение = sg (точно)
+        elif decl.relation == "mutually_exclusive_with" and parent.population is not None and sg.population is not None:
+            pop = min(parent.population, sg.population)  # непересекающиеся → точно
+        if pop is None:
             undefined_inputs.append(f"population[{sg.name}]")
         leaves.append(CohortNode(name=f"{parent.name} ⊂ {sg.name}", features=leaf_features, population=pop))
-    # остаток: родитель без подгрупп — число как «прочее» известно только если все подгруппы известны
+    # остаток: родитель без подгрупп — точно, если все подгруппы известны
     rest_pop: int | None = None
-    if parent.population is not None and all(sg.population is not None for sg in subgroups):
-        known_pops = [int(sg.population) for sg in subgroups if sg.population is not None]
+    if parent.population is not None and all(leaf.population is not None for leaf in leaves):
+        known_pops = [int(leaf.population) for leaf in leaves if leaf.population is not None]
         rest_pop = max(parent.population - sum(known_pops), 0)
     else:
         undefined_inputs.append(f"population[{parent.name} \\ others]")
@@ -114,12 +151,11 @@ def disjoint_leaves(parent: CohortNode, subgroups: list[CohortNode]) -> AlgebraR
     leaves_total = None if len(known_leaf_pops) != len(leaves) else sum(known_leaf_pops)
     inconsistent = False
     if parent.population is not None and leaves_total is not None and leaves_total > parent.population:
-        # МП §S4: сумма листьев ≤ родитель. Нарушение = противоречие входных данных:
-        # помечаем, «не определено» и не валим расчёт исключением.
+        # МП §S4: сумма листьев ≤ родитель. Нарушение = противоречие входных данных.
         inconsistent = True
         leaves_total = None
         undefined_inputs.append(
-            f"инвариант: сумма подгрупп {leaves_total or 'Σ'} > родителя {parent.population} — противоречие"
+            f"инвариант: сумма подгрупп {sum(known_leaf_pops)} > родителя {parent.population} — противоречие"
         )
     return AlgebraResult(
         leaves=leaves,
@@ -127,6 +163,7 @@ def disjoint_leaves(parent: CohortNode, subgroups: list[CohortNode]) -> AlgebraR
         leaves_total=leaves_total,
         undefined_inputs=undefined_inputs,
         inconsistent=inconsistent,
+        mode="exact",
     )
 
 
@@ -152,3 +189,24 @@ def leaf_share(leaf: CohortNode, parent_total: int) -> Decimal:
     if parent_total == 0:
         return Decimal(0)
     return Decimal(leaf.population) / Decimal(parent_total)
+
+
+def eligible_from_leaves(
+    parent: CohortNode, subgroups: list[CohortNode], declarations: list[SubgroupDecl] | None = None
+) -> tuple[int | None, str]:
+    """F6.5/F3.8: eligible целевой когорты из листьев.
+
+    Возвращает (значение, источник):
+    - ('leaves', N)      — точная фактическая сумма листьев (отношения объявлены);
+    - ('leaves-upper', N) — верхняя граница = родитель (пересечения неизвестны/противоречие);
+    - (None, 'missing')  — численности нет ни у листьев, ни у родителя (не 0!).
+    Свойство (hypothesis, тест): union ≤ parent всегда, дубль подгруппы не растит.
+    """
+    if parent.population is None:
+        return None, "missing"
+    result = disjoint_leaves(parent, subgroups, declarations)
+    if result.defined and result.leaves_total is not None:
+        return result.leaves_total, "leaves"
+    if result.inconsistent or result.mode == "upper_bound":
+        return parent.population, "leaves-upper"  # верхняя граница, не точное значение
+    return parent.population, "leaves-upper"

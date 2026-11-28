@@ -8,7 +8,7 @@ import pytest
 from contracts.base import FieldStatus
 from hypothesis import given
 from hypothesis import strategies as st
-from radar.cohort.algebra import CohortNode, disjoint_leaves, intersect, leaf_share, subtract
+from radar.cohort.algebra import CohortNode, SubgroupDecl, disjoint_leaves, intersect, leaf_share, subtract
 from radar.cohort.extractor import extract_cohort, load_lexicon
 
 from tests.conftest import make_provenance
@@ -82,15 +82,22 @@ def _node(name: str, features: set[str], pop: int | None) -> CohortNode:
     return CohortNode(name=name, features=frozenset(features), population=pop)
 
 
+DECL: list[SubgroupDecl] = [
+    SubgroupDecl(node=_node("BRCA+", {"brca"}, 200), relation="mutually_exclusive_with"),
+    SubgroupDecl(node=_node("HRR−", {"hrr_neg"}, 300), relation="mutually_exclusive_with"),
+]
+
+
 def test_parent_leaves_invariant() -> None:
-    """МП §S4: сумма листьев ≤ родитель."""
+    """МП §S4: сумма листьев ≤ родитель (отношения объявлены — листья точны)."""
     parent = _node("mCRPC", {"mcrpc", "prostate"}, 1000)
     sub1 = _node("BRCA+", {"brca"}, 200)
     sub2 = _node("HRR−", {"hrr_neg"}, 300)
-    res = disjoint_leaves(parent, [sub1, sub2])
+    res = disjoint_leaves(parent, [sub1, sub2], DECL)
     assert res.leaves_total is not None
     assert res.leaves_total <= parent.population
     assert len(res.leaves) == 3  # 2 листа + остаток
+    assert res.mode == "exact"
 
 
 def test_leaves_disjoint_by_features() -> None:
@@ -98,7 +105,7 @@ def test_leaves_disjoint_by_features() -> None:
     parent = _node("mCRPC", {"mcrpc"}, 500)
     s1 = _node("BRCA+", {"brca"}, 100)
     s2 = _node("MSI-H", {"msi"}, 50)
-    res = disjoint_leaves(parent, [s1, s2])
+    res = disjoint_leaves(parent, [s1, s2], DECL)
     feature_sets = [tuple(sorted(leaf.features)) for leaf in res.leaves]
     assert len(set(feature_sets)) == len(feature_sets)
 
@@ -107,7 +114,7 @@ def test_unknown_population_not_zero() -> None:
     """Нет численности → «не определено» + перечень входов, НЕ ноль (МП §S4)."""
     parent = _node("mCRPC", {"mcrpc"}, None)
     s1 = _node("BRCA+", {"brca"}, None)
-    res = disjoint_leaves(parent, [s1])
+    res = disjoint_leaves(parent, [s1], [SubgroupDecl(node=s1, relation="subset_of")])
     assert not res.defined
     inputs = res.undefined_inputs
     assert inputs  # перечень недостающих входов
@@ -119,7 +126,7 @@ def test_duplicate_subgroup_raises() -> None:
     parent = _node("mCRPC", {"mcrpc"}, 500)
     s1 = _node("BRCA+", {"brca"}, 100)
     with pytest.raises(ValueError, match="дублируется"):
-        disjoint_leaves(parent, [s1, _node("BRCA+", {"brca"}, 50)])
+        disjoint_leaves(parent, [s1, _node("BRCA+", {"brca"}, 50)], DECL)
 
 
 def test_intersect_unknown_stays_unknown() -> None:

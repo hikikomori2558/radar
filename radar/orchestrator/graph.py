@@ -55,8 +55,8 @@ STEPS: dict[str, StepSpec] = {
     "cohort": StepSpec(
         deps=("resolve", "normalize"),
         requires=("cpu",),
-        input_classes=frozenset({"lexicon"}),
-        note="S3: rule-LF когорты (лексикон вертикали)",
+        input_classes=frozenset({"lexicon", "reference"}),
+        note="S3: rule-LF когорты (лексикон) + численности/отношения (справочники, F6.5)",
     ),
     "evidence": StepSpec(
         deps=("cohort", "normalize", "resolve"),
@@ -71,7 +71,7 @@ STEPS: dict[str, StepSpec] = {
         note="S6: карта конкурентов (ГРЛС/закупки/рекомендации)",
     ),
     "calc": StepSpec(
-        deps=("evidence", "competitors"),
+        deps=("evidence", "competitors", "cohort"),  # F3.8: eligible из листьев когорты
         requires=("cpu",),
         input_classes=frozenset({"assumptions"}),
         note="S7: расчёт спроса/выручки",
