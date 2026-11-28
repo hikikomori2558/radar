@@ -35,7 +35,7 @@ def break_even_price(
     return (raw / step).to_integral_value(rounding=ROUND_CEILING) * step
 
 
-def break_even_share(
+def break_even_share(  # noqa: PLR0917 — сигнатура решателя: воронка + база + порог
     eligible: int,
     access_share: Decimal,
     prescribing_base: Decimal,
