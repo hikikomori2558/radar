@@ -1,0 +1,78 @@
+{
+  "protocolSection": {
+    "identificationModule": {
+      "nctId": "NCT00000000",
+      "orgStudyIdInfo": {"id": "ZX-1042-201"},
+      "secondaryIdInfos": [
+        {"type": "OTHER", "id": "jRCT-000001", "domain": "JPRN"},
+        {"type": "EUDRA-CT", "id": "2026-000001-01"}
+      ],
+      "briefTitle": "A Study of ZX-1042 in Metastatic Castration-Resistant Prostate Cancer",
+      "officialTitle": "A Randomized, Double-Blind, Placebo-Controlled Study of ZX-1042 in mCRPC",
+      "acronym": "RADAR-201"
+    },
+    "statusModule": {
+      "overallStatus": "RECRUITING",
+      "whyStopped": null,
+      "startDateStruct": {"date": "2026-03-01", "type": "ACTUAL"},
+      "primaryCompletionDateStruct": {"date": "2028-06-01", "type": "ESTIMATED"},
+      "completionDateStruct": {"date": "2029-01-01", "type": "ESTIMATED"},
+      "resultsFirstPostDateStruct": {"date": "2029-03-01", "type": "ESTIMATED"},
+      "lastUpdatePostDateStruct": {"date": "2026-10-15", "type": "ACTUAL"}
+    },
+    "sponsorCollaboratorsModule": {
+      "leadSponsor": {"name": "NovaParma", "class": "INDUSTRY"},
+      "collaborators": [{"name": "Izvarino Pharma", "class": "INDUSTRY"}]
+    },
+    "conditionsModule": {
+      "conditions": ["Metastatic Castration-Resistant Prostate Cancer", "BRCA Mutation"]
+    },
+    "designModule": {
+      "studyType": "INTERVENTIONAL",
+      "phases": ["PHASE1", "PHASE2"],
+      "designInfo": {
+        "allocation": "RANDOMIZED",
+        "interventionModel": "PARALLEL",
+        "maskingInfo": {"masking": "DOUBLE", "whoMasked": ["PARTICIPANT", "INVESTIGATOR"]}
+      },
+      "enrollmentInfo": {"count": 120, "type": "ESTIMATED"}
+    },
+    "armsInterventionsModule": {
+      "armGroups": [
+        {"label": "ZX-1042 200 mg", "type": "EXPERIMENTAL"},
+        {"label": "Placebo", "type": "PLACEBO_COMPARATOR"}
+      ],
+      "interventions": [
+        {"type": "DRUG", "name": "ZX-1042", "description": "oral tablet"},
+        {"type": "DRUG", "name": "Placebo"}
+      ]
+    },
+    "outcomesModule": {
+      "primaryOutcomes": [
+        {"measure": "Progression-free survival", "timeFrame": "24 months"}
+      ],
+      "secondaryOutcomes": [
+        {"measure": "Overall survival", "timeFrame": "60 months"},
+        {"measure": "Safety (CTCAE v5)", "timeFrame": "24 months"}
+      ]
+    },
+    "eligibilityModule": {
+      "eligibilityCriteria": "Inclusion Criteria:\n* Age >= 18 years\n* ECOG performance status 0-1\n* Metastatic castration-resistant prostate cancer\nExclusion Criteria:\n* Prior chemotherapy for mCRPC\n* Known BRCA2 germline mutation requiring PARP inhibitor",
+      "healthyVolunteers": false,
+      "sex": "MALE",
+      "minimumAge": "18 Years"
+    },
+    "contactsLocationsModule": {
+      "locations": [
+        {"facility": "Site 01", "country": "Russian Federation", "city": "Moscow"},
+        {"facility": "Site 02", "country": "Kazakhstan", "city": "Almaty"}
+      ]
+    }
+  },
+  "derivedSection": {
+    "conditionBrowseModule": {
+      "meshes": [{"id": "D011471", "term": "Prostatic Neoplasms"}]
+    }
+  },
+  "hasResults": false
+}

@@ -71,6 +71,15 @@ MUTATIONS: dict[str, Mutation] = {
             test="tests/e2e/test_pipeline.py::test_pipeline_missing_snapshot_fails",
             wave=1,
         ),
+        Mutation(
+            mutation_id="f8-mapping-many",
+            issue="F8.2 (many/item_path: списки v2 не склеиваются и не теряются)",
+            file="radar/ingest/loader.py",
+            old="items = value if isinstance(value, list) else [value]",
+            new="items = [value]",
+            test="tests/ingest/test_mappings_v2.py::test_mapping_extracts_v2_fields",
+            wave=2,
+        ),
     ]
 }
 

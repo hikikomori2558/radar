@@ -112,23 +112,77 @@ def _resolve_path(payload: dict[str, Any], dotted: str) -> Any:
     return cur
 
 
-def apply_mapping(record: SourceRecord, mapping: dict[str, Any]) -> dict[str, Any]:
-    """Декларативное отображение payload → промежуточная форма (МП §7 п.2).
+def _is_empty(value: Any) -> bool:
+    """Пусто = None, "" или []; НОЛЬ — не пусто (МП §S4: не подменять неизвестное нулём)."""
+    return value is None or (isinstance(value, str | list) and not value)
 
-    mapping: {"fields": {поле: [путь, …]}} — первый непустой путь побеждает.
-    Единственное место, где ядро знает формат источника; парсер-автор правит YAML.
+
+def _first_present(payload: dict[str, Any], paths: list[Any]) -> Any:
+    for path in paths:
+        value = _resolve_path(payload, str(path))
+        if not _is_empty(value):
+            return value
+    return None
+
+
+def _extract_many(value: Any, item_path: Any) -> list[Any]:
+    """Список значений; item_path достаёт поле из элемента-словаря (secondaryIdInfos.id)."""
+    items = value if isinstance(value, list) else [value]
+    if item_path:
+        items = [_resolve_path(item, str(item_path)) if isinstance(item, dict) else item for item in items]
+    return [item for item in items if not _is_empty(item)]
+
+
+def _extract_field(payload: dict[str, Any], spec: Any) -> Any:
+    """Извлечение поля по спецификации mapping (F8.2).
+
+    Формы spec:
+    - строка — путь;
+    - список строк — кандидаты, первый непустой путь побеждает (v1-совместимость);
+    - словарь: {"paths": [...], "many": bool, "item_path": str, "split": str}.
+      many=True — значение-список; скаляр оборачивается в список (Condition: строка),
+      item_path — поле элемента-словаря (secondaryIdInfos: {type, id} → id).
+    """
+    if isinstance(spec, str):
+        return _resolve_path(payload, spec)
+    if isinstance(spec, list):
+        return _first_present(payload, spec)
+    if not isinstance(spec, dict):
+        raise SnapshotError(f"mapping: неизвестная форма спецификации поля: {spec!r}")
+    paths = spec.get("paths")
+    if not isinstance(paths, list) or not paths:
+        raise SnapshotError(f"mapping: у поля нет непустого списка paths: {spec!r}")
+    found = _first_present(payload, paths)
+    if _is_empty(found):
+        return None
+    if spec.get("many"):
+        return _extract_many(found, spec.get("item_path"))
+    split = spec.get("split")
+    if split:
+        return [part.strip() for part in str(found).split(str(split)) if part.strip()]
+    return found
+    raise SnapshotError(f"mapping: неизвестная форма спецификации поля: {spec!r}")
+
+
+def apply_mapping(record: SourceRecord, mapping: dict[str, Any]) -> dict[str, Any]:
+    """Декларативное отображение payload → промежуточная форма (МП §7 п.2, F8.2).
+
+    mapping: {"fields": {поле: spec}}; spec — путь, список путей или словарь
+    (см. _extract_field). Единственное место, где ядро знает формат источника.
+    Признак verified/source_ref переносится в запись: непроверенные mapping-пути
+    видно в прогоне (МП П1: не выдавать догадку за факт).
     """
     out: dict[str, Any] = {
         "record_id": record.record_id,
         "source_id": record.source_id,
         "kind": record.kind,
+        "mapping_verified": bool(mapping.get("verified", False)),
+        "mapping_source_ref": mapping.get("source_ref"),
     }
-    for target_field, paths in mapping.get("fields", {}).items():
-        for path in paths:
-            value = _resolve_path(record.payload, path)
-            if value is not None:
-                out[target_field] = value
-                break
+    for target_field, spec in mapping.get("fields", {}).items():
+        value = _extract_field(record.payload, spec)
+        if not _is_empty(value):
+            out[target_field] = value
     out["provenance"] = record.provenance.model_dump(mode="json")
     return out
 

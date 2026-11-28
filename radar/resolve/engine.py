@@ -131,11 +131,16 @@ def resolve(  # noqa: PLR0912, PLR0915 — один проход правил; �
             ResolutionEdge(a=rid_a, b=rid_b, basis="rule_id" if objective_id else "net_score", rule_id=rule_id)
         )
 
-    # R-ID-SECONDARY: secondary_id записи == registry_code записи другого реестра
+    # R-ID-SECONDARY: любой secondary_id записи == registry_code записи другого реестра
+    # (F8.2: secondary_ids — список; v1-поле secondary_id читается как один элемент)
     for rid in trial_ids:
-        sec = records[rid].fields.get("secondary_id")
-        if sec and sec in by_code and by_code[sec] != rid:
-            link(by_code[sec], rid, "R-ID-SECONDARY", objective_id=True)
+        raw = records[rid].fields.get("secondary_ids")
+        if raw is None:
+            raw = records[rid].fields.get("secondary_id")
+        sec_ids = raw if isinstance(raw, list) else [raw]
+        for sec in sec_ids:
+            if sec and sec in by_code and by_code[sec] != rid:
+                link(by_code[sec], rid, "R-ID-SECONDARY", objective_id=True)
 
     # Серая зона: совпадение заголовка+спонсора без ID → очередь ревью (микросеть выключена)
     by_title: dict[tuple[str, str], list[str]] = {}
