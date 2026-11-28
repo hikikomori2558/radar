@@ -13,9 +13,16 @@ from radar.provenance.chain import HashChain
 
 def build_justification(action: RecommendationAction, molecule_label: str) -> ActionJustification:
     """Обоснование по стратегии действия (КС слайд 9); детали — Волна 3+."""
-        develop=None if action is not RecommendationAction.DEVELOP else f"продукт {molecule_label}: исследования/права/технологии — по профилю компании",
-        license=None if action is not RecommendationAction.LICENSE else "права у третьей стороны: распоряжающийся, территория, переговоры — Волна 3",
-        manufacture=None if action is not RecommendationAction.MANUFACTURE else "субстанция/ГЛФ, заказчик, перенос технологии — Волна 3",
+    return ActionJustification(
+        develop=None
+        if action is not RecommendationAction.DEVELOP
+        else f"продукт {molecule_label}: исследования/права/технологии — по профилю компании",
+        license=None
+        if action is not RecommendationAction.LICENSE
+        else "права у третьей стороны: распоряжающийся, территория, переговоры — Волна 3",
+        manufacture=None
+        if action is not RecommendationAction.MANUFACTURE
+        else "субстанция/ГЛФ, заказчик, перенос технологии — Волна 3",
         source_ids=[],
     )
 
