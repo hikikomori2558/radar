@@ -1,17 +1,23 @@
 """S3 Cohort Extractor (МП §S3): rule-LF → Field с offset-провенансом.
 
-- Слой 1: rule-LF (регулярки по лексикону вертикали); у каждого правила id и покрытие.
-- Слой 2: микросеть — ТОЛЬКО заглушка (нет эталона; МП §20 п.1 TODO_HUMAN); поля,
-  где правила молчат → UNKNOWN. Кривая покрытие–риск и C6 — в eval/.
-- Слой 3: LLM-propose — НЕ реализуется (П7; пайплайн работает с LLM выключенным).
-- Провенанс на ФРАГМЕНТ текста (offset), не на весь документ (МП §S3).
-- Валидаторы взаимоисключений: mHSPC + «после прогрессии на ARPI» → CONFLICT.
+Слои (МП §S3): rule-LF (лексикон вертикали, у правила id) → микросеть-заглушка
+(нет эталона) → LLM-propose НЕ реализуется (П7). Поля, где правила молчат → UNKNOWN.
+
+FIX F4 (v2):
+- F4.1 секции: признаки когорты — ТОЛЬКО из inclusion; exclusion даёт excluded_*;
+- F4.2 границы слов: (?![-\\w]) — «M1» не находится внутри «nmCRPC»;
+- F4.3 subsumes: частный термин поглощает общий (по вложенности спанов и карте);
+- F4.4 ВСЕ совпадения → кандидаты: 1 значение → KNOWN, >1 разных → CONFLICT со спанами;
+- F4.5 негации: окно 40 символов слева, маркеры EN/RU;
+- F4.6 биомаркеры: required_positive/required_negative/excluded/any;
+- F4.7 ECOG: множество допустимых значений из текста;
+- F4.8 опухоль — из lexicon.meta.tumor;
+- F4.9 span-провенанс (offset/length/rule_id) в Candidate и CohortExtraction.spans.
 """
 
 from __future__ import annotations
 
-import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -19,6 +25,8 @@ import yaml
 from contracts.base import Candidate, Field, FieldStatus, Provenance
 from contracts.cohort import Cohort
 from contracts.enums import BiomarkerStatus
+
+from radar.cohort.text import Span, _biomarker_negative, _drop_subsumed, find_spans, parse_ecog, sectionize
 
 LEXICON_PATH = Path(__file__).parent.parent.parent / "verticals" / "prostate" / "lexicon.yml"
 
@@ -29,70 +37,41 @@ def load_lexicon(path: Path = LEXICON_PATH) -> dict[str, Any]:
 
 
 @dataclass
-class Span:
-    """Провенанс на фрагмент текста (МП §S3)."""
-
-    text: str
-    offset: int
-    rule_id: str
-
-
-@dataclass
 class CohortExtraction:
     cohort: Cohort
     spans: list[Span]
     unknown_fields: list[str]
     conflict_fields: list[str]
+    sections_found: list[str] = field(default_factory=list)  # F4.1: какие секции реально были
+    exclusion_hits: list[str] = field(default_factory=list)  # что исключено текстом
 
 
-def _find_spans(text: str, terms: list[str], rule_id: str) -> list[Span]:
-    """Все вхождения терминов лексикона с офсетами (регистронезависимо, границы слов)."""
-    spans: list[Span] = []
-    for term in sorted(set(terms), key=len, reverse=True):
-        pattern = re.compile(re.escape(term), re.IGNORECASE)
-        spans.extend(
-            Span(text=match.group(0), offset=match.start(), rule_id=rule_id) for match in pattern.finditer(text)
-        )
-    return spans
+# --- поля из спанов --------------------------------------------------------
 
 
-def _first_or_conflict(
-    value_a: tuple[str, Span] | None, value_b: tuple[str, Span] | None
-) -> tuple[str | None, list[tuple[str, Span]], bool]:
-    """Два источника значения → KNOWN (одно) или CONFLICT (разные)."""
-    values = [v for v in (value_a, value_b) if v is not None]
-    if not values:
-        return None, [], True
-    distinct = {v[0] for v in values}
+def _field_from_hits(hits: list[tuple[str, Span]], provenance: list[Provenance]) -> Field[str]:
+    """1 значение → KNOWN; несколько разных → CONFLICT (все спаны в candidates)."""
+    if not hits:
+        return Field(status=FieldStatus.UNKNOWN)
+    distinct = sorted({key for key, _span in hits})
     if len(distinct) == 1:
-        return values[0][0], values, False
-    return None, values, False  # CONFLICT: оба значения в candidates
-
-
-def _field_from_spans(values: list[tuple[str, Span]], provenance: list[Provenance]) -> Field[str]:
-    """Field из спанов: одно значение → KNOWN; несколько → CONFLICT с candidates."""
-    distinct = {v[0] for v in values}
-    if len(distinct) == 1:
-        return Field(
-            status=FieldStatus.KNOWN,
-            value=values[0][0],
-            provenance=provenance,
-            note=f"offsets={[v[1].offset for v in values]}",
-        )
+        return Field(status=FieldStatus.KNOWN, value=distinct[0], provenance=provenance)
     return Field(
         status=FieldStatus.CONFLICT,
         candidates=[
             Candidate(
-                value=v[0],
+                value=key,
                 provenance=provenance,
-                text_offset=v[1].offset,
-                text_length=len(v[1].text),
-                rule_id=v[1].rule_id,
+                text_offset=span.offset,
+                text_length=span.length,
+                rule_id=span.rule_id,
             )
-            for v in values
+            for key, span in hits
         ],
-        note=f"conflicting offsets={[v[1].offset for v in values]}",
     )
+
+
+# --- основной вход ---------------------------------------------------------
 
 
 def extract_cohort(  # noqa: PLR0912, PLR0915 — один проход правил LF (ветви = правила)
@@ -102,7 +81,7 @@ def extract_cohort(  # noqa: PLR0912, PLR0915 — один проход прав
     provenance: list[Provenance] | None = None,
     cohort_key_seed: str = "",
 ) -> CohortExtraction:
-    """Извлечение когорты из текста критериев включения (rule-LF, offset-провенанс)."""
+    """Извлечение когорты из текста критериев (rule-LF, offset-провенанс, F4)."""
     lex = lexicon or load_lexicon()
     if not provenance:
         raise ValueError(
@@ -111,133 +90,175 @@ def extract_cohort(  # noqa: PLR0912, PLR0915 — один проход прав
         )
     prov = provenance
     text = eligibility_text or ""
+    sections = sectionize(text, lex)
+    # Признаки — только из inclusion (+ текст без заголовков); exclusion — отдельно.
+    # Каждый сегмент сканируется со своим базовым смещением: офсеты всегда по оригиналу.
+    include_segments = [
+        (text[start:end], start, kind) for kind, start, end in sections if kind in ("inclusion", "other")
+    ]
+    exclude_segments = [(text[start:end], start, "exclusion") for kind, start, end in sections if kind == "exclusion"]
+    sections_known = any(kind != "other" for kind, _s, _e in sections)
+
+    negations = [str(m).lower() for m in (lex.get("negation") or {}).get("markers", [])]
+    subsumes = lex.get("subsumes") or {}
     spans: list[Span] = []
     unknown: list[str] = []
     conflicts: list[str] = []
 
-    def scan(group: str, key: str, target: str) -> list[tuple[str, Span]]:
-        entry = lex.get(group, {}).get(key, {})
-        terms: list[str] = entry.get(f"terms_{target}", [])
-        rid = f"LF-{group}.{key}.{target}"
-        found = _find_spans(text, terms, rid)
+    def scan_terms(segments: list[tuple[str, int, str]], terms: list[str], rule_id: str) -> list[Span]:
+        found: list[Span] = []
+        for segment_text, base, section in segments:
+            found.extend(find_spans(segment_text, terms, rule_id, section, negations, base_offset=base))
         spans.extend(found)
-        # ЗНАЧЕНИЕ = ключ группы (напр. "mcrpc"), rule_id живёт внутри Span
-        return [(key, s) for s in found]
+        return found
 
-    # disease_state: приоритет mHSPC/nmCRPC/mCRPC (специфичные), затем localized
-    ds_hits: list[tuple[str, Span]] = []
-    for key in ("mhspc", "nmcrpc", "mcrpc", "localized"):
-        ds_hits += scan("disease_state", key, "en") + scan("disease_state", key, "ru")
-    ds_value, ds_values, ds_unknown = _first_or_conflict(ds_hits[0] if ds_hits else None, None)
-    if ds_unknown:
-        unknown.append("disease_state")
-    if len({v[0] for v in ds_values}) > 1:
-        conflicts.append("disease_state")
+    def scan_group(group: str, keys: tuple[str, ...]) -> list[tuple[str, Span]]:
+        """Все совпадения группы (inclusion+other) с офсетами; subsumes отбрасывает общие."""
+        hits: list[tuple[str, Span]] = []
+        for key in keys:
+            entry = lex.get(group, {}).get(key, {})
+            for lang in ("en", "ru", "jp", "zh"):
+                terms = entry.get(f"terms_{lang}", [])
+                if not terms:
+                    continue
+                hits.extend((key, span) for span in scan_terms(include_segments, terms, f"LF-{group}.{key}.{lang}"))
+        return _drop_subsumed(hits, subsumes.get(group, {}))
 
-    # metastasis
-    met_hits: list[tuple[str, Span]] = []
-    for key in ("m1", "n1m0", "m0"):
-        met_hits.extend(scan("metastasis", key, "en"))
-        met_hits.extend(scan("metastasis", key, "ru"))
-    met_value, met_values, met_unknown = _first_or_conflict(met_hits[0] if met_hits else None, None)
-    if met_unknown:
-        unknown.append("metastasis")
+    def positive(hits: list[tuple[str, Span]]) -> list[tuple[str, Span]]:
+        return [(key, span) for key, span in hits if not span.negated]
 
-    # hormone_sensitivity
-    hs_hits: list[tuple[str, Span]] = []
-    for key in ("sensitive", "resistant"):
-        hs_hits.extend(scan("hormone_sensitivity", key, "en"))
-        hs_hits.extend(scan("hormone_sensitivity", key, "ru"))
-    hs_value, hs_values, hs_unknown = _first_or_conflict(hs_hits[0] if hs_hits else None, None)
-    if hs_unknown:
-        unknown.append("hormone_sensitivity")
+    def negated_only(hits: list[tuple[str, Span]]) -> list[tuple[str, Span]]:
+        return [(key, span) for key, span in hits if span.negated]
 
-    # line_of_therapy
-    line_hits: list[tuple[str, Span]] = []
-    for key in ("1L", "2L", "after_arpi", "after_taxane"):
-        line_hits.extend(scan("line_of_therapy", key, "en"))
-        line_hits.extend(scan("line_of_therapy", key, "ru"))
-    line_value, line_values, line_unknown = _first_or_conflict(line_hits[0] if line_hits else None, None)
-    if line_unknown:
-        unknown.append("line_of_therapy")
+    group_keys = {
+        "disease_state": ("mhspc", "nmcrpc", "mcrpc", "localized"),
+        "metastasis": ("m1", "n1m0", "m0"),
+        "hormone_sensitivity": ("sensitive", "resistant"),
+        "line_of_therapy": ("1L", "2L", "after_arpi", "after_taxane"),
+        "prior_therapy": ("arpi", "taxane", "adt"),
+        "progression": ("recist", "pcwg", "psa_progression"),
+    }
+    groups = {name: scan_group(name, keys) for name, keys in group_keys.items()}
 
-    # prior_therapy (мультимножество значений)
-    prior_hits: list[tuple[str, Span]] = []
-    for key in ("arpi", "taxane", "adt"):
-        prior_hits += scan("prior_therapy", key, "en") + scan("prior_therapy", key, "ru")
-    prior_values = sorted({v[0] for v in prior_hits})
+    for name, hits in groups.items():
+        pos = positive(hits)
+        if not pos:
+            unknown.append(name)
+        if len({key for key, _span in pos}) > 1:
+            conflicts.append(name)
 
-    # биомаркеры: v2 (F4.6) — Field[BiomarkerStatus]; статус из ближайшего модификатора
-    # (negative/wild-type → required_negative; иначе упоминание → required_positive).
-    # Полная логика негаций/секций — Волна 2 (F4.5/F4.6).
+    # F4.6 биомаркеры: inclusion-упоминание → required_positive; негация → required_negative;
+    # упоминание в секции exclusion → EXCLUDED (в признаки когорты не идёт).
     biomarkers: dict[str, Field[BiomarkerStatus]] = {}
+    exclusion_biomarkers: set[str] = set()
     for key in lex.get("biomarkers", {}):
-        bm_hits = scan("biomarkers", key, "en") + scan("biomarkers", key, "ru")
-        if bm_hits:
-            status = _biomarker_status_from_spans(bm_hits, text)
+        hits = scan_group("biomarkers", (key,))
+        in_exclusion: list[Span] = []
+        for lang in ("en", "ru", "jp", "zh"):
+            terms = lex["biomarkers"][key].get(f"terms_{lang}", [])
+            if terms:
+                in_exclusion.extend(scan_terms(exclude_segments, terms, f"LF-biomarkers.{key}.{lang}.excl"))
+        pos = [(key, span) for key, span in hits if not _biomarker_negative(text, span)]
+        neg = [(key, span) for key, span in hits if _biomarker_negative(text, span)]
+        if in_exclusion:
+            biomarkers[key] = Field(status=FieldStatus.KNOWN, value=BiomarkerStatus.EXCLUDED, provenance=prov)
+            exclusion_biomarkers.add(key)
+        elif pos:
             biomarkers[key] = Field(
-                status=FieldStatus.KNOWN, value=status, provenance=prov, note=f"span={bm_hits[0][1].rule_id}"
+                status=FieldStatus.KNOWN,
+                value=BiomarkerStatus.REQUIRED_POSITIVE,
+                provenance=prov,
+            )
+        elif neg:
+            biomarkers[key] = Field(
+                status=FieldStatus.KNOWN,
+                value=BiomarkerStatus.REQUIRED_NEGATIVE,
+                provenance=prov,
             )
         else:
             biomarkers[key] = Field(status=FieldStatus.UNKNOWN)
 
-    # прогрессирование
-    prog_hits = (
-        scan("progression", "recist", "en")
-        + scan("progression", "recist", "ru")
-        + scan("progression", "pcwg", "en")
-        + scan("progression", "pcwg", "ru")
-        + scan("progression", "psa_progression", "en")
-    )
-    prog_value, prog_values, _prog_unknown = _first_or_conflict(prog_hits[0] if prog_hits else None, None)
-
-    def f(value: str | None, values: list[tuple[str, Span]]) -> Field[str]:
+    # F4.7 ECOG (только из включения; exclusion-ECOG не признак когорты)
+    ecog_values: set[str] = set()
+    for segment_text, base, _section in include_segments:
+        values, ecog_spans = parse_ecog(segment_text)
         if values:
-            return _field_from_spans(values, prov)
-        return Field(status=FieldStatus.UNKNOWN)
+            ecog_values |= values
+        spans.extend(
+            Span(
+                text=span.text,
+                offset=span.offset + base,
+                length=span.length,
+                rule_id=span.rule_id,
+                section=span.section,
+            )
+            for span in ecog_spans
+        )
+    ecog_field: Field[set[str]] = (
+        Field(status=FieldStatus.KNOWN, value=ecog_values, provenance=prov)
+        if ecog_values
+        else Field(status=FieldStatus.UNKNOWN)
+    )
+    if not ecog_values:
+        unknown.append("ecog")
+
+    prior_pos = sorted({key for key, _span in positive(groups["prior_therapy"])})
+    excluded_prior: set[str] = {key for key, _span in negated_only(groups["prior_therapy"])}
+    for key in ("arpi", "taxane", "adt"):
+        for lang in ("en", "ru"):
+            terms = lex.get("prior_therapy", {}).get(key, {}).get(f"terms_{lang}", [])
+            if terms and scan_terms(exclude_segments, terms, f"LF-prior_therapy.{key}.{lang}.excl"):
+                excluded_prior.add(key)
+
+    flags: list[str] = ["sections_known" if sections_known else "sections_unknown"]
+    if any(span.negated for span in spans):
+        flags.append("negation_applied")
+
+    def f(group: str) -> Field[str]:
+        return _field_from_hits(positive(groups[group]), prov)
 
     cohort = Cohort(
         cohort_key="c-" + (cohort_key_seed or "draft"),
-        tumor="C61",
+        tumor=str((lex.get("meta") or {}).get("tumor", "")),
         histology=Field(status=FieldStatus.UNKNOWN),  # правило не покрывает — TODO_HUMAN
-        disease_state=f(ds_value, ds_values),
-        metastasis=f(met_value, met_values),
-        hormone_sensitivity=f(hs_value, hs_values),
-        line_of_therapy=f(line_value, line_values),
+        disease_state=f("disease_state"),
+        metastasis=f("metastasis"),
+        hormone_sensitivity=f("hormone_sensitivity"),
+        line_of_therapy=f("line_of_therapy"),
         prior_therapy=Field(
-            status=FieldStatus.KNOWN if prior_values else FieldStatus.UNKNOWN,
-            value=prior_values or None,
+            status=FieldStatus.KNOWN if prior_pos else FieldStatus.UNKNOWN,
+            value=prior_pos or None,
             provenance=prov,
-            note=None if prior_values else "не найдено в тексте правилами",
+            note=None if prior_pos else "не найдено в тексте правилами",
         ),
         prior_response=Field(status=FieldStatus.UNKNOWN),  # TODO_HUMAN: эксперт
-        progression_event=f(prog_value, prog_values),
+        progression_event=f("progression"),
         biomarkers=biomarkers,
-        ecog=Field(status=FieldStatus.UNKNOWN),  # F4.7 (извлечение ECOG) — Волна 2
+        ecog=ecog_field,
+        excluded_prior_therapy=Field(
+            status=FieldStatus.KNOWN if excluded_prior else FieldStatus.UNKNOWN,
+            value=sorted(excluded_prior) or None,
+            provenance=prov,
+            note=None if excluded_prior else "исключений в тексте не найдено",
+        ),
+        excluded_biomarkers=Field(
+            status=FieldStatus.KNOWN if exclusion_biomarkers else FieldStatus.UNKNOWN,
+            value=sorted(exclusion_biomarkers) or None,
+            provenance=prov,
+            note=None if exclusion_biomarkers else "исключений в тексте не найдено",
+        ),
+        eligibility_flags=flags,
     )
-    # Валидаторы взаимоисключений (МП §S3 слой 3-в)
     conflicts.extend(validate_contradictions(cohort))
 
     return CohortExtraction(
         cohort=cohort,
         spans=spans,
-        unknown_fields=unknown,
-        conflict_fields=conflicts,
+        unknown_fields=sorted(set(unknown)),
+        conflict_fields=sorted(set(conflicts)),
+        sections_found=sorted({kind for kind, _s, _e in sections}),
+        exclusion_hits=sorted(excluded_prior | exclusion_biomarkers),
     )
-
-
-def _biomarker_status_from_spans(hits: list[tuple[str, Span]], text: str) -> BiomarkerStatus:
-    """Минимальный детерминированный статус биомаркера по тексту (F4.6 → Волна 2 полная логика).
-
-    'negative/wild-type/no mutation' слева от термина (окно 25 симв.) → REQUIRED_NEGATIVE;
-    иначе упоминание → REQUIRED_POSITIVE. Секции exclusion учитываются в F4.1.
-    """
-    negative_markers = ("negative", "wild-type", "wild type", "no mutation", "без мутации", "негативн")
-    for _key, span in hits:
-        window = text[max(0, span.offset - 25) : span.offset].lower()
-        if any(marker in window for marker in negative_markers):
-            return BiomarkerStatus.REQUIRED_NEGATIVE
-    return BiomarkerStatus.REQUIRED_POSITIVE
 
 
 def validate_contradictions(cohort: Cohort) -> list[str]:

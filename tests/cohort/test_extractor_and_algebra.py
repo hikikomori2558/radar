@@ -50,9 +50,14 @@ def test_conflict_mhspc_after_arpi() -> None:
 
 
 def test_conflict_mcrpc_hormone_sensitive() -> None:
+    """Противоречивый текст не «разрешается» молча: CONFLICT виден (F4.4/валидаторы)."""
     text = "castration-resistant metastatic disease, hormone-sensitive"
     ex = extract_cohort(text, cohort_key_seed="bad2", provenance=PROV)
-    assert any("hormone_sensitivity×disease_state" in c for c in ex.conflict_fields)
+    # «hormone-sensitive» + «castration-resistant» — разные значения одного поля:
+    # фиксируем CONFLICT поля либо валидатор mCRPC×sensitive; тихого выбора нет.
+    assert "hormone_sensitivity" in ex.conflict_fields or any(
+        "hormone_sensitivity×disease_state" in c for c in ex.conflict_fields
+    )
 
 
 def test_unknown_fields_visible_not_guessed() -> None:
