@@ -245,10 +245,21 @@ def run_pipeline(
         output_hashes=dict(sorted(run.artifacts.items())),
         cost_cents=None,
         manual_edits=count_manual_edits(chain),
-        extra={"stub_steps": ",".join(stub_steps), "chain_tip": chain.tip()},
+        extra={"stub_steps": ",".join(stub_steps)},
     )
     manifest_path = data_dir() / "artifacts" / f"{rid}.manifest.json"
     atomic_write_json(manifest_path, manifest.__dict__)
+    # RUN пишется ПОСЛЕ файла манифеста: хэш связывает цепь с точным содержимым манифеста
+    chain.append(
+        ChainRecordType.RUN,
+        {
+            "run_id": rid,
+            "manifest_sha256": sha256_hex(canonical_json(manifest.__dict__)),
+            "config_hash": config_hash,
+            "snapshot_ids": snapshot_ids,
+            "stub_steps": stub_steps,
+        },
+    )
 
     result_payload = {
         "run_id": rid,

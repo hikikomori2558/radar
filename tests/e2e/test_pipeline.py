@@ -13,7 +13,7 @@ import pytest
 from radar.ingest.fixtures import SNAPSHOT_A, SNAPSHOT_B, snapshot_a, snapshot_b
 from radar.ingest.loader import write_snapshot
 from radar.pipeline import PipelineError, run_pipeline
-from radar.provenance.chain import HashChain
+from radar.provenance.chain import HashChain, canonical_json, sha256_hex
 
 
 @pytest.fixture(scope="module")
@@ -73,7 +73,7 @@ def test_pipeline_missing_snapshot_fails(snapshots: Path, tmp_path: Path) -> Non
 
 
 def test_pipeline_writes_chain(snapshots: Path, chain: HashChain, tmp_path: Path) -> None:
-    """Цепь: SNAPSHOT×2 (хэши манифестов) + DECISION; цепь верифицируется."""
+    """Цепь: SNAPSHOT×2 (хэши манифестов) + RUN + DECISION; цепь верифицируется."""
     res = run_pipeline(
         snapshots / SNAPSHOT_A,
         snapshots / SNAPSHOT_B,
@@ -83,12 +83,14 @@ def test_pipeline_writes_chain(snapshots: Path, chain: HashChain, tmp_path: Path
     )
     ok, n, errors = chain.verify()
     assert ok and not errors
-    assert n >= 3  # 2 snapshot + >=1 decision
+    assert n == 4  # 2 snapshot + run + decision
     assert res.chain_tip == chain.tip()
+    types = [rec["type"] for rec in chain._load()]
+    assert types == ["snapshot", "snapshot", "decision", "run"] or types.count("run") == 1
 
 
 def test_pipeline_manifest_has_doc_hashes(snapshots: Path, chain: HashChain, tmp_path: Path) -> None:
-    """Run manifest: хэш спецификации (RADAR_SWARM_MASTER_PROMPT.md) + артефакты."""
+    """Run manifest: хэш спецификации + артефакты; RUN-запись в цепи ссылается на манифест."""
     res = run_pipeline(
         snapshots / SNAPSHOT_A,
         snapshots / SNAPSHOT_B,
@@ -96,10 +98,13 @@ def test_pipeline_manifest_has_doc_hashes(snapshots: Path, chain: HashChain, tmp
         chain=chain,
         run_id="man-1",
     )
-    manifest = json.loads(Path(res.run_manifest_path).read_text(encoding="utf-8"))
+    manifest_bytes = Path(res.run_manifest_path).read_text(encoding="utf-8")
+    manifest = json.loads(manifest_bytes)
     assert "master_prompt" in manifest["doc_hashes"]
     assert manifest["output_hashes"] == res.artifacts
-    assert manifest["extra"]["chain_tip"] == res.chain_tip
+    run_records = [rec for rec in chain._load() if rec["type"] == "run"]
+    assert len(run_records) == 1
+    assert run_records[0]["data"]["manifest_sha256"] == sha256_hex(canonical_json(manifest))
 
 
 def test_pipeline_reuses_cache_within_run_dir(snapshots: Path, tmp_path: Path) -> None:
