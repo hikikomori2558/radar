@@ -38,13 +38,19 @@ def demand(treated: int = 120, revenue: str = "28800000") -> DemandResult:
 
 
 def inp(**kw: object) -> DecisionInput:
+    d = demand()
     base: dict[str, object] = {
         "program_key": "p-1",
         "cohort_key": "c1",
-        "demand": demand(),
+        "demand": d,
         "evidence_comparable": "yes",
         "evidence_grade": "A",
         "rights_status": RightsStatus.KNOWN,
+        "scenario_revenues": {
+            "pessimistic": d.revenue / 2,
+            "base": d.revenue,
+            "optimistic": d.revenue * 2,
+        },
     }
     base.update(kw)
     return DecisionInput(**base)  # type: ignore[arg-type]

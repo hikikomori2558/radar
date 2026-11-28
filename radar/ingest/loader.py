@@ -133,17 +133,18 @@ def apply_mapping(record: SourceRecord, mapping: dict[str, Any]) -> dict[str, An
     return out
 
 
-def load_mapping(source_id: str, mappings_dir: str | Path = "radar/ingest/mappings") -> dict[str, Any]:
-    path = Path(mappings_dir) / f"{source_id}.yml"
+MAPPINGS_DIR = Path(__file__).parent / "mappings"  # внутри пакета, не зависит от cwd
+
+
+def load_mapping(source_id: str, mappings_dir: str | Path | None = None) -> dict[str, Any]:
+    path = Path(mappings_dir or MAPPINGS_DIR) / f"{source_id}.yml"
     if not path.exists():
         raise SnapshotError(f"mappings для источника не найдены: {path}")
     data: dict[str, Any] = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     return data
 
 
-def load_snapshot_mapped(
-    snapshot_dir: str | Path, mappings_dir: str | Path = "radar/ingest/mappings"
-) -> MappedSnapshot:
+def load_snapshot_mapped(snapshot_dir: str | Path, mappings_dir: str | Path | None = None) -> MappedSnapshot:
     """Снимок с mappings и point-in-time фильтром (П4)."""
     snap = load_snapshot(snapshot_dir)
     accepted, leaked = filter_as_of(list(snap.records.values()), snap.as_of)

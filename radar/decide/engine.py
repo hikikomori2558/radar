@@ -37,15 +37,24 @@ class DecisionInput:
     evidence_comparable: str  # yes | partial | no | unknown (из S5)
     evidence_grade: str | None  # A–D
     rights_status: RightsStatus
+    # v2 (F5.16): выручка всех трёх сценариев ОБЯЗАТЕЛЬНО (facts не подменяются base-числом)
+    scenario_revenues: dict[str, Decimal]  # pessimistic | base | optimistic
     reg_event_negative: str | None = None  # refused | withdrawal | terminated | None
     molecule_label: str = ""  # человеческое имя молекулы для текста
     company_profile_known: bool = False
 
 
-def load_rules_config(path: str = "config/decide_rules.yml") -> dict[str, Any]:
-    data: dict[str, Any] = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
+SIGNED_SCENARIOS = ("pessimistic", "base", "optimistic")
+
+
+def load_rules_config(path: str | Path | None = None) -> dict[str, Any]:
+    """Правила из config/decide_rules.yml от корня проекта (F0.3: не от cwd)."""
+    from radar.paths import config_dir
+
+    target = Path(path) if path else config_dir() / "decide_rules.yml"
+    data: dict[str, Any] = yaml.safe_load(target.read_text(encoding="utf-8")) or {}
     if "rules" not in data:
-        raise DecisionRulesError(f"нет секции rules: {path}")
+        raise DecisionRulesError(f"нет секции rules: {target}")
     return data
 
 
@@ -126,15 +135,18 @@ def decide(inp: DecisionInput, rules: dict[str, Any]) -> Decision:
 
     joined_basis = "; ".join(basis_parts)
     joined_risk = "; ".join(risk_parts)
-    # v2 (F5.15): структурные факты — числа, из которых построено основание
+    missing = [s for s in SIGNED_SCENARIOS if s not in inp.scenario_revenues]
+    if missing:
+        raise DecisionRulesError(f"scenario_revenues без сценариев: {missing} (facts не подменяются)")
+    # v2 (F5.15/F5.16): структурные факты — числа, из которых построено основание
     facts = DecisionFacts(
         launch_year=int(demand.launch_year) if demand.launch_year else 0,
-        revenue_pessimistic=demand.revenue,
-        revenue_base=demand.revenue,
-        revenue_optimistic=demand.revenue,
+        revenue_pessimistic=inp.scenario_revenues["pessimistic"],
+        revenue_base=inp.scenario_revenues["base"],
+        revenue_optimistic=inp.scenario_revenues["optimistic"],
         revenue_horizon_total=demand.revenue_horizon_total,
         thresholds={"revenue_watch": revenue_floor, "treated_watch": Decimal(treated_floor)},
-        competitor_count=None,
+        competitor_count=None,  # заполняет F5-B (Волна 2) из карты конкурентов
         evidence_grade=inp.evidence_grade,
         comparable=inp.evidence_comparable,
     )
