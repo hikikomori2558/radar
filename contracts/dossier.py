@@ -54,6 +54,8 @@ class CompetitorMap(BaseModel):
     world_programs: list[str]  # program_key фаз II/III той же когорты, по ПРОГРАММАМ
     guidelines: list[str]  # КР РФ: линия, схема, уровень рекомендации, версия
     source_refs: list[ProvenanceRef]
+    # F5.10 (ADR-0012): статус справочников — ok | missing | stale; попадает в досье/выпуск
+    gaps: list[dict[str, str]] = []
 
 
 class Gap(BaseModel):

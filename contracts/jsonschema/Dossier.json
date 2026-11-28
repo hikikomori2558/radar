@@ -403,6 +403,17 @@
           "title": "Cohort Key",
           "type": "string"
         },
+        "gaps": {
+          "default": [],
+          "items": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "title": "Gaps",
+          "type": "array"
+        },
         "guidelines": {
           "items": {
             "type": "string"

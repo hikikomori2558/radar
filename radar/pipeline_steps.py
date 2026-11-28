@@ -105,6 +105,10 @@ def step_resolve(deps: dict[str, Any], ctx: StepContext) -> str:
         for rid, payload in sorted(deps["normalize"]["to"].items())
     }
     res = resolve(normalized, molecule_index=MoleculeIndex.load(ctx.reference_dir))
+    from radar.evidence.rights import gaps as rights_gaps
+    from radar.evidence.rights import load_rights
+
+    rights = load_rights(ctx.reference_dir)
     trials_total = max(len(res.trial_key), 1)
     payload = {
         "trial_key": res.trial_key,
@@ -116,8 +120,12 @@ def step_resolve(deps: dict[str, Any], ctx: StepContext) -> str:
         "trial_key_history": res.trial_key_history,
         "review_queue": [{"a": i.a, "b": i.b, "reason": i.reason} for i in res.review_queue],
         "edges": [{"a": e.a, "b": e.b, "rule_id": e.rule_id} for e in res.edges],
-        # права — Волна 3 (F8.3, reference/patents.csv); до тех пор честно unknown
-        "rights_status": "unknown",
+        # F5.13/F5.10: права по справочнику патентов (нет справочника → честно unknown)
+        "rights_status": {mol: rights.status_of(mol).value for mol in sorted({res.mol_id[r] for r in res.mol_id})},
+        "rights_owner_available": {
+            mol: rights.owner_available(mol) for mol in sorted({res.mol_id[r] for r in res.mol_id})
+        },
+        "rights_gaps": rights_gaps(rights),
         "stage": "real",
     }
     return canonical_json(payload)
@@ -174,6 +182,11 @@ def step_decide(deps: dict[str, Any], ctx: StepContext) -> str:
     program_map: dict[str, str] = resolve_payload["program_key"]  # record_id → program_key
     counts = Counter(program_map.values())
     primary_program = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))[0][0]
+    # молекула основной программы + права по справочнику (F5.13/W3-5)
+    mol_ids = {resolve_payload["mol_id"][rid] for rid, pk in program_map.items() if pk == primary_program}
+    primary_mol = sorted(mol_ids)[0] if mol_ids else None
+    rights_status = RightsStatus(str(resolve_payload["rights_status"].get(primary_mol, "unknown")))
+    owner_available = resolve_payload["rights_owner_available"].get(primary_mol)
 
     demand = DemandResult.model_validate(calc["scenarios"]["base"])
     revenues = {
@@ -195,7 +208,8 @@ def step_decide(deps: dict[str, Any], ctx: StepContext) -> str:
         demand=demand,
         evidence_comparable=Comparable(str(evidence["comparable"])),
         evidence_grade=evidence["grade"],
-        rights_status=RightsStatus(str(resolve_payload["rights_status"])),
+        rights_status=rights_status,
+        rights_owner_available=owner_available,
         scenario_revenues=revenues,
         competitor_count=int(competitors["world_programs_count"]),
         company_profile=load_company_profile(),
@@ -461,7 +475,13 @@ def step_competitors(deps: dict[str, Any], ctx: StepContext) -> str:
         ]
         program = resolve_payload["program_key"].get(record_ids[0], "")
         world_programs.append({"program_key": program, "phase": max(phases) if phases else ""})
-    competitor_map = build_competitor_map(features, world_programs, reference_dir=Path(ctx.reference_dir))
+    from radar.evidence.rights import gaps as rights_gaps
+    from radar.evidence.rights import load_rights
+
+    rights = load_rights(ctx.reference_dir)
+    competitor_map = build_competitor_map(
+        features, world_programs, reference_dir=Path(ctx.reference_dir), extra_gaps=rights_gaps(rights)
+    )
     payload = {
         "stage": "real",
         "cohort_features": sorted(features),
