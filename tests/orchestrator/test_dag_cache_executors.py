@@ -143,12 +143,16 @@ def test_parked_not_silent_retry(tmp_path: Path) -> None:
 
 
 def test_heartbeat_extends_lease(tmp_path: Path) -> None:
+    """Heartbeat продлевает lease: expires_at растёт (детерминированно, без гонок со sleep)."""
     coord = Coordinator(tmp_path / "q.db", lease_ttl=0.2)
     coord.enqueue("calc", "h", ["cpu"])
     lease = coord.lease_next("w", ["cpu"])
-    time.sleep(0.1)
+    before = coord.lease(lease.job_id)
+    time.sleep(0.05)
     assert coord.heartbeat(lease.job_id, lease.worker_id, lease.token)
-    time.sleep(0.15)  # истёк бы без heartbeat, но мы продлили
+    after = coord.lease(lease.job_id)
+    assert after is not None and before is not None
+    assert after.expires_at > before.expires_at  # продление состоялось
     assert coord.lease_next("w2", ["cpu"]) is None  # задача всё ещё leased
     coord.close()
 
