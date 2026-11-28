@@ -12,6 +12,7 @@ import json
 import os
 import sqlite3
 import time
+import uuid
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -21,6 +22,7 @@ CREATE TABLE IF NOT EXISTS jobs (
     step TEXT NOT NULL,
     inputs_hash TEXT NOT NULL,
     requires TEXT NOT NULL,
+    run_id TEXT NOT NULL DEFAULT '',
     state TEXT NOT NULL DEFAULT 'queued',
     attempts INTEGER NOT NULL DEFAULT 0,
     park_reason TEXT,
@@ -63,7 +65,12 @@ class Lease:
 class Coordinator:
     """Очередь задач и leases. Один процесс-координатор на файл состояния."""
 
-    def __init__(self, db_path: str | Path = "data/artifacts/queue.db", lease_ttl: float = 60.0) -> None:
+    def __init__(self, db_path: str | Path | None = None, lease_ttl: float = 60.0) -> None:
+        """Путь состояния — параметр; по умолчанию data/artifacts от корня (F7.6: не cwd)."""
+        if db_path is None:
+            from radar.paths import data_dir
+
+            db_path = data_dir() / "artifacts" / "queue.db"
         self.db_path = Path(db_path)
         self.lease_ttl = lease_ttl
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
@@ -87,12 +94,20 @@ class Coordinator:
         os.close(self._lock_fd)
         self._lock_path.unlink(missing_ok=True)
 
-    def enqueue(self, step: str, inputs_hash: str, requires: list[str], job_id: str | None = None) -> str:
+    def enqueue(
+        self,
+        step: str,
+        inputs_hash: str,
+        requires: list[str],
+        job_id: str | None = None,
+        run_id: str = "",
+    ) -> str:
+        """Задача с run_id; выдача потом — только задачам ЭТОГО прогона (F7.4)."""
         jid = job_id or f"job-{step}-{inputs_hash[:12]}"
         self.conn.execute(
-            "INSERT OR REPLACE INTO jobs (job_id, step, inputs_hash, requires, state, attempts, created_at)"
-            " VALUES (?, ?, ?, ?, 'queued', 0, ?)",
-            (jid, step, inputs_hash, json.dumps(sorted(requires)), time.time()),
+            "INSERT OR REPLACE INTO jobs (job_id, step, inputs_hash, requires, run_id, state, attempts, created_at)"
+            " VALUES (?, ?, ?, ?, ?, 'queued', 0, ?)",
+            (jid, step, inputs_hash, json.dumps(sorted(requires)), run_id, time.time()),
         )
         self.conn.commit()
         return jid
@@ -107,18 +122,29 @@ class Coordinator:
         if expired:
             self.conn.commit()
 
-    def lease_next(self, worker_id: str, capabilities: list[str]) -> Lease | None:
-        """Выдать следующую queued-задачу, которую воркер может исполнить (Capability-роутинг)."""
+    def lease_next(
+        self, worker_id: str, capabilities: list[str], *, run_id: str | None = None, job_id: str | None = None
+    ) -> Lease | None:
+        """Выдать задачу: по запрошенному job_id либо по (run_id, capability) — не «первую в очереди».
+
+        Чужой run_id воркеру не выдаётся;Capability-роутинг обязателен. Токен — uuid4 (F7.4).
+        """
         self._refresh_leases()
         caps = set(capabilities)
-        rows = self.conn.execute(
-            "SELECT job_id, step, inputs_hash, requires FROM jobs WHERE state = 'queued' ORDER BY created_at, job_id"
-        ).fetchall()
-        for jid, _step, _inputs_hash, requires_json in rows:
+        query = "SELECT job_id, step, inputs_hash, requires, run_id FROM jobs WHERE state = 'queued'"
+        params: list[str] = []
+        if job_id is not None:
+            query += " AND job_id = ?"
+            params.append(job_id)
+        elif run_id is not None:
+            query += " AND run_id = ?"
+            params.append(run_id)
+        query += " ORDER BY created_at, job_id"
+        for jid, _step, _inputs_hash, requires_json, _job_run_id in self.conn.execute(query, params).fetchall():
             needed = set(json.loads(requires_json))
             if not needed.issubset(caps):
                 continue
-            token = f"{worker_id}-{int(time.time())}"
+            token = uuid.uuid4().hex
             now = time.time()
             self.conn.execute(
                 "INSERT OR REPLACE INTO leases"
@@ -133,7 +159,7 @@ class Coordinator:
         return None
 
     def heartbeat(self, job_id: str, worker_id: str, token: str) -> bool:
-        """Продление lease живым воркером."""
+        """Продление lease; неверный токен → False и НИЧЕГО не меняется (F7.4)."""
         now = time.time()
         cur = self.conn.execute(
             "UPDATE leases SET expires_at = ?, heartbeat_at = ? WHERE job_id = ? AND worker_id = ? AND token = ?",
@@ -143,13 +169,21 @@ class Coordinator:
         return cur.rowcount == 1
 
     def complete(self, job_id: str, worker_id: str, token: str) -> bool:
+        """Завершение: СНАЧАЛА проверка токена, потом изменение jobs (дефект 3 аудита F7).
+
+        Неверный токен → False; jobs.state не меняется (устаревший воркер не может
+        завершить чужой lease).
+        """
         cur = self.conn.execute(
             "DELETE FROM leases WHERE job_id = ? AND worker_id = ? AND token = ?",
             (job_id, worker_id, token),
         )
-        self.conn.execute("UPDATE jobs SET state = 'done' WHERE job_id = ?", (job_id,))
+        if cur.rowcount != 1:
+            self.conn.commit()
+            return False
+        self.conn.execute("UPDATE jobs SET state = 'done' WHERE job_id = ? AND state = 'leased'", (job_id,))
         self.conn.commit()
-        return cur.rowcount == 1
+        return True
 
     def fail(self, job_id: str) -> None:
         self.conn.execute("DELETE FROM leases WHERE job_id = ?", (job_id,))

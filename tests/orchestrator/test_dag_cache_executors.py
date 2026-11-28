@@ -188,3 +188,50 @@ def test_backup_and_restore(tmp_path: Path) -> None:
     conn.close()
     removed = rotate_backups(tmp_path / "backups", keep_days=30)
     assert removed == []
+
+
+def test_stale_worker_cannot_complete_foreign_lease(tmp_path: Path) -> None:
+    """F7.4: неверный токен → complete/heartbeat False, состояние задачи НЕ меняется."""
+    coord = Coordinator(tmp_path / "q.db")
+    coord.enqueue("calc", "h", ["cpu"], run_id="r1")
+    lease = coord.lease_next("w1", ["cpu"], run_id="r1")
+    foreign = coord.lease_next("w2", ["cpu"], run_id="r1")
+    assert lease is not None and foreign is None  # задача уже leased этому воркеру
+    # устаревший воркер с чужим токеном не может завершить
+    assert coord.complete(lease.job_id, "w1", "forged-token") is False
+    assert coord.job(lease.job_id).state == "leased"  # состояние не тронуто
+    assert coord.heartbeat(lease.job_id, "w1", "forged-token") is False
+    # повторное переиздание даёт ДРУГОЙ токен (uuid4, не время)
+    coord2 = Coordinator(tmp_path / "q2.db", lease_ttl=0.1)
+    coord2.enqueue("calc", "h", ["cpu"], run_id="r1")
+    first = coord2.lease_next("w", ["cpu"], run_id="r1")
+    time.sleep(0.2)
+    second = coord2.lease_next("w", ["cpu"], run_id="r1")
+    assert first is not None and second is not None and first.token != second.token
+    coord.close()
+    coord2.close()
+
+
+def test_foreign_run_jobs_not_issued(tmp_path: Path) -> None:
+    """F7.4: воркер прогона r2 не получает задачи прогона r1."""
+    coord = Coordinator(tmp_path / "q.db")
+    coord.enqueue("calc", "h1", ["cpu"], run_id="r1")
+    coord.enqueue("calc", "h2", ["cpu"], run_id="r2")
+    lease = coord.lease_next("w-r2", ["cpu"], run_id="r2")
+    assert lease is not None
+    queued = coord.jobs("queued")
+    assert any(j.inputs_hash == "h1" for j in queued)  # r1-задача не тронута
+    coord.close()
+
+
+def test_park_requires_reason_and_visible(tmp_path: Path) -> None:
+    """F7.5: parked хранит причину; причина читается из БД (RunResult — W2-6)."""
+    coord = Coordinator(tmp_path / "q.db")
+    coord.enqueue("competitors", "h", ["cpu"], run_id="r1")
+    lease = coord.lease_next("w", ["cpu"], run_id="r1")
+    coord.park(lease.job_id, "справочник ГРЛС недоступен")
+    job = coord.job(lease.job_id)
+    assert job.state == "parked"
+    assert job.park_reason == "справочник ГРЛС недоступен"
+    assert coord.jobs("parked")[0].job_id == lease.job_id
+    coord.close()
