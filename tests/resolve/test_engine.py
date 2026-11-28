@@ -237,3 +237,32 @@ def test_stoplist_codes_are_not_molecules(normalized: dict) -> None:
     # фикстуры: заголовки с кодами имеют интервенции → кодов-кандидатов нет в очереди
     title_only = "Study of ZX-7777 without interventions listed"
     assert codes_in_title(title_only) == ["ZX-7777"]
+
+
+def test_reference_consistent_with_resolve(normalized: dict) -> None:
+    """F6.6: эталон согласован с кодом — кластеры эталона = фактические кластеры."""
+    from eval.er_metrics import load_reference
+
+    ref = load_reference()
+    res = normalized["res"]
+    actual = {k: sorted(v) for k, v in res.clusters.items()}
+    assert ref["clusters"] == actual  # эталон пересобран из факта (осознанно, F6.6)
+    # каждый positive — в одном фактическом кластере; каждый hard negative — в разных
+    for a, b in ref["positives"]:
+        assert res.trial_key[a] == res.trial_key[b]
+    for a, b in ref["hard_negatives"]:
+        assert res.trial_key[a] != res.trial_key[b], f"hard negative слит: {a}/{b}"
+
+
+def test_b_cubed_known_case() -> None:
+    """F6.8: B-cubed на известном примере (1.0 когда кластеры совпадают)."""
+    from eval.er_metrics import b_cubed
+
+    gold = {"c1": ["a", "b"], "c2": ["c"]}
+    assert b_cubed({"c1": ["a", "b"], "c2": ["c"]}, gold) == (1.0, 1.0)
+    # слепили a,b,c: precision 5/9; recall 1.0 (золотые кластеры целиком в предикте)
+    p, r = b_cubed({"all": ["a", "b", "c"]}, gold)
+    assert p < 1.0 and r == 1.0
+    # разрезали золотую пару a,b: recall падает
+    _p2, r2 = b_cubed({"x1": ["a"], "x2": ["b"], "c2": ["c"]}, gold)
+    assert r2 < 1.0

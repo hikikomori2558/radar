@@ -81,7 +81,11 @@ def evaluate(
 
 
 def b_cubed(predicted: dict[str, list[str]], gold: dict[str, list[str]]) -> tuple[float, float]:
-    """B-cubed precision/recall по перекрытиям кластеров (эталон: reference.clusters)."""
+    """B-cubed precision/recall: |pred∩gold| на элемент — размер КЛАСТЕРА того же разбиения.
+
+    Для каждого элемента: precision = |pred_cluster ∩ gold_cluster(rid)| / |pred_cluster|,
+    recall = то же / |gold_cluster|; усреднение по элементам.
+    """
     pred_of: dict[str, str] = {r: k for k, members in predicted.items() for r in members}
     gold_of: dict[str, str] = {r: k for k, members in gold.items() for r in members}
     common = set(pred_of) & set(gold_of)
@@ -90,10 +94,11 @@ def b_cubed(predicted: dict[str, list[str]], gold: dict[str, list[str]]) -> tupl
     p_sum = 0.0
     r_sum = 0.0
     for rid in common:
-        p_cluster = [x for x in predicted.get(pred_of[rid], []) if x in gold_of]
-        g_cluster = [x for x in gold.get(gold_of[rid], []) if x in pred_of]
-        p_sum += len(p_cluster) / len(predicted[pred_of[rid]]) if predicted[pred_of[rid]] else 0.0
-        r_sum += len(g_cluster) / len(gold[gold_of[rid]]) if gold[gold_of[rid]] else 0.0
+        pred_cluster = predicted.get(pred_of[rid], [])
+        gold_cluster = gold.get(gold_of[rid], [])
+        overlap = len(set(pred_cluster) & set(gold_cluster))
+        p_sum += overlap / len(pred_cluster) if pred_cluster else 0.0
+        r_sum += overlap / len(gold_cluster) if gold_cluster else 0.0
     n = len(common)
     return p_sum / n, r_sum / n
 
