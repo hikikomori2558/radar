@@ -63,6 +63,9 @@ class UnionFind:
         self.parent = {x: x for x in ids}
 
     def find(self, x: str) -> str:
+        if x not in self.parent:
+            self.parent[x] = x  # F6.3: авто-добавление — inn_map не падает KeyError
+            return x
         while self.parent[x] != x:
             self.parent[x] = self.parent[self.parent[x]]
             x = self.parent[x]

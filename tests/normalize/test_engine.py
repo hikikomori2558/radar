@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from radar.normalize.engine import (
     RuleLog,
+    _norm_sponsor,
     load_table,
     normalize_int,
     normalize_phase,
@@ -138,3 +139,10 @@ def test_nfkc_normalizes_fullwidth_text() -> None:
     assert rec.field_statuses["sponsor"] == "unknown"  # поля нет — честный UNKNOWN
     assert rec.vocabulary_refs["phase"]
     assert "phase" in rec.vocabulary_unverified
+
+
+def test_sponsor_legal_suffixes_stripped() -> None:
+    """F6.7: юридические суффиксы и точки снимаются; алиасы канонизируют имена."""
+    assert _norm_sponsor("Pfizer Inc.") == _norm_sponsor("pfizer")
+    assert _norm_sponsor("Novartis Pharma AG") == _norm_sponsor("Novartis")
+    assert _norm_sponsor("Janssen Pharmaceutica") == _norm_sponsor("Johnson & Johnson")

@@ -10,7 +10,7 @@ from eval.er_metrics import evaluate
 from radar.ingest.fixtures import snapshot_a
 from radar.ingest.loader import load_snapshot_mapped, write_snapshot
 from radar.normalize.engine import NormalizedRecord, normalize_all
-from radar.resolve.engine import ResolutionEdge, resolve
+from radar.resolve.engine import ResolutionEdge, UnionFind, resolve
 
 
 @pytest.fixture(scope="module")
@@ -174,3 +174,21 @@ def test_veto_blocks_net_candidate_but_not_id_link() -> None:
     assert res.trial_key["X1"] != res.trial_key["X2"], "микросетевой кандидат при veto НЕ сливается"
     assert res.veto_pairs, "veto зафиксирован"
     assert res.edges == [], "ребро не создано"
+
+
+def test_unionfind_auto_adds_keys() -> None:
+    """F6.3: find/union для неизвестных ключей авто-добавляют их (KeyError невозможен)."""
+    uf = UnionFind(["a"])
+    assert uf.find("a") == "a"
+    assert uf.find("ghost") == "ghost"  # авто-добавление
+    uf.union("a", "ghost")
+    assert uf.find("ghost") == uf.find("a")
+
+
+def test_inn_map_unions_molecules_without_keyerror(normalized: dict) -> None:
+    """F6.3: resolve с inn_map не падает; mol_id построены для всех записей."""
+    res = resolve(normalized["records"], inn_map={"enzalutamide": "ZX-1042"})
+    assert res.mol_id and set(res.mol_id) == set(res.trial_key)
+    # mol_id детерминирован при повторе с тем же inn_map
+    res2 = resolve(normalized["records"], inn_map={"enzalutamide": "ZX-1042"})
+    assert res.mol_id == res2.mol_id
