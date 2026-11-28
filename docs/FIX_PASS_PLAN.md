@@ -118,7 +118,8 @@ span-провенанс (offset/length/rule_id). **F4.10 саморазметк�
 EN/RU (EXPLORATORY; без онколога — решение пользователя; «как размечали» — в доки).
 
 **F5-A comparator** — mid-coder: флаги ComparabilityFlag(kind,severity,detail) + правило
-итога из config/evidence_rules.yml; grade_trial по ОДНОМУ исследованию (masking;
+итога из config/evidence_rules.yml (**F5.5**: пороги — Assumption-записи конфига; allowlist
+гарда F0.6 очищается здесь); grade_trial по ОДНОМУ исследованию (masking;
 неизвестно → не выше B); median_followup; DATE_PARSE_ERROR; endpoints[]; все 4 исхода
 достижимы; property симметрии.
 

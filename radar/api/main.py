@@ -21,8 +21,9 @@ from fastapi.responses import HTMLResponse
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from radar.calc.engine import compute
-from radar.calc.inputs import load_assumptions, load_thresholds
+from radar.calc.inputs import load_assumptions, load_thresholds, value_for
 from radar.calc.recalc import recalc
+from radar.paths import config_dir
 from radar.provenance.chain import sha256_hex
 
 app = FastAPI(title="Радар — Изварино Фарма", version="0.1.0")
@@ -50,12 +51,11 @@ def run_screen(from_snapshot: str = "2026-09-30", to_snapshot: str = "2026-10-31
     """Экран 1 «Запуск»: выпуск по паре снимков + индикаторы источников."""
     tpl = _env.get_template("run.html")
     # На демонстрации выпуск собирается из фикстурного diff (без сети, МП §7)
-    import tempfile
-
     from radar.ingest.fixtures import snapshot_a, snapshot_b
     from radar.ingest.loader import load_snapshot, write_snapshot
+    from radar.paths import run_dir as _run_dir
 
-    tmp = Path(tempfile.mkdtemp())
+    tmp = _run_dir(f"api-{from_snapshot}-{to_snapshot}")
     write_snapshot(tmp / "A", *snapshot_a())
     write_snapshot(tmp / "B", *snapshot_b())
     snap_a = load_snapshot(tmp / "A")
@@ -74,7 +74,7 @@ def run_screen(from_snapshot: str = "2026-09-30", to_snapshot: str = "2026-10-31
 def dossier_screen(dossier_id: str) -> HTMLResponse:
     """Экран 2 «Досье»: пять разделов; у каждого числа — источник и три даты."""
     tpl = _env.get_template("dossier.html")
-    values = load_assumptions("config/calc_defaults.yml")
+    values = load_assumptions(config_dir() / "calc_defaults.yml")
     res = compute(values, ScenarioKind.BASE, DemandViewKind.COHORT, cohort_key=dossier_id)
     d = res.result
     rows = [
@@ -98,11 +98,16 @@ def dossier_screen(dossier_id: str) -> HTMLResponse:
 
 
 @app.get("/recalc", response_class=HTMLResponse)
-def recalc_screen(price: float = 40000, prescribing: float = 0.2) -> HTMLResponse:
+def recalc_screen(price: float | None = None, prescribing: float | None = None) -> HTMLResponse:
     """Экран 3 «Пересчёт»: ползунки → diff + объяснение «без LLM»."""
     tpl = _env.get_template("recalc.html")
-    values = load_assumptions("config/calc_defaults.yml")
-    thresholds = load_thresholds("config/calc_defaults.yml")
+    values = load_assumptions(config_dir() / "calc_defaults.yml")
+    # Дефолты ползунков — из конфига (base), не литералы (FIX §0.3/F1.4)
+    if price is None:
+        price = float(value_for(values["price_per_pack"], ScenarioKind.BASE))
+    if prescribing is None:
+        prescribing = float(value_for(values["prescribing_share"], ScenarioKind.BASE))
+    thresholds = load_thresholds(config_dir() / "calc_defaults.yml")
     out = recalc(
         values_before=values,
         overrides=[
@@ -114,7 +119,21 @@ def recalc_screen(price: float = 40000, prescribing: float = 0.2) -> HTMLRespons
         view_after=DemandViewKind.COHORT,
         thresholds=thresholds,
     )
-    before_revenue = out.before.result.revenue if out.before.result.revenue else Decimal("28800000")
+    if out.before.result.not_defined or out.after.result.not_defined:
+        return HTMLResponse(
+            tpl.render(
+                explanation="не определено: " + ", ".join(out.after.result.missing_inputs or ["входы"]),
+                no_llm="без LLM",
+                changed=[],
+                crossed=[],
+                before_revenue="—",
+                after_revenue="—",
+                price=price,
+                prescribing=prescribing,
+                text_sha=sha256_hex(_explanation(out))[:12],
+            )
+        )
+    before_revenue = out.before.result.revenue
     return HTMLResponse(
         tpl.render(
             explanation=_explanation(out),
