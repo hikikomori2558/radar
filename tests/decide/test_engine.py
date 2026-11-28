@@ -69,7 +69,7 @@ def inp(**kw: object) -> DecisionInput:
 
 
 FIVE_ACTIONS = [
-    ("develop", dict(), RecommendationAction.DEVELOP),
+    ("develop", {}, RecommendationAction.DEVELOP),
     (
         "license",
         {"modality": "gene_therapy", "rights_owner_available": True},
