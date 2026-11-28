@@ -1,5 +1,54 @@
 {
   "$defs": {
+    "BiomarkerStatus": {
+      "description": "Статус биомаркера в когорте (FIX F4.6): что требуется от пациента.",
+      "enum": [
+        "required_positive",
+        "required_negative",
+        "any",
+        "excluded",
+        "unknown"
+      ],
+      "title": "BiomarkerStatus",
+      "type": "string"
+    },
+    "Candidate_BiomarkerStatus_": {
+      "additionalProperties": false,
+      "properties": {
+        "provenance": {
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          },
+          "minItems": 1,
+          "title": "Provenance",
+          "type": "array"
+        },
+        "rule_id": {
+          "title": "Rule Id",
+          "type": "string"
+        },
+        "text_length": {
+          "title": "Text Length",
+          "type": "integer"
+        },
+        "text_offset": {
+          "title": "Text Offset",
+          "type": "integer"
+        },
+        "value": {
+          "$ref": "#/$defs/BiomarkerStatus"
+        }
+      },
+      "required": [
+        "value",
+        "provenance",
+        "text_offset",
+        "text_length",
+        "rule_id"
+      ],
+      "title": "Candidate[BiomarkerStatus]",
+      "type": "object"
+    },
     "Candidate_list_str__": {
       "additionalProperties": false,
       "properties": {
@@ -11,6 +60,18 @@
           "title": "Provenance",
           "type": "array"
         },
+        "rule_id": {
+          "title": "Rule Id",
+          "type": "string"
+        },
+        "text_length": {
+          "title": "Text Length",
+          "type": "integer"
+        },
+        "text_offset": {
+          "title": "Text Offset",
+          "type": "integer"
+        },
         "value": {
           "items": {
             "type": "string"
@@ -21,9 +82,54 @@
       },
       "required": [
         "value",
-        "provenance"
+        "provenance",
+        "text_offset",
+        "text_length",
+        "rule_id"
       ],
       "title": "Candidate[list[str]]",
+      "type": "object"
+    },
+    "Candidate_set_str__": {
+      "additionalProperties": false,
+      "properties": {
+        "provenance": {
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          },
+          "minItems": 1,
+          "title": "Provenance",
+          "type": "array"
+        },
+        "rule_id": {
+          "title": "Rule Id",
+          "type": "string"
+        },
+        "text_length": {
+          "title": "Text Length",
+          "type": "integer"
+        },
+        "text_offset": {
+          "title": "Text Offset",
+          "type": "integer"
+        },
+        "value": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Value",
+          "type": "array",
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "value",
+        "provenance",
+        "text_offset",
+        "text_length",
+        "rule_id"
+      ],
+      "title": "Candidate[set[str]]",
       "type": "object"
     },
     "Candidate_str_": {
@@ -37,6 +143,18 @@
           "title": "Provenance",
           "type": "array"
         },
+        "rule_id": {
+          "title": "Rule Id",
+          "type": "string"
+        },
+        "text_length": {
+          "title": "Text Length",
+          "type": "integer"
+        },
+        "text_offset": {
+          "title": "Text Offset",
+          "type": "integer"
+        },
         "value": {
           "title": "Value",
           "type": "string"
@@ -44,7 +162,10 @@
       },
       "required": [
         "value",
-        "provenance"
+        "provenance",
+        "text_offset",
+        "text_length",
+        "rule_id"
       ],
       "title": "Candidate[str]",
       "type": "object"
@@ -58,6 +179,56 @@
       ],
       "title": "FieldStatus",
       "type": "string"
+    },
+    "Field_BiomarkerStatus_": {
+      "additionalProperties": false,
+      "properties": {
+        "candidates": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Candidate_BiomarkerStatus_"
+          },
+          "title": "Candidates",
+          "type": "array"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Note"
+        },
+        "provenance": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          },
+          "title": "Provenance",
+          "type": "array"
+        },
+        "status": {
+          "$ref": "#/$defs/FieldStatus",
+          "default": "unknown"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BiomarkerStatus"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "Field[BiomarkerStatus]",
+      "type": "object"
     },
     "Field_list_str__": {
       "additionalProperties": false,
@@ -111,6 +282,61 @@
         }
       },
       "title": "Field[list[str]]",
+      "type": "object"
+    },
+    "Field_set_str__": {
+      "additionalProperties": false,
+      "properties": {
+        "candidates": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Candidate_set_str__"
+          },
+          "title": "Candidates",
+          "type": "array"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Note"
+        },
+        "provenance": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          },
+          "title": "Provenance",
+          "type": "array"
+        },
+        "status": {
+          "$ref": "#/$defs/FieldStatus",
+          "default": "unknown"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "uniqueItems": true
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        }
+      },
+      "title": "Field[set[str]]",
       "type": "object"
     },
     "Field_str_": {
@@ -245,7 +471,7 @@
   "properties": {
     "biomarkers": {
       "additionalProperties": {
-        "$ref": "#/$defs/Field_str_"
+        "$ref": "#/$defs/Field_BiomarkerStatus_"
       },
       "title": "Biomarkers",
       "type": "object"
@@ -266,7 +492,21 @@
       "$ref": "#/$defs/Field_str_"
     },
     "ecog": {
-      "$ref": "#/$defs/Field_str_"
+      "$ref": "#/$defs/Field_set_str__"
+    },
+    "eligibility_flags": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Eligibility Flags",
+      "type": "array"
+    },
+    "excluded_biomarkers": {
+      "$ref": "#/$defs/Field_list_str__"
+    },
+    "excluded_prior_therapy": {
+      "$ref": "#/$defs/Field_list_str__"
     },
     "histology": {
       "$ref": "#/$defs/Field_str_"

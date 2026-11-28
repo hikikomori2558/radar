@@ -11,13 +11,28 @@
           "title": "Provenance",
           "type": "array"
         },
+        "rule_id": {
+          "title": "Rule Id",
+          "type": "string"
+        },
+        "text_length": {
+          "title": "Text Length",
+          "type": "integer"
+        },
+        "text_offset": {
+          "title": "Text Offset",
+          "type": "integer"
+        },
         "value": {
           "$ref": "#/$defs/RightsStatus"
         }
       },
       "required": [
         "value",
-        "provenance"
+        "provenance",
+        "text_offset",
+        "text_length",
+        "rule_id"
       ],
       "title": "Candidate[RightsStatus]",
       "type": "object"
@@ -33,6 +48,18 @@
           "title": "Provenance",
           "type": "array"
         },
+        "rule_id": {
+          "title": "Rule Id",
+          "type": "string"
+        },
+        "text_length": {
+          "title": "Text Length",
+          "type": "integer"
+        },
+        "text_offset": {
+          "title": "Text Offset",
+          "type": "integer"
+        },
         "value": {
           "format": "date",
           "title": "Value",
@@ -41,7 +68,10 @@
       },
       "required": [
         "value",
-        "provenance"
+        "provenance",
+        "text_offset",
+        "text_length",
+        "rule_id"
       ],
       "title": "Candidate[date]",
       "type": "object"
@@ -57,6 +87,18 @@
           "title": "Provenance",
           "type": "array"
         },
+        "rule_id": {
+          "title": "Rule Id",
+          "type": "string"
+        },
+        "text_length": {
+          "title": "Text Length",
+          "type": "integer"
+        },
+        "text_offset": {
+          "title": "Text Offset",
+          "type": "integer"
+        },
         "value": {
           "items": {
             "type": "string"
@@ -67,7 +109,10 @@
       },
       "required": [
         "value",
-        "provenance"
+        "provenance",
+        "text_offset",
+        "text_length",
+        "rule_id"
       ],
       "title": "Candidate[list[str]]",
       "type": "object"
@@ -83,6 +128,18 @@
           "title": "Provenance",
           "type": "array"
         },
+        "rule_id": {
+          "title": "Rule Id",
+          "type": "string"
+        },
+        "text_length": {
+          "title": "Text Length",
+          "type": "integer"
+        },
+        "text_offset": {
+          "title": "Text Offset",
+          "type": "integer"
+        },
         "value": {
           "title": "Value",
           "type": "string"
@@ -90,7 +147,10 @@
       },
       "required": [
         "value",
-        "provenance"
+        "provenance",
+        "text_offset",
+        "text_length",
+        "rule_id"
       ],
       "title": "Candidate[str]",
       "type": "object"

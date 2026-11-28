@@ -11,13 +11,28 @@
           "title": "Provenance",
           "type": "array"
         },
+        "rule_id": {
+          "title": "Rule Id",
+          "type": "string"
+        },
+        "text_length": {
+          "title": "Text Length",
+          "type": "integer"
+        },
+        "text_offset": {
+          "title": "Text Offset",
+          "type": "integer"
+        },
         "value": {
           "$ref": "#/$defs/Design"
         }
       },
       "required": [
         "value",
-        "provenance"
+        "provenance",
+        "text_offset",
+        "text_length",
+        "rule_id"
       ],
       "title": "Candidate[Design]",
       "type": "object"
@@ -33,13 +48,28 @@
           "title": "Provenance",
           "type": "array"
         },
+        "rule_id": {
+          "title": "Rule Id",
+          "type": "string"
+        },
+        "text_length": {
+          "title": "Text Length",
+          "type": "integer"
+        },
+        "text_offset": {
+          "title": "Text Offset",
+          "type": "integer"
+        },
         "value": {
           "$ref": "#/$defs/PhaseCode"
         }
       },
       "required": [
         "value",
-        "provenance"
+        "provenance",
+        "text_offset",
+        "text_length",
+        "rule_id"
       ],
       "title": "Candidate[PhaseCode]",
       "type": "object"
@@ -55,13 +85,28 @@
           "title": "Provenance",
           "type": "array"
         },
+        "rule_id": {
+          "title": "Rule Id",
+          "type": "string"
+        },
+        "text_length": {
+          "title": "Text Length",
+          "type": "integer"
+        },
+        "text_offset": {
+          "title": "Text Offset",
+          "type": "integer"
+        },
         "value": {
           "$ref": "#/$defs/ResultsSummary"
         }
       },
       "required": [
         "value",
-        "provenance"
+        "provenance",
+        "text_offset",
+        "text_length",
+        "rule_id"
       ],
       "title": "Candidate[ResultsSummary]",
       "type": "object"
@@ -77,13 +122,28 @@
           "title": "Provenance",
           "type": "array"
         },
+        "rule_id": {
+          "title": "Rule Id",
+          "type": "string"
+        },
+        "text_length": {
+          "title": "Text Length",
+          "type": "integer"
+        },
+        "text_offset": {
+          "title": "Text Offset",
+          "type": "integer"
+        },
         "value": {
           "$ref": "#/$defs/TrialStatus"
         }
       },
       "required": [
         "value",
-        "provenance"
+        "provenance",
+        "text_offset",
+        "text_length",
+        "rule_id"
       ],
       "title": "Candidate[TrialStatus]",
       "type": "object"
@@ -99,6 +159,18 @@
           "title": "Provenance",
           "type": "array"
         },
+        "rule_id": {
+          "title": "Rule Id",
+          "type": "string"
+        },
+        "text_length": {
+          "title": "Text Length",
+          "type": "integer"
+        },
+        "text_offset": {
+          "title": "Text Offset",
+          "type": "integer"
+        },
         "value": {
           "title": "Value",
           "type": "boolean"
@@ -106,7 +178,10 @@
       },
       "required": [
         "value",
-        "provenance"
+        "provenance",
+        "text_offset",
+        "text_length",
+        "rule_id"
       ],
       "title": "Candidate[bool]",
       "type": "object"
@@ -122,6 +197,18 @@
           "title": "Provenance",
           "type": "array"
         },
+        "rule_id": {
+          "title": "Rule Id",
+          "type": "string"
+        },
+        "text_length": {
+          "title": "Text Length",
+          "type": "integer"
+        },
+        "text_offset": {
+          "title": "Text Offset",
+          "type": "integer"
+        },
         "value": {
           "format": "date",
           "title": "Value",
@@ -130,7 +217,10 @@
       },
       "required": [
         "value",
-        "provenance"
+        "provenance",
+        "text_offset",
+        "text_length",
+        "rule_id"
       ],
       "title": "Candidate[date]",
       "type": "object"
@@ -146,6 +236,18 @@
           "title": "Provenance",
           "type": "array"
         },
+        "rule_id": {
+          "title": "Rule Id",
+          "type": "string"
+        },
+        "text_length": {
+          "title": "Text Length",
+          "type": "integer"
+        },
+        "text_offset": {
+          "title": "Text Offset",
+          "type": "integer"
+        },
         "value": {
           "title": "Value",
           "type": "integer"
@@ -153,7 +255,10 @@
       },
       "required": [
         "value",
-        "provenance"
+        "provenance",
+        "text_offset",
+        "text_length",
+        "rule_id"
       ],
       "title": "Candidate[int]",
       "type": "object"
@@ -169,6 +274,18 @@
           "title": "Provenance",
           "type": "array"
         },
+        "rule_id": {
+          "title": "Rule Id",
+          "type": "string"
+        },
+        "text_length": {
+          "title": "Text Length",
+          "type": "integer"
+        },
+        "text_offset": {
+          "title": "Text Offset",
+          "type": "integer"
+        },
         "value": {
           "items": {
             "$ref": "#/$defs/Endpoint"
@@ -179,7 +296,10 @@
       },
       "required": [
         "value",
-        "provenance"
+        "provenance",
+        "text_offset",
+        "text_length",
+        "rule_id"
       ],
       "title": "Candidate[list[Endpoint]]",
       "type": "object"
@@ -195,6 +315,18 @@
           "title": "Provenance",
           "type": "array"
         },
+        "rule_id": {
+          "title": "Rule Id",
+          "type": "string"
+        },
+        "text_length": {
+          "title": "Text Length",
+          "type": "integer"
+        },
+        "text_offset": {
+          "title": "Text Offset",
+          "type": "integer"
+        },
         "value": {
           "items": {
             "type": "string"
@@ -205,7 +337,10 @@
       },
       "required": [
         "value",
-        "provenance"
+        "provenance",
+        "text_offset",
+        "text_length",
+        "rule_id"
       ],
       "title": "Candidate[list[str]]",
       "type": "object"
@@ -221,6 +356,18 @@
           "title": "Provenance",
           "type": "array"
         },
+        "rule_id": {
+          "title": "Rule Id",
+          "type": "string"
+        },
+        "text_length": {
+          "title": "Text Length",
+          "type": "integer"
+        },
+        "text_offset": {
+          "title": "Text Offset",
+          "type": "integer"
+        },
         "value": {
           "title": "Value",
           "type": "string"
@@ -228,7 +375,10 @@
       },
       "required": [
         "value",
-        "provenance"
+        "provenance",
+        "text_offset",
+        "text_length",
+        "rule_id"
       ],
       "title": "Candidate[str]",
       "type": "object"
