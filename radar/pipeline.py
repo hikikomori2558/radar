@@ -12,8 +12,12 @@
 
 from __future__ import annotations
 
+import ast
 import hashlib
+import importlib.util
+import inspect
 import json
+import textwrap
 import time
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -117,6 +121,42 @@ def _step_config_hashes(assumptions: Path, rules: Path) -> dict[str, str]:
     }
 
 
+def _imported_project_modules(step_name: str) -> list[str]:
+    """Модули проекта, которые шаг импортирует внутри себя (AST по исходнику функции).
+
+    Функция-шаг импортирует реальные модули локально — по этим импортам строится
+    «хэш кода шага»: правка модуля шага инвалидирует шаг (и его потомков через
+    хэш артефакта), а правка чужого модуля — нет.
+    """
+    tree = ast.parse(textwrap.dedent(inspect.getsource(STEPS[step_name])))
+    modules: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.module:
+            if node.module.split(".")[0] in {"radar", "contracts", "eval"}:
+                modules.add(node.module)
+        elif isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name.split(".")[0] in {"radar", "contracts", "eval"}:
+                    modules.add(alias.name)
+    return sorted(modules)
+
+
+def step_code_hash(step_name: str) -> str:
+    """Хэш кода шага: исходник функции + файлы импортируемых ею модулей (F7.2)."""
+    digest = hashlib.sha256()
+    digest.update(f"step:{step_name}\n".encode())
+    digest.update(textwrap.dedent(inspect.getsource(STEPS[step_name])).encode())
+    for module in _imported_project_modules(step_name):
+        spec = importlib.util.find_spec(module)
+        origin = spec.origin if spec is not None else None
+        if origin and origin.endswith(".py"):
+            digest.update(module.encode())
+            digest.update(b"\0")
+            digest.update(Path(origin).read_bytes())
+            digest.update(b"\0")
+    return digest.hexdigest()
+
+
 @dataclass
 class _StepRun:
     """Результат прохода по DAG: хэши, разобранные артефакты, время шагов."""
@@ -143,7 +183,8 @@ def _execute_steps(
         step_inputs = (
             dict(source_inputs) if not direct_deps else {f"artifact:{dep}": artifacts[dep] for dep in direct_deps}
         )
-        key = cache_key(step, code_version, step_config.get(step, ""), step_inputs)
+        step_code = f"{code_version}:{step_code_hash(step)}"
+        key = cache_key(step, step_code, step_config.get(step, ""), step_inputs)
         started = time.monotonic()
         hit = load_artifact(key)
         if hit is None:

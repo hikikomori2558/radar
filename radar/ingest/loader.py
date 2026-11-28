@@ -91,12 +91,26 @@ def load_snapshot(snapshot_dir: str | Path) -> Snapshot:
     return Snapshot(manifest=manifest, records=records, dir=d)
 
 
-def filter_as_of(records: list[SourceRecord], as_of: date) -> tuple[list[SourceRecord], list[SourceRecord]]:
-    """Point-in-time (МП П4): записи с ingest_date > as_of исключаются (C3)."""
+def filter_as_of(
+    records: list[SourceRecord], as_of: date, *, backfilled: bool = False
+) -> tuple[list[SourceRecord], list[SourceRecord]]:
+    """Point-in-time (МП П4, ADR-0010): видно только то, что существовало на срез.
+
+    Правило: event_date ≤ as_of И publication_date ≤ as_of
+    И (ingest_date ≤ as_of ИЛИ снимок исторический backfilled=True).
+    Backfilled-выгрузка собрана сегодня под прошлую as_of, поэтому для неё
+    ingest_date не ограничивает, а даты события/публикации — по-прежнему да.
+    """
     accepted: list[SourceRecord] = []
     leaked: list[SourceRecord] = []
     for rec in records:
-        (accepted if rec.provenance.ingest_date <= as_of else leaked).append(rec)
+        prov = rec.provenance
+        future = (prov.event_date is not None and prov.event_date > as_of) or (
+            prov.publication_date is not None and prov.publication_date > as_of
+        )
+        if not backfilled and prov.ingest_date > as_of:
+            future = True
+        (leaked if future else accepted).append(rec)
     accepted.sort(key=lambda r: r.record_id)
     leaked.sort(key=lambda r: r.record_id)
     return accepted, leaked
@@ -201,7 +215,7 @@ def load_mapping(source_id: str, mappings_dir: str | Path | None = None) -> dict
 def load_snapshot_mapped(snapshot_dir: str | Path, mappings_dir: str | Path | None = None) -> MappedSnapshot:
     """Снимок с mappings и point-in-time фильтром (П4)."""
     snap = load_snapshot(snapshot_dir)
-    accepted, leaked = filter_as_of(list(snap.records.values()), snap.as_of)
+    accepted, leaked = filter_as_of(list(snap.records.values()), snap.as_of, backfilled=snap.manifest.backfilled)
     mapped: dict[str, dict[str, Any]] = {}
     for rec in accepted:
         mapping = load_mapping(rec.source_id, mappings_dir)
