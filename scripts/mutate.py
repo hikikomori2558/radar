@@ -78,11 +78,16 @@ def _git(*args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
     )
 
 
-def _require_clean_tree() -> None:
-    dirty = _git("status", "--porcelain").stdout.strip()
-    if dirty:
-        print("FAIL: дерево грязное — откат не гарантирован. Закоммить или спрячь изменения:")
-        print(dirty)
+def _require_clean_target(file: str) -> None:
+    """Мутируемый файл обязан быть чистым (индекс и рабочее дерево).
+
+    Откат делается `git checkout -- file`, поэтому чужие незакоммиченные правки
+    в ДРУГИХ файлах не мешают и не затираются.
+    """
+    staged = _git("diff", "--cached", "--quiet", "--", file, check=False).returncode
+    worktree = _git("diff", "--quiet", "--", file, check=False).returncode
+    if staged != 0 or worktree != 0:
+        print(f"FAIL: {file} изменён — откат не гарантирован. Закоммить правки этого файла.")
         raise SystemExit(2)
 
 
@@ -94,6 +99,7 @@ def _run_pytest(selector: str) -> int:
 
 def verify(mutation: Mutation) -> bool:
     """RED с мутацией → GREEN после отката. Возвращает успех проверки."""
+    _require_clean_target(mutation.file)
     path = ROOT / mutation.file
     original = path.read_text(encoding="utf-8")
     if original.count(mutation.old) != 1:
@@ -128,8 +134,6 @@ def main() -> int:
         for m in sorted(MUTATIONS.values(), key=lambda x: (x.wave, x.mutation_id)):
             print(f"  [{m.wave}] {m.mutation_id}: {m.issue} → {m.test}")
         return 0
-
-    _require_clean_tree()
 
     selected = [m for m in MUTATIONS.values() if m.wave <= args.max_wave] if args.all else [MUTATIONS[args.mutation_id]]
     results = {m.mutation_id: verify(m) for m in sorted(selected, key=lambda x: x.mutation_id)}
