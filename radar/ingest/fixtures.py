@@ -23,6 +23,7 @@ T2a active→completed, T6b recruiting→terminated), новое одобрен�
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
@@ -68,9 +69,11 @@ def _trial(
     **extra: Any,
 ) -> SourceRecord:
     id_key = "NCTId" if source == "ctgov" else registry_code.split("-", maxsplit=1)[0] + "Id"
+    codes = [code.upper() for code in re.findall(r"\b([A-Z]{2,4}-\d{2,4})\b", title)]
     payload: dict[str, Any] = {
         id_key: registry_code,
         "Title": title,
+        "Interventions": [{"type": "DRUG", "name": code} for code in codes],
         "Phase": phase,
         "OverallStatus" if source == "ctgov" else "Status": status,
         "LeadSponsor" if source == "ctgov" else "Sponsor": SPONSOR,

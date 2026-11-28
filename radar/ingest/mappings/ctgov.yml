@@ -41,7 +41,8 @@ fields:
     many: true
     item_path: id
   interventions:
-    paths: [protocolSection.armsInterventionsModule.interventions]
+    # список {name, type} — молекулы для ER берутся ПО ИМЕНИ интервенции (F6.1)
+    paths: [protocolSection.armsInterventionsModule.interventions, Interventions]
     many: true
   allocation:
     paths: [protocolSection.designModule.designInfo.allocation, Allocation]

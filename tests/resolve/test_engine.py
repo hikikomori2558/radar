@@ -224,3 +224,16 @@ def test_alias_history_written_for_merged_clusters(normalized: dict) -> None:
     for item in history:
         assert item["alias"] != item["canonical"]
         assert item["canonical"] == res.trial_key[item["record_id"]]
+
+
+def test_stoplist_codes_are_not_molecules(normalized: dict) -> None:
+    """F6.1: PSA-50/ASCO-2025/HER-2 НЕ становятся молекулами; код в заголовке без интервенции — кандидат."""
+    from radar.resolve.stoplist import codes_in_title, is_development_code
+
+    assert not is_development_code("PSA-50")
+    assert not is_development_code("ASCO-2025")
+    assert not is_development_code("HER-2")
+    assert is_development_code("ZX-1042")
+    # фикстуры: заголовки с кодами имеют интервенции → кодов-кандидатов нет в очереди
+    title_only = "Study of ZX-7777 without interventions listed"
+    assert codes_in_title(title_only) == ["ZX-7777"]
