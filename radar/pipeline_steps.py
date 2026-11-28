@@ -147,7 +147,7 @@ def step_decide(deps: dict[str, Any], ctx: StepContext) -> str:
     from contracts.entities import RightsStatus
     from contracts.enums import Comparable
 
-    from radar.decide.engine import DecisionInput, decide, load_rules_config
+    from radar.decide.engine import DecisionInput, decide, load_company_profile, load_rules_config
 
     calc = deps["calc"]
     resolve_payload = deps["resolve"]
@@ -163,6 +163,12 @@ def step_decide(deps: dict[str, Any], ctx: StepContext) -> str:
     competitors = deps["competitors"]
     cohort_payload = deps["cohort"]
     cohort_key = str(cohort_payload["cohort"]["cohort_key"])
+    # База решателя (F5.16) — base-значения допущений; профиль — из записи открытия (W2-4)
+    from contracts.calc import ScenarioKind as _Scenario
+
+    from radar.calc.inputs import load_assumptions, value_for
+
+    values = load_assumptions(ctx.assumptions_path)
     inp = DecisionInput(
         program_key=primary_program,
         cohort_key=cohort_key,
@@ -172,6 +178,9 @@ def step_decide(deps: dict[str, Any], ctx: StepContext) -> str:
         rights_status=RightsStatus(str(resolve_payload["rights_status"])),
         scenario_revenues=revenues,
         competitor_count=int(competitors["world_programs_count"]),
+        company_profile=load_company_profile(),
+        price_per_pack_base=value_for(values["price_per_pack"], _Scenario.BASE),
+        prescribing_share_base=value_for(values["prescribing_share"], _Scenario.BASE),
     )
     decision = decide(inp, load_rules_config(ctx.config_path("decide_rules.yml")))
     return canonical_json(

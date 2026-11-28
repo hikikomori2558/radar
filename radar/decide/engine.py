@@ -113,14 +113,13 @@ def _pressure(count: int | None, thresholds: dict[str, Any]) -> str:
 
 
 def _profile_state(inp: DecisionInput) -> str:
+    """Предикат профиля: без модальности молекулы утверждений не делаем (→ unknown)."""
     profile = inp.company_profile
-    if not profile.known:
+    if not profile.known or inp.modality is None:
         return "unknown"
-    developable = inp.modality is not None and inp.modality in profile.modalities_develop
-    manufacturable = inp.modality is not None and inp.modality in profile.modalities_manufacture
-    if developable:
+    if inp.modality in profile.modalities_develop:
         return "developable"
-    if manufacturable:
+    if inp.modality in profile.modalities_manufacture:
         return "modality_fit_only"
     return "not_developable"
 
@@ -370,4 +369,33 @@ def _assemble(
         includes_rights_limits=includes_rights,
         limited_by_unknown_profile=not inp.company_profile.known,
         facts=facts,
+    )
+
+
+def load_company_profile(path: str | Path | None = None) -> CompanyProfile:
+    """Профиль компании из config/company_profile.yml (W2-4): FACT/ASSUMPTION + таймкоды."""
+    from radar.paths import config_dir
+
+    target = Path(path) if path else config_dir() / "company_profile.yml"
+    data: dict[str, Any] = yaml.safe_load(target.read_text(encoding="utf-8")) or {}
+    profile = data.get("profile")
+    if not isinstance(profile, dict):
+        raise DecisionRulesError(f"company_profile: нет секции profile: {target}")
+    claims = data.get("claims", [])
+    if not isinstance(claims, list) or not claims:
+        raise DecisionRulesError(f"company_profile: claims пусты — профиль нечем подтвердить: {target}")
+    for claim in claims:
+        for key in ("kind", "statement", "source", "timecode"):
+            if key not in claim:
+                raise DecisionRulesError(f"company_profile: в утверждении нет {key}: {claim.get('claim_id')}")
+        if str(claim["kind"]) not in ("FACT", "ASSUMPTION"):
+            raise DecisionRulesError(f"company_profile: kind обязан быть FACT|ASSUMPTION: {claim['claim_id']}")
+        if str(claim["kind"]) == "FACT" and not claim.get("verbatim_quote"):
+            # FACT без дословной цитаты — не FACT (правило FIX)
+            raise DecisionRulesError(f"company_profile: FACT без verbatim_quote: {claim['claim_id']}")
+    return CompanyProfile(
+        known=bool(profile.get("known", False)),
+        modalities_develop=tuple(str(m) for m in profile.get("modalities_develop", [])),
+        modalities_manufacture=tuple(str(m) for m in profile.get("modalities_manufacture", [])),
+        tech_transfer=bool(profile.get("tech_transfer", False)),
     )
