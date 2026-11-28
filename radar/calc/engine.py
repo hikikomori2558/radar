@@ -1,109 +1,179 @@
-"""S7 Demand & Revenue Engine (МП §S7, КС слайды 8, 13): чистые функции, Decimal.
+"""S7 Demand & Revenue Engine v2 (МП §S7, ADR-0008, FIX F3): чистые функции, Decimal.
 
 ДВА ПРЕДСТАВЛЕНИЯ (чётко разделены — иначе спорят о 720, МП §S7):
-- КОНГОРТНОЕ (DemandViewKind.COHORT): все упаковки пациентов, НАЧАВШИХ в году,
-  за полный курс — совпадает с примером кейса (120×6×1=720).
-- КАЛЕНДАРНОЕ (DemandViewKind.CALENDAR): потреблено ВНУТРИ календарного года.
+- КОНГОРТНОЕ (COHORT): все упаковки пациентов, НАЧАВШИХ в году, за полный курс
+  (совпадает с примером кейса: 120×6×1=720).
+- КАЛЕНДАРНОЕ (CALENDAR): потреблено ВНУТРИ календарного года (месячная модель
+  от launch_year: uptake-ramp + кривая сохранения).
 
-Достижимая выручка: gross = packs × price; net = gross / (1 + VAT); company =
-net × supply_share × (1 − discount). Все параметры — Assumption; НДС/скидки/доля —
-«проверить по регламенту ЖНВЛП/закупок» (МП §S7). Без побочных эффектов.
+Сценарии — по ИСХОДУ (F3.1): pessimistic/base/optimistic определяются через
+favorable допущений. Горизонт (F3.3): horizon_start/end из конфига, год до
+запуска даёт нулевую выручку; revenue_by_year + revenue_horizon_total.
+
+Достижимая выручка: net = price/(1+VAT); company = packs × net × share × (1−discount).
+НДС/скидки/доля — Assumption «проверить по регламенту ЖНВЛП/закупок» (F3.5).
+
+Без побочных эффектов; missing-check ДО любого доступа (F3.7).
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from decimal import ROUND_CEILING, Decimal
+from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
 from typing import Any
 
 from contracts.calc import Assumption, DemandResult, DemandViewKind, ScenarioKind
 
-from radar.calc.consts import MONTHS_IN_YEAR, OBSERVATION_YEAR_DEFAULT, RAMP_MONTHS_DEFAULT
+from radar.calc.consts import MONTHS_IN_YEAR
 from radar.calc.inputs import value_for
 
 ZERO = Decimal(0)
 ONE = Decimal(1)
 
 
-class MissingAssumptionError(Exception):
+class MissingAssumptionError(KeyError):
     """Нет допущения для расчёта — «не определено» с перечнем входов, не 0 (МП §S4)."""
 
 
-def _dec(a: Assumption, scenario: ScenarioKind, key: str, values: dict[str, Assumption]) -> Decimal:
+REQUIRED_KEYS = (
+    "eligible",
+    "access_share",
+    "prescribing_share",
+    "therapy_months",
+    "packs_per_month",
+    "price_per_pack",
+    "vat_rate",
+    "discount_rate",
+    "company_supply_share",
+    "launch_year",
+)
+
+
+def _dec(scenario: ScenarioKind, key: str, values: dict[str, Assumption]) -> Decimal:
+    """F3.7: проверка наличия ДО любого доступа — KeyError невозможен."""
     if key not in values:
         raise MissingAssumptionError(key)
-    return value_for(a, scenario)
+    return value_for(values[key], scenario)
+
+
+def missing_assumptions(values: dict[str, Assumption]) -> list[str]:
+    """Перечень недостающих входов (проверяется до любого доступа, F3.7)."""
+    return [key for key in REQUIRED_KEYS if key not in values]
 
 
 def funnel(values: dict[str, Assumption], scenario: ScenarioKind) -> tuple[int, Decimal, Decimal, int]:
     """Воронка КС слайда 8: eligible → access_share → prescribing_share → treated.
 
-    1000 × 60% × 20% = 120 пациентов (точно, Decimal). treated — целое (пациенты
-    считаются целыми; дробная часть отбрасывается к полу).
+    1000 × 60% × 20% = 120 пациентов (точно, Decimal); treated — к полу.
     """
-    eligible = int(_dec(values["eligible"], scenario, "eligible", values))
-    access = _dec(values["access_share"], scenario, "access_share", values)
-    prescribing = _dec(values["prescribing_share"], scenario, "prescribing_share", values)
+    eligible = int(_dec(scenario, "eligible", values))
+    access = _dec(scenario, "access_share", values)
+    prescribing = _dec(scenario, "prescribing_share", values)
     treated_exact = Decimal(eligible) * access * prescribing
-    treated = int(treated_exact.to_integral_value(rounding="ROUND_FLOOR"))
+    treated = int(treated_exact.to_integral_value(rounding=ROUND_FLOOR))
     return eligible, access, prescribing, treated
 
 
 def packs_cohort_view(treated: int, values: dict[str, Assumption], scenario: ScenarioKind) -> Decimal:
     """КОНГОРТНОЕ представление: treated × months × packs_per_month (полный курс)."""
-    months = _dec(values["therapy_months"], scenario, "therapy_months", values)
-    packs_per_month = _dec(values["packs_per_month"], scenario, "packs_per_month", values)
+    months = _dec(scenario, "therapy_months", values)
+    packs_per_month = _dec(scenario, "packs_per_month", values)
     return Decimal(treated) * months * packs_per_month
 
 
-def survival_curve(month_index: int, median_months: Decimal) -> Decimal:
-    """Кривая сохранения на терапии S(t): параметрически по медиане длительности
-    (МП §S7). S(0)=1; S(t) = 0.5 ** (t / median) — экспоненциальная модель;
-    табличная замена — в вертикали (пока не реализовано, документировано)."""
+def survival_curve(month_index: int, months_on_therapy: Decimal, kind: str = "fixed") -> Decimal:
+    """Кривая сохранения на терапии S(t) (F3.4):
+    - fixed (дефолт, = кейс): пациент на терапии ровно therapy_months месяцев;
+    - exponential: S(t) = 0.5 ** (t / therapy_months);
+    - table: табличная кривая вертикали (TODO_HUMAN — не реализовано).
+    """
     if month_index <= 0:
         return ONE
-    return Decimal("0.5") ** (Decimal(month_index) / median_months)
+    if kind == "fixed":
+        # ровно N месяцев приёма: индексы 0..N-1 (январь..июнь при старте 1 января)
+        return ONE if month_index < months_on_therapy else ZERO
+    if kind == "exponential":
+        return Decimal("0.5") ** (Decimal(month_index) / months_on_therapy)
+    raise ValueError(f"survival kind не поддерживается: {kind!r} (table — TODO_HUMAN)")
+
+
+def monthly_packs(
+    treated: int,
+    values: dict[str, Assumption],
+    scenario: ScenarioKind,
+    *,
+    months_in_year: int,
+    ramp_months: int,
+    months_since_launch_start: int,
+    survival_kind: str,
+) -> list[Decimal]:
+    """Месячная модель (F3.3/F3.4): упаковки по месяцам года наблюдения.
+
+    m-й месяц года: m_since_launch = months_since_launch_start + m − 1;
+    uptake(m) = min((m_since_launch+1)/ramp_months, 1); inflow_m = treated/12 × uptake;
+    active_m = Σ_{k=1..m} inflow_k × S(m−k); packs_m = active_m × packs_per_month.
+    """
+    months_on_therapy = _dec(scenario, "therapy_months", values)
+    packs_per_month = _dec(scenario, "packs_per_month", values)
+    out: list[Decimal] = []
+    for m in range(1, months_in_year + 1):
+        active = ZERO
+        for k in range(1, m + 1):
+            # F3.4: ramp_months <= 1 → ВСЕ пациенты стартуют в первом месяце (январе запуска):
+            # тогда CALENDAR сходится к COHORT точно (тест-согласование); при ramp>1 —
+            # равномерный приток treated/12 × uptake(k).
+            if ramp_months <= 1:
+                inflow_k = Decimal(treated) if k == 1 else ZERO
+            else:
+                uptake_k = min(Decimal(months_since_launch_start + k) / Decimal(ramp_months), ONE)
+                inflow_k = (Decimal(treated) / Decimal(months_in_year)) * uptake_k
+            active += inflow_k * survival_curve(m - k, months_on_therapy, survival_kind)
+        out.append(active * packs_per_month)
+    return out
 
 
 def packs_calendar_view(
     treated: int,
     values: dict[str, Assumption],
     scenario: ScenarioKind,
+    *,
     months_in_year: int,
     ramp_months: int,
+    observation_year: int,
+    survival_kind: str = "fixed",
 ) -> Decimal:
-    """КАЛЕНДАРНОЕ представление: потребление внутри года.
+    """КАЛЕНДАРНОЕ представление: потребление внутри observation_year.
 
-    new_m — новые пациенты в месяц (годовой приток/12 × ramp после запуска);
-    active_m = Σ_k new_k × S(m−k); packs_m = active_m × packs_per_month.
+    Год до запуска → 0 (F3.3). Месячная модель — monthly_packs().
     """
-    months = _dec(values["therapy_months"], scenario, "therapy_months", values)
-    packs_per_month = _dec(values["packs_per_month"], scenario, "packs_per_month", values)
-    launch_year = int(value_for(values["launch_year"], scenario))
-    year = int(value_for(values["view_year"], scenario)) if "view_year" in values else OBSERVATION_YEAR_DEFAULT
-    if year < launch_year:
+    launch_year = int(_dec(scenario, "launch_year", values))
+    if observation_year < launch_year:
         return ZERO
-    ramp_share = min(Decimal(months_in_year) / Decimal(ramp_months), ONE) if ramp_months > 0 else ONE
-    inflow_month = (Decimal(treated) / Decimal(months_in_year)) * ramp_share
-    total = ZERO
-    for m in range(1, months_in_year + 1):
-        active = ZERO
-        for k in range(1, m + 1):
-            active += inflow_month * survival_curve(m - k, months)
-        total += active * packs_per_month
-    return total
+    months_since_launch_start = (observation_year - launch_year) * months_in_year
+    return sum(
+        monthly_packs(
+            treated,
+            values,
+            scenario,
+            months_in_year=months_in_year,
+            ramp_months=ramp_months,
+            months_since_launch_start=months_since_launch_start,
+            survival_kind=survival_kind,
+        ),
+        ZERO,
+    )
 
 
 def revenue(packs: Decimal, values: dict[str, Assumption], scenario: ScenarioKind) -> Decimal:
-    """Достижимая выручка компании (Decimal).
+    """Достижимая выручка компании (Decimal, F3.5).
 
     net_price = price / (1 + VAT); company = packs × net_price × share × (1 − discount).
     НДС/скидки/доля — Assumption «проверить по регламенту ЖНВЛП/закупок».
     """
-    price = _dec(values["price_per_pack"], scenario, "price_per_pack", values)
-    vat = _dec(values["vat_rate"], scenario, "vat_rate", values)
-    discount = _dec(values["discount_rate"], scenario, "discount_rate", values)
-    share = _dec(values["company_supply_share"], scenario, "company_supply_share", values)
+    price = _dec(scenario, "price_per_pack", values)
+    vat = _dec(scenario, "vat_rate", values)
+    discount = _dec(scenario, "discount_rate", values)
+    share = _dec(scenario, "company_supply_share", values)
     net_price = price / (ONE + vat)
     return packs * net_price * share * (ONE - discount)
 
@@ -111,7 +181,64 @@ def revenue(packs: Decimal, values: dict[str, Assumption], scenario: ScenarioKin
 @dataclass
 class CalcResult:
     result: DemandResult
-    derived: dict[str, Decimal]  # treated/packs/revenue для порогов и diff
+    derived: dict[str, Decimal]  # treated/packs/revenue/… для порогов и diff
+
+
+class Horizon:
+    """Горизонт оценки из конфига (F3.3): год начала/конца, год оценки."""
+
+    def __init__(self, start: int, end: int, view_year: int) -> None:
+        if start > end:
+            raise ValueError(f"horizon: start {start} > end {end}")
+        if not (start <= view_year <= end):
+            raise ValueError(f"view_year {view_year} вне горизонта [{start}..{end}]")
+        self.start = start
+        self.end = end
+        self.view_year = view_year
+
+
+class CalcConfig:
+    """Схема конфига расчёта (F3.6): без config.get-default — обязательные ключи."""
+
+    def __init__(self, horizon: Horizon, ramp_months: int, survival_kind: str) -> None:
+        self.horizon = horizon
+        self.ramp_months = ramp_months
+        self.survival_kind = survival_kind
+
+    @classmethod
+    def from_mapping(cls, config: dict[str, Any]) -> CalcConfig:
+        try:
+            horizon = Horizon(
+                start=int(config["horizon_start"]),
+                end=int(config["horizon_end"]),
+                view_year=int(config["view_year"]),
+            )
+            ramp_months = int(config["ramp_months"])
+            survival_kind = str(config["survival_kind"])
+        except KeyError as e:
+            raise ValueError(f"config расчёта: отсутствует обязательный ключ {e} (FIX §0.3)") from e
+        if ramp_months <= 0:
+            raise ValueError(f"ramp_months обязан быть > 0, получено {ramp_months}")
+        if survival_kind not in ("fixed", "exponential", "table"):
+            raise ValueError(f"survival_kind: fixed|exponential|table, получено {survival_kind!r}")
+        if survival_kind == "table":
+            raise ValueError("survival_kind=table — TODO_HUMAN (табличная кривая вертикали)")
+        return cls(horizon=horizon, ramp_months=ramp_months, survival_kind=survival_kind)
+
+
+def _view_note(
+    view: DemandViewKind, horizon: Horizon, launch_year: int, ramp_months: int, survival_kind: str, packs: Decimal
+) -> str:
+    """view_note из данных (F3.4): объясняет расхождение представлений."""
+    if view is DemandViewKind.COHORT:
+        return (
+            f"когортное: полный курс начавших в году; горизонт {horizon.start}..{horizon.end}; "
+            f"запуск {launch_year}; survival={survival_kind}"
+        )
+    return (
+        f"календарное: потреблено внутри года оценки {horizon.view_year}; ramp {ramp_months} мес.; "
+        f"запуск {launch_year}; survival={survival_kind}; packs в году оценки={packs}"
+    )
 
 
 def compute(
@@ -125,9 +252,8 @@ def compute(
 
     Нет входов → not_defined=True + missing_inputs (МП §S4: «не определено», не 0).
     """
-    config = config or {}
-    required = ["eligible", "access_share", "prescribing_share", "therapy_months", "packs_per_month", "price_per_pack"]
-    missing: list[str] = [key for key in required if key not in values]
+    cfg = CalcConfig.from_mapping(config or {})
+    missing = missing_assumptions(values)
     if missing:
         res = DemandResult(
             cohort_key=cohort_key,
@@ -144,27 +270,59 @@ def compute(
             assumption_keys=sorted(values.keys()),
             not_defined=True,
             missing_inputs=missing,
+            launch_year=0,
+            horizon_start=0,
+            horizon_end=0,
+            revenue_by_year={},
+            revenue_horizon_total=ZERO,
+            view_note="",
         )
         return CalcResult(result=res, derived={})
 
     eligible, access, prescribing, treated = funnel(values, scenario)
-    months = _dec(values["therapy_months"], scenario, "therapy_months", values)
+    months = _dec(scenario, "therapy_months", values)
+    launch_year = int(_dec(scenario, "launch_year", values))
+    horizon = cfg.horizon
+    revenue_by_year: dict[int, Decimal] = {}
+    for year in range(horizon.start, horizon.end + 1):
+        if view is DemandViewKind.COHORT:
+            packs_year = packs_cohort_view(treated, values, scenario) if year >= launch_year else ZERO
+        else:
+            packs_year = packs_calendar_view(
+                treated,
+                values,
+                scenario,
+                months_in_year=MONTHS_IN_YEAR,
+                ramp_months=cfg.ramp_months,
+                observation_year=year,
+                survival_kind=cfg.survival_kind,
+            )
+        revenue_by_year[year] = revenue(packs_year, values, scenario)
+    revenue_horizon_total = sum(revenue_by_year.values(), ZERO)
+
+    # «текущая» выручка для порогов: когортная за год запуска (кейс) либо календарная года оценки.
+    # Когортная НЕ гейтится горизонтом: выручка за курс начавших в launch_year — легальная
+    # величина вне зависимости от окна оценки (в horizon она не входит, но решение — по ней).
     if view is DemandViewKind.COHORT:
         packs = packs_cohort_view(treated, values, scenario)
+        revenue_current = revenue(packs, values, scenario)
     else:
         packs = packs_calendar_view(
             treated,
             values,
             scenario,
-            int(config.get("months_in_year", MONTHS_IN_YEAR)),
-            int(config.get("ramp_months", RAMP_MONTHS_DEFAULT)),
+            months_in_year=MONTHS_IN_YEAR,
+            ramp_months=cfg.ramp_months,
+            observation_year=horizon.view_year,
+            survival_kind=cfg.survival_kind,
         )
+        revenue_current = revenue(packs, values, scenario)
     patient_months = Decimal(treated) * months
-    rev = revenue(packs, values, scenario)
     price = value_for(values["price_per_pack"], scenario)
-    vat = _dec(values["vat_rate"], scenario, "vat_rate", values)
+    vat = _dec(scenario, "vat_rate", values)
     net_price = price / (ONE + vat)
 
+    view_note = _view_note(view, horizon, launch_year, cfg.ramp_months, cfg.survival_kind, packs)
     res = DemandResult(
         cohort_key=cohort_key,
         scenario=scenario,
@@ -176,12 +334,27 @@ def compute(
         patient_months=patient_months,
         packs=packs,
         net_price_per_pack=net_price,
-        revenue=rev,
+        revenue=revenue_current,
         assumption_keys=sorted(values.keys()),
         not_defined=False,
         missing_inputs=[],
+        launch_year=launch_year,
+        horizon_start=horizon.start,
+        horizon_end=horizon.end,
+        revenue_by_year=revenue_by_year,
+        revenue_horizon_total=revenue_horizon_total,
+        view_note=view_note,
     )
-    return CalcResult(result=res, derived={"treated": Decimal(treated), "packs": packs, "revenue": rev})
+    return CalcResult(
+        result=res,
+        derived={
+            "treated": Decimal(treated),
+            "packs": packs,
+            "revenue": revenue_current,
+            "revenue_horizon_total": revenue_horizon_total,
+            "launch_year": Decimal(launch_year),
+        },
+    )
 
 
 def round_packs_up_for_patient(daily_dose_units: Decimal, days: int, units_per_pack: int) -> int:

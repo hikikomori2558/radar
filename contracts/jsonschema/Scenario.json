@@ -2,7 +2,7 @@
   "$defs": {
     "Override": {
       "additionalProperties": false,
-      "description": "Одна правка исходных условий для пересчёта (КС слайд 13: сменить цену/долю/год).",
+      "description": "Одна правка исходных условий (КС слайд 13).\n\nСемантика v2 (F3.2): scenario=None → заменяет low=base=high (действует во\nвсех сценариях); scenario=X → заменяет только значение колонки X.",
       "properties": {
         "key": {
           "title": "Key",
@@ -39,10 +39,11 @@
       "type": "object"
     },
     "ScenarioKind": {
+      "description": "Имена сценариев v2 — по ИСХОДУ (F3.1). Ключи low/high в конфиге остаются\nдиапазоном значений, не исходом.",
       "enum": [
-        "low",
+        "pessimistic",
         "base",
-        "high"
+        "optimistic"
       ],
       "title": "ScenarioKind",
       "type": "string"
@@ -50,7 +51,7 @@
   },
   "$id": "https://radar.local/jsonschema/Scenario.json",
   "additionalProperties": false,
-  "description": "Сценарий low/base/high по цене, доле назначений, доступу, длительности, году выхода.",
+  "description": "Сценарий: согласованный набор колонок допущений (F3.1).",
   "properties": {
     "kind": {
       "$ref": "#/$defs/ScenarioKind"

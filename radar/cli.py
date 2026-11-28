@@ -203,7 +203,7 @@ def recalc(overrides: list[str] = typer.Argument(help="key=value, напр. pric
     """Пересчёт при изменении исходных условий + diff + пороги (объяснение без LLM)."""
     from contracts.calc import Override
 
-    from radar.calc.inputs import load_assumptions, load_thresholds
+    from radar.calc.inputs import load_assumptions, load_calc_config, load_thresholds
     from radar.calc.recalc import recalc
     from radar.paths import config_dir
 
@@ -221,6 +221,7 @@ def recalc(overrides: list[str] = typer.Argument(help="key=value, напр. pric
         view_before=DemandViewKind.COHORT,
         view_after=DemandViewKind.COHORT,
         thresholds=load_thresholds(config_dir() / "calc_defaults.yml"),
+        config=load_calc_config(config_dir() / "calc_defaults.yml"),
     )
     typer.echo(f"выручка: {out.before.result.revenue} → {out.after.result.revenue} ₽ (без LLM)")
     typer.echo(f"объяснение: {out.explanation}")

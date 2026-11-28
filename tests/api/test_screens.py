@@ -56,4 +56,11 @@ def _recalc_out() -> RecalcOutput:
         view_before=DemandViewKind.COHORT,
         view_after=DemandViewKind.COHORT,
         thresholds=load_thresholds("config/calc_defaults.yml"),
+        config={
+            "horizon_start": 2028,
+            "horizon_end": 2030,
+            "view_year": 2028,
+            "ramp_months": 6,
+            "survival_kind": "fixed",
+        },
     )

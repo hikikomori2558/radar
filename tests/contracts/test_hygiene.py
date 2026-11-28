@@ -103,6 +103,7 @@ def test_fact_source_empty_rejected() -> None:
             low=Decimal(1),
             base=Decimal(2),
             high=Decimal(3),
+            favorable="up",
             source="   ",
             as_of=date(2026, 1, 1),
             note="",

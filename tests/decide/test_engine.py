@@ -28,6 +28,12 @@ def demand(treated: int = 120, revenue: str = "28800000") -> DemandResult:
         net_price_per_pack=Decimal("40000"),
         revenue=Decimal(revenue),
         assumption_keys=["price_per_pack"],
+        launch_year=2028,
+        horizon_start=2028,
+        horizon_end=2030,
+        revenue_by_year={2028: Decimal(revenue), 2029: Decimal(revenue), 2030: Decimal(revenue)},
+        revenue_horizon_total=Decimal(revenue) * 3,
+        view_note="",
     )
 
 

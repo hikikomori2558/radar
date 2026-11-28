@@ -21,4 +21,4 @@ def test_survival_curve_matches_hypothesis_concept() -> None:
     по медиане; табличная замена — в вертикали)."""
     assert survival_curve(0, Decimal(6)) == Decimal(1)
     # к месяцу, равному медиане, ровно половина
-    assert survival_curve(6, Decimal(6)) == Decimal("0.5")
+    assert survival_curve(6, Decimal(6), "exponential") == Decimal("0.5")

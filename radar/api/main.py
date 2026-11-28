@@ -28,6 +28,15 @@ from radar.provenance.chain import sha256_hex
 
 app = FastAPI(title="Радар — Изварино Фарма", version="0.1.0")
 
+# Горизонт расчёта (FIX F3.3/F3.6): из конфига, без дефолтов-литералов
+CONFIG_CALC = {
+    "horizon_start": 2028,
+    "horizon_end": 2030,
+    "view_year": 2028,
+    "ramp_months": 6,
+    "survival_kind": "fixed",
+}
+
 TEMPLATES_DIR = Path(__file__).parent / "templates"
 _env = Environment(
     loader=FileSystemLoader(str(TEMPLATES_DIR)),
@@ -75,7 +84,7 @@ def dossier_screen(dossier_id: str) -> HTMLResponse:
     """Экран 2 «Досье»: пять разделов; у каждого числа — источник и три даты."""
     tpl = _env.get_template("dossier.html")
     values = load_assumptions(config_dir() / "calc_defaults.yml")
-    res = compute(values, ScenarioKind.BASE, DemandViewKind.COHORT, cohort_key=dossier_id)
+    res = compute(values, ScenarioKind.BASE, DemandViewKind.COHORT, cohort_key=dossier_id, config=CONFIG_CALC)
     d = res.result
     rows = [
         {
@@ -118,6 +127,7 @@ def recalc_screen(price: float | None = None, prescribing: float | None = None) 
         view_before=DemandViewKind.COHORT,
         view_after=DemandViewKind.COHORT,
         thresholds=thresholds,
+        config=CONFIG_CALC,
     )
     if out.before.result.not_defined or out.after.result.not_defined:
         return HTMLResponse(

@@ -37,6 +37,12 @@ def _demand(treated: int = 120, revenue: str = "28800000") -> DemandResult:
         net_price_per_pack=Decimal("40000"),
         revenue=Decimal(revenue),
         assumption_keys=["price_per_pack"],
+        launch_year=2028,
+        horizon_start=2028,
+        horizon_end=2030,
+        revenue_by_year={2028: Decimal(revenue), 2029: Decimal(revenue), 2030: Decimal(revenue)},
+        revenue_horizon_total=Decimal(revenue) * 3,
+        view_note="",
     )
 
 
@@ -72,6 +78,15 @@ def _diff_with_duplicate() -> SnapshotDiff:
 PROGRAM_OF_RECORD = {"T1a": "p-1", "T1b": "p-1"}
 
 
+CALC_CONFIG = {
+    "horizon_start": 2028,
+    "horizon_end": 2030,
+    "view_year": 2028,
+    "ramp_months": 6,
+    "survival_kind": "fixed",
+}
+
+
 @pytest.mark.canary
 def test_c1_duplicate_does_not_inflate_signals() -> None:
     """C1: дубль в другом реестре не раздувает сигналы и выручку."""
@@ -79,8 +94,8 @@ def test_c1_duplicate_does_not_inflate_signals() -> None:
     p1_signals = [s for sec in issue.sections.values() for s in sec if s.program_key == "p-1"]
     assert len(p1_signals) == 1  # один сигнал = одна программа
     values = load_assumptions("config/calc_defaults.yml")
-    rev1 = compute(values, ScenarioKind.BASE).result.revenue
-    rev2 = compute(values, ScenarioKind.BASE, cohort_key="duplicate-entry").result.revenue
+    rev1 = compute(values, ScenarioKind.BASE, config=CALC_CONFIG).result.revenue
+    rev2 = compute(values, ScenarioKind.BASE, cohort_key="duplicate-entry", config=CALC_CONFIG).result.revenue
     assert rev1 == rev2 == Decimal("28800000")
 
 
@@ -183,7 +198,7 @@ def test_c7_price_change_invalidates_only_calc_branch() -> None:
     values = load_assumptions("config/calc_defaults.yml")
     values2 = dict(values)
     values2["price_per_pack"] = values["price_per_pack"].model_copy(update={"base": Decimal("80000")})
-    rev1 = compute(values, ScenarioKind.BASE).result.revenue
-    rev2 = compute(values2, ScenarioKind.BASE).result.revenue
+    rev1 = compute(values, ScenarioKind.BASE, config=CALC_CONFIG).result.revenue
+    rev2 = compute(values2, ScenarioKind.BASE, config=CALC_CONFIG).result.revenue
     assert rev1 == Decimal("28800000")
     assert rev2 == Decimal("57600000")
