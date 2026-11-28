@@ -1,0 +1,83 @@
+"""Тесты шагов DAG по отдельности (FIX F1.1): реальные модули и честные stub-статусы.
+
+Проверяют контракт шага: вход — артефакты прямых зависимостей, выход — канонический
+JSON со `stage`. Полный прогон — tests/e2e/test_pipeline.py.
+"""
+
+from __future__ import annotations
+
+import json
+from decimal import Decimal
+from pathlib import Path
+
+import pytest
+from radar.ingest.fixtures import SNAPSHOT_A, SNAPSHOT_B, snapshot_a, snapshot_b
+from radar.ingest.loader import write_snapshot
+from radar.pipeline_steps import STEPS, StepContext
+
+
+@pytest.fixture
+def ctx(tmp_path: Path) -> StepContext:
+    write_snapshot(tmp_path / SNAPSHOT_A, *snapshot_a())
+    write_snapshot(tmp_path / SNAPSHOT_B, *snapshot_b())
+    cfg = Path("config/calc_defaults.yml").resolve()
+    return StepContext(
+        from_dir=str(tmp_path / SNAPSHOT_A),
+        to_dir=str(tmp_path / SNAPSHOT_B),
+        assumptions_path=str(cfg),
+        reference_dir=str(Path("data/reference").resolve()),
+        calc_config={
+            "horizon_start": 2028,
+            "horizon_end": 2030,
+            "view_year": 2028,
+            "ramp_months": 6,
+            "survival_kind": "fixed",
+        },
+    )
+
+
+def test_ingest_normalize_resolve_real(ctx: StepContext) -> None:
+    ingest = json.loads(STEPS["ingest"]({}, ctx))
+    assert ingest["stage"] == "real"
+    assert ingest["to"]["records"] and ingest["from"]["records"]
+
+    normalize = json.loads(STEPS["normalize"]({"ingest": ingest}, ctx))
+    assert normalize["stage"] == "real"
+    assert all(payload["kind"] for payload in normalize["to"].values())
+
+    resolve = json.loads(STEPS["resolve"]({"normalize": normalize}, ctx))
+    assert resolve["stage"] == "real"
+    assert resolve["trial_key"] and resolve["program_key"]
+    assert resolve["rights_status"] == "unknown"  # права — Волна 3, честно
+
+
+def test_calc_three_scenarios_distinct(ctx: StepContext) -> None:
+    calc = json.loads(STEPS["calc"]({}, ctx))
+    assert calc["stage"] == "real"
+    revenues = {name: calc["scenarios"][name]["revenue"] for name in ("pessimistic", "base", "optimistic")}
+    assert len(set(revenues.values())) == 3  # сценарии по исходу, не копии
+
+
+def test_decide_uses_resolve_and_calc(ctx: StepContext) -> None:
+    ingest = json.loads(STEPS["ingest"]({}, ctx))
+    normalize = json.loads(STEPS["normalize"]({"ingest": ingest}, ctx))
+    resolve = json.loads(STEPS["resolve"]({"normalize": normalize}, ctx))
+    calc = json.loads(STEPS["calc"]({}, ctx))
+    evidence = json.loads(STEPS["evidence"]({}, ctx))
+    decide = json.loads(STEPS["decide"]({"calc": calc, "resolve": resolve, "evidence": evidence}, ctx))
+    decision = decide["decision"]
+    assert decide["stage"] == "real"
+    assert decision["program_key"] in decide["program_keys"]  # ключ из резолва, не литерал
+    assert decision["program_key"] == max(decide["program_keys"], key=decide["program_keys"].get)
+    facts = decision["facts"]
+    pess = Decimal(facts["revenue_pessimistic"])
+    base = Decimal(facts["revenue_base"])
+    opt = Decimal(facts["revenue_optimistic"])
+    assert pess < base < opt  # сценарии по исходу, числа из calc (Decimal, не строки)
+
+
+def test_stub_steps_are_explicit(ctx: StepContext) -> None:
+    for name in ("cohort", "evidence", "competitors", "issue", "dossier"):
+        payload = json.loads(STEPS[name]({}, ctx))
+        assert payload["stage"] == "stub"
+        assert payload["reason"]  # причина видна, не молчаливая пустота

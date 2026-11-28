@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import subprocess
 import time
 from collections.abc import Callable
@@ -57,9 +58,10 @@ def git_sha(repo_root: Path | None = None) -> str:
 
 
 def file_sha256(path: Path) -> str | None:
+    """sha256 файла по БАЙТАМ (PDF-кейс — бинарный, читать как текст нельзя)."""
     if not path.exists():
         return None
-    return sha256_hex(path.read_text(encoding="utf-8"))
+    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def document_hashes(repo_root: Path) -> dict[str, str]:

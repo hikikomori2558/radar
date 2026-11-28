@@ -147,14 +147,17 @@ def test_c3_future_ingest_filtered() -> None:
 @pytest.mark.canary
 def test_c4_negative_outcome_lowers_priority() -> None:
     """C4: терминация/отзыв строго понижают приоритет с записью причины."""
+    dem = _demand()
+    revs = {"pessimistic": dem.revenue / 2, "base": dem.revenue, "optimistic": dem.revenue * 2}
     good = decide(
         DecisionInput(
             program_key="p-1",
             cohort_key="c1",
-            demand=_demand(),
+            demand=dem,
             evidence_comparable="yes",
             evidence_grade="A",
             rights_status=RightsStatus.KNOWN,
+            scenario_revenues=revs,
         ),
         RULES,
     )
@@ -166,6 +169,7 @@ def test_c4_negative_outcome_lowers_priority() -> None:
             evidence_comparable="yes",
             evidence_grade="A",
             rights_status=RightsStatus.KNOWN,
+            scenario_revenues=revs,
             reg_event_negative="terminated",
         ),
         RULES,

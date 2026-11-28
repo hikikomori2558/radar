@@ -11,10 +11,14 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
+from radar.paths import data_dir
 from radar.provenance.atomic import atomic_write_text
 from radar.provenance.chain import sha256_hex
 
-ARTIFACTS_DIR = Path("data/artifacts")
+
+def artifacts_dir() -> Path:
+    """data/artifacts от корня проекта (FIX F0.3: без зависимости от cwd)."""
+    return data_dir() / "artifacts"
 
 
 @dataclass(frozen=True)
@@ -35,7 +39,7 @@ def cache_key(step_name: str, code_version: str, config_hash: str, input_hashes:
 
 
 def artifact_path(key: str) -> Path:
-    return ARTIFACTS_DIR / f"artifact-{key}.json"
+    return artifacts_dir() / f"artifact-{key}.json"
 
 
 def store_artifact(key: str, content: str, step_name: str) -> ArtifactRef:

@@ -67,22 +67,35 @@ class StepNode:
     depends_on: tuple[str, ...]
 
 
+# Зависимости шагов (единственный источник правды для графа; топосорт и кэш — отсюда).
+# decide зависит от resolve: program_key и права (права — Волна 3) берутся из резолва,
+# а не из литералов; F5-C расширит набор (cohort/evidence/competitors).
+DEPS: dict[str, tuple[str, ...]] = {
+    "ingest": (),
+    "normalize": ("ingest",),
+    "resolve": ("normalize",),
+    "cohort": ("resolve",),
+    "evidence": ("cohort",),
+    "competitors": ("evidence",),
+    "calc": ("evidence", "competitors"),
+    "decide": ("calc", "resolve", "evidence"),
+    "issue": ("decide",),
+    "dossier": ("decide",),
+    "verify_chain": ("ingest",),
+    "eval": ("dossier",),
+}
+
+
+def dependencies(name: str) -> tuple[str, ...]:
+    """Прямые зависимости шага (для StepContext.upstream и ключа кэша)."""
+    if name not in DEPS:
+        raise ValueError(f"неизвестный шаг DAG: {name}")
+    return DEPS[name]
+
+
 def topological_order(steps: list[str]) -> list[str]:
     """Стабильная топологическая сортировка подграфа шагов (детерминизм П9)."""
-    deps: dict[str, tuple[str, ...]] = {
-        "ingest": (),
-        "normalize": ("ingest",),
-        "resolve": ("normalize",),
-        "cohort": ("resolve",),
-        "evidence": ("cohort",),
-        "competitors": ("evidence",),
-        "calc": ("evidence", "competitors"),
-        "decide": ("calc",),
-        "issue": ("decide",),
-        "dossier": ("decide",),
-        "verify_chain": ("ingest",),
-        "eval": ("dossier",),
-    }
+    deps = DEPS
     unknown = [s for s in steps if s not in deps]
     if unknown:
         raise ValueError(f"шаги вне DAG: {unknown}")
