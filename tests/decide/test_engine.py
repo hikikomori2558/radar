@@ -130,8 +130,7 @@ def test_watch_with_weak_evidence() -> None:
 def test_below_floors_deprioritize() -> None:
     """F5.13: «ниже минимума» → DEPRIORITIZE (семантика FIX)."""
     d = decide(inp(demand_obj=demand(treated=50, revenue="3000000")), RULES)
-    assert d.action is RecommendationAction.DEPRIORITIZE
-    assert "R-below-floors" in d.triggered_rule_ids
+    assert d.action is RecommendationAction.DEPRIORITIZE and "R-below-floors" in d.triggered_rule_ids
 
 
 def test_high_pressure_watches() -> None:
