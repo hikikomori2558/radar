@@ -82,8 +82,9 @@ def test_normalize_keeps_v2_payload_fields(v2_record: SourceRecord) -> None:
     assert rec.fields["interventions"][0]["name"] == "ZX-1042"
     assert rec.fields["start_date"] == "2026-03-01"
     assert rec.fields["primary_endpoints"][0]["measure"] == "Progression-free survival"
-    assert "status" not in rec.unknown_fields
-    assert "enrollment" not in rec.unknown_fields
+    assert rec.field_statuses["status"] == "known"
+    assert rec.field_statuses["enrollment"] == "known"
+    assert rec.field_statuses["phase"] == "known"  # список [PHASE1, PHASE2] → phase1_2
 
 
 def test_scalar_wrapped_for_many_field() -> None:

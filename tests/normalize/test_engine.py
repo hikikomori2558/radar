@@ -89,3 +89,52 @@ def test_tables_exist_for_all_trial_sources() -> None:
     for src in ("ctgov", "jrct", "jprn", "cde", "chictr"):
         assert src in load_table("phase"), src
         assert src in load_table("status"), src
+
+
+def test_v2_phase_list_to_combined_code() -> None:
+    """F8.2: список фаз API v2 → совмещённый код по набору (не строка списка)."""
+    tables = {"phase": load_table("phase")}
+    assert normalize_phase(["PHASE1", "PHASE2"], "ctgov", tables, _log()) == ("phase1_2", False)
+    assert normalize_phase(["PHASE2", "PHASE3"], "ctgov", tables, _log()) == ("phase2_3", False)
+    assert normalize_phase(["PHASE3"], "ctgov", tables, _log()) == ("phase3", False)
+    # неизвестная комбинация — UNKNOWN, а не догадка
+    v, unknown = normalize_phase(["PHASE1", "PHASE3"], "ctgov", tables, _log())
+    assert v is None and unknown
+
+
+def test_v2_status_enums_with_underscores() -> None:
+    """F8.2: ACTIVE_NOT_RECRUITING и подобные enums v2 распознаются."""
+    tables = {"status": load_table("status")}
+    assert normalize_status("ACTIVE_NOT_RECRUITING", "ctgov", tables, _log())[0] == "active"
+    assert normalize_status("NOT_YET_RECRUITING", "ctgov", tables, _log())[0] == "planned"
+    assert normalize_status("ENROLLING_BY_INVITATION", "ctgov", tables, _log())[0] == "recruiting"
+
+
+def test_vocabulary_carries_verified_and_source_ref() -> None:
+    """F8.2: словарь знает, проверен ли он и по какому источнику."""
+    from radar.normalize.engine import load_vocabularies
+
+    vocab = load_vocabularies("phase")["ctgov"]
+    assert vocab.verified is False  # живой API не проверялся
+    assert vocab.source_ref and "CT.gov" in vocab.source_ref
+
+
+def test_nfkc_normalizes_fullwidth_text() -> None:
+    """F8.2: NFKC — полноширинные формы приводятся к обычным (ＺＸ－１０４２ → ZX-1042)."""
+    rec = normalize_record(
+        {
+            "record_id": "X",
+            "source_id": "ctgov",
+            "kind": "trial",
+            "title": "ＺＸ－１０４２ ｔｒｉａｌ",
+            "phase": "2",
+            "status": "recruiting",
+            "enrollment": 10,
+        }
+    )
+    assert "Ｚ" not in rec.fields["title"]
+    assert "zx" in rec.fields["title_norm"]
+    assert rec.field_statuses["title"] == "known"
+    assert rec.field_statuses["sponsor"] == "unknown"  # поля нет — честный UNKNOWN
+    assert rec.vocabulary_refs["phase"]
+    assert "phase" in rec.vocabulary_unverified

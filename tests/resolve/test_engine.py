@@ -130,7 +130,7 @@ def test_veto_blocks_id_link_when_phase_conflicts(tmp_path: Path) -> None:
                 "conditions": ["mCRPC"],
                 "enrollment": None,
             },
-            unknown_fields=[],
+            field_statuses={},
             rule_log=None,
             provenance={},
         )
@@ -163,7 +163,7 @@ def test_veto_blocks_net_candidate_but_not_id_link() -> None:
                 "conditions": ["mCRPC"],
                 "enrollment": None,
             },
-            unknown_fields=[],
+            field_statuses={},
             rule_log=None,
             provenance={},
         )

@@ -172,3 +172,28 @@ def test_price_change_invalidates_only_calc_branch(snapshots: Path, tmp_path: Pa
         assert base.artifacts[unchanged] == alt.artifacts[unchanged]
     for changed_step in ("calc", "decide"):
         assert base.artifacts[changed_step] != alt.artifacts[changed_step]
+
+
+def test_unknown_vocabulary_log_written(snapshots: Path, tmp_path: Path) -> None:
+    """F8.2: незнакомое значение словаря попадает в журнал прогона, а не теряется."""
+    from radar.ingest.fixtures import snapshot_b
+
+    manifest, records = snapshot_b()
+    mutated = []
+    for rec in records:
+        adjusted = rec
+        if rec.record_id == "T3a":
+            adjusted = rec.model_copy(update={"payload": {**rec.payload, "Phase": "phase 9"}})
+        mutated.append(adjusted)
+    alt_root = tmp_path / "alt"
+    write_snapshot(alt_root / SNAPSHOT_B, manifest, mutated)
+    res = run_pipeline(
+        snapshots / SNAPSHOT_A,
+        alt_root / SNAPSHOT_B,
+        out_dir=tmp_path / "run",
+        chain=HashChain(tmp_path / "c.jsonl"),
+        run_id="unk-1",
+    )
+    log_path = Path(res.out_dir) / "unknown_vocabulary.jsonl"
+    entries = [json.loads(line) for line in log_path.read_text(encoding="utf-8").splitlines()]
+    assert any(e["record_id"] == "T3a" and "phase" in e["field"] for e in entries)
