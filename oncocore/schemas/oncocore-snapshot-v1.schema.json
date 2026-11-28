@@ -51,8 +51,8 @@
     },
     "biomarkers": {
       "type": "array",
-      "description": "Зарезервировано (фаза P4): prevalence-справочники. Пока отсутствует или пусто.",
-      "items": { "type": "object" },
+      "description": "P4: prevalence-справочники (источник: backend/assets/biomarker_prevalence_ru.json). placeholder-записи не несут значения.",
+      "items": { "$ref": "#/$defs/biomarkerEntry" },
       "default": []
     },
     "lexicon_drafts": {
@@ -147,6 +147,42 @@
           "items": { "$ref": "#/$defs/fact" },
           "minItems": 1
         }
+      }
+    },
+    "biomarkerEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["biomarker_code", "cancer_type", "status", "source"],
+      "allOf": [
+        {
+          "if": { "properties": { "status": { "const": "placeholder" } } },
+          "then": { "not": { "required": ["value"] } }
+        },
+        {
+          "if": { "properties": { "status": { "const": "known" } } },
+          "then": { "required": ["value", "n"] }
+        }
+      ],
+      "properties": {
+        "biomarker_code": { "enum": ["msi_h", "tmb_h", "hrd", "egfr_mut",
+                                     "alk_fusion", "her2_amp", "kras_g12c", "other"] },
+        "cancer_type": { "type": "string", "minLength": 2 },
+        "value": { "type": "number", "minimum": 0, "maximum": 100 },
+        "unit": { "const": "%" },
+        "n": { "type": "integer", "minimum": 0 },
+        "status": { "enum": ["known", "placeholder"] },
+        "source": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["citation"],
+          "properties": {
+            "citation":   { "type": "string", "minLength": 4 },
+            "url":        { "type": "string" },
+            "year":       { "type": "integer", "minimum": 1990, "maximum": 2100 },
+            "population": { "type": "string" }
+          }
+        },
+        "note": { "type": "string" }
       }
     },
     "resistanceRule": {

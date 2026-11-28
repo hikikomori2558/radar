@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "oncocore://schemas/biomarker-prevalence-v1.schema.json",
+  "title": "OncoCore prevalence-справочник (P4) — вход снапшот-фабрики",
+  "description": "Доли биомаркеров по нозологиям для расчёта потребности радара.\nЖЁСТКОЕ ПРАВИЛО радара (МП §0): цифра без источника — критичный дефект.\nstatus=placeholder ОБЯЗАН быть без value (только пометка TODO_HUMAN);\nstatus=known обязан нести value+n+source.citation.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "entries"],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "entries": { "type": "array", "items": { "$ref": "#/$defs/entry" } }
+  },
+  "$defs": {
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["citation"],
+      "properties": {
+        "citation":   { "type": "string", "minLength": 4 },
+        "url":        { "type": "string" },
+        "year":       { "type": "integer", "minimum": 1990, "maximum": 2100 },
+        "population": { "type": "string" }
+      }
+    },
+    "entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["biomarker_code", "cancer_type", "status", "source"],
+      "allOf": [
+        {
+          "if": { "properties": { "status": { "const": "placeholder" } } },
+          "then": { "not": { "required": ["value"] } }
+        },
+        {
+          "if": { "properties": { "status": { "const": "known" } } },
+          "then": { "required": ["value", "n"] }
+        }
+      ],
+      "properties": {
+        "biomarker_code": { "enum": ["msi_h", "tmb_h", "hrd", "egfr_mut",
+                                     "alk_fusion", "her2_amp", "kras_g12c", "other"] },
+        "cancer_type": { "type": "string", "minLength": 2 },
+        "value": { "type": "number", "minimum": 0, "maximum": 100 },
+        "unit": { "const": "%" },
+        "n": { "type": "integer", "minimum": 0 },
+        "status": { "enum": ["known", "placeholder"] },
+        "source": { "$ref": "#/$defs/source" },
+        "note": { "type": "string" }
+      }
+    }
+  }
+}

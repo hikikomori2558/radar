@@ -1,0 +1,16 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "oncocore-facts"
+version = "1.0.0"
+description = "RADAR plugin: офлайн-факты мишеней из снапшота знаний OncoCore (ADR-0012). Без сети, без тяжёлых зависимостей."
+requires-python = ">=3.11"
+dependencies = []
+
+[project.entry-points."radar.plugins"]
+oncocore = "oncocore_facts.plugin:OncoCoreEnricher"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/oncocore_facts"]

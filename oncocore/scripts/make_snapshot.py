@@ -207,6 +207,8 @@ def main() -> None:
     ap.add_argument("--genes", default=None,
                     help="запятая-список символов; default: вся KB")
     ap.add_argument("--pretty", action="store_true")
+    ap.add_argument("--prevalence", default=None,
+                    help="путь к biomarker_prevalence_ru.json (default: backend/assets/…)")
     args = ap.parse_args()
 
     now_dt = datetime.fromisoformat(args.now) if args.now \
@@ -237,6 +239,26 @@ def main() -> None:
 
     rules = build_resistance_rules(guideline)
     rule_idx = gene_rules_index(rules)
+
+    prevalence_path = Path(args.prevalence) if args.prevalence \
+        else PROJECT_ROOT / "backend" / "assets" / "biomarker_prevalence_ru.json"
+    biomarkers: list[dict] = []
+    if prevalence_path.exists():
+        pdata = json.loads(prevalence_path.read_text(encoding="utf-8"))
+        if pdata.get("schema_version") != "1.0":
+            print(f"prevalence: schema_version != 1.0 — раздел пропущен",
+                  file=sys.stderr)
+        else:
+            for e in pdata.get("entries", []):
+                if e.get("status") == "placeholder" and e.get("value") is not None:
+                    print(f"prevalence: placeholder с value отброшен "
+                          f"({e.get('biomarker_code')}/{e.get('cancer_type')})",
+                          file=sys.stderr)
+                    continue
+                biomarkers.append(e)
+            biomarkers.sort(key=canonical)
+            input_hashes["kb_assets:biomarker_prevalence_ru.json"] = \
+                sha256_file(prevalence_path)
     structures_dir = Path(args.structures_dir) if hasattr(args, "structures_dir") \
         else STRUCTURES_DIR
 
@@ -268,7 +290,7 @@ def main() -> None:
         },
         "targets": targets,
         "resistance_rules": rules,
-        "biomarkers": [],
+        "biomarkers": biomarkers,
         "lexicon_drafts": [],
         "counts": {},
     }
