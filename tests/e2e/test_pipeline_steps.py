@@ -52,8 +52,10 @@ def test_ingest_normalize_resolve_real(ctx: StepContext) -> None:
 
 
 def test_calc_three_scenarios_distinct(ctx: StepContext) -> None:
-    calc = json.loads(STEPS["calc"]({}, ctx))
+    cohort_stub = {"eligible": None, "eligible_source": "assumption"}
+    calc = json.loads(STEPS["calc"]({"cohort": cohort_stub}, ctx))
     assert calc["stage"] == "real"
+    assert calc["eligible_source"] == "assumption"
     revenues = {name: calc["scenarios"][name]["revenue"] for name in ("pessimistic", "base", "optimistic")}
     assert len(set(revenues.values())) == 3  # сценарии по исходу, не копии
 
@@ -62,7 +64,8 @@ def test_decide_uses_resolve_and_calc(ctx: StepContext) -> None:
     ingest = json.loads(STEPS["ingest"]({}, ctx))
     normalize = json.loads(STEPS["normalize"]({"ingest": ingest}, ctx))
     resolve = json.loads(STEPS["resolve"]({"normalize": normalize}, ctx))
-    calc = json.loads(STEPS["calc"]({}, ctx))
+    cohort = json.loads(STEPS["cohort"]({"resolve": resolve, "normalize": normalize}, ctx))
+    calc = json.loads(STEPS["calc"]({"cohort": cohort}, ctx))
     cohort = json.loads(STEPS["cohort"]({"resolve": resolve, "normalize": normalize}, ctx))
     evidence = json.loads(STEPS["evidence"]({"cohort": cohort, "normalize": normalize, "resolve": resolve}, ctx))
     competitors = json.loads(STEPS["competitors"]({"cohort": cohort, "normalize": normalize, "resolve": resolve}, ctx))

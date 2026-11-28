@@ -84,6 +84,15 @@ MUTATIONS: dict[str, Mutation] = {
             wave=2,
         ),
         Mutation(
+            mutation_id="f6-regex-merge",
+            issue="F6.1 (стоп-лист: PSA-50/ASCO-2025 не молекулы)",
+            file="radar/resolve/stoplist.py",
+            old="return not any(pattern.match(candidate) for pattern in STOPLIST_PATTERNS)",
+            new="return True",
+            test="tests/resolve/test_engine.py::test_stoplist_codes_are_not_molecules",
+            wave=3,
+        ),
+        Mutation(
             mutation_id="f5-blocked-rights",
             issue="F5-C (BLOCKED-права в приоритет-блоке: без обхода → DEPRIORITIZE)",
             file="radar/decide/engine.py",

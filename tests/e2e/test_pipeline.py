@@ -264,7 +264,8 @@ def test_control_point_one_candidate_through_pipeline(snapshots: Path, tmp_path:
     assert cohort_payload["stage"] == "real"
     assert cohort_payload["source_record_id"]  # из какого текста извлекли — видно
     cohort = cohort_payload["cohort"]
-    assert cohort["cohort_key"] == f"c-{cohort_payload['primary_program']}"
+    # F6.5: cohort_key — по признакам когорты (два исследования одной когорты — один раз)
+    assert cohort["cohort_key"] == "c-" + "|".join(sorted(cohort_payload["cohort_features"]))
 
     evidence = res.step_outputs["evidence"]
     assert evidence["stage"] == "real"

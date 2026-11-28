@@ -101,21 +101,17 @@ def test_c1_duplicate_does_not_inflate_signals() -> None:
 
 @pytest.mark.canary
 def test_c2_nested_cohort_no_growth() -> None:
-    """C2: вложенная когорта не растит итог; дубль подгруппы — ошибка, не удвоение."""
-    from radar.cohort.algebra import CohortNode, disjoint_leaves
+    """C2: вложенная когорта не растит итог; дубль подгруппы — ошибка, не удвоение (F6.5)."""
+    from radar.cohort.algebra import CohortNode, SubgroupDecl, disjoint_leaves
 
     parent = CohortNode(name="mCRPC", features=frozenset({"mcrpc"}), population=1000)
-    res = disjoint_leaves(parent, [CohortNode(name="BRCA+", features=frozenset({"brca"}), population=200)])
+    sub = CohortNode(name="BRCA+", features=frozenset({"mcrpc", "brca"}), population=200)
+    decl = SubgroupDecl(node=sub, relation="mutually_exclusive_with")
+    res = disjoint_leaves(parent, [sub], [decl])
     assert res.leaves_total is not None
     assert res.leaves_total <= 1000
     with pytest.raises(ValueError, match="дублируется"):
-        disjoint_leaves(
-            parent,
-            [
-                CohortNode(name="BRCA+", features=frozenset({"brca"}), population=200),
-                CohortNode(name="BRCA+", features=frozenset({"brca"}), population=200),  # дубль записи
-            ],
-        )
+        disjoint_leaves(parent, [sub, sub], [decl, decl])
 
 
 @pytest.mark.canary

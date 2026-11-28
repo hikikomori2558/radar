@@ -84,10 +84,11 @@ def step_normalize(deps: dict[str, Any], _ctx: StepContext) -> str:
     return canonical_json(payload)
 
 
-def step_resolve(deps: dict[str, Any], _ctx: StepContext) -> str:
+def step_resolve(deps: dict[str, Any], ctx: StepContext) -> str:
     """S2: entity resolution (реальный resolve, rule-only) по целевому снимку."""
     from radar.normalize.engine import NormalizedRecord, RuleLog
     from radar.resolve.engine import resolve
+    from radar.resolve.molecules import MoleculeIndex
 
     normalized = {
         rid: NormalizedRecord(
@@ -103,12 +104,16 @@ def step_resolve(deps: dict[str, Any], _ctx: StepContext) -> str:
         )
         for rid, payload in sorted(deps["normalize"]["to"].items())
     }
-    res = resolve(normalized)
+    res = resolve(normalized, molecule_index=MoleculeIndex.load(ctx.reference_dir))
+    trials_total = max(len(res.trial_key), 1)
     payload = {
         "trial_key": res.trial_key,
         "clusters": res.clusters,
         "program_key": res.program_key,
         "mol_id": res.mol_id,
+        "unresolved": res.unresolved,
+        "share_unresolved": round(len(res.unresolved) / trials_total, 4),
+        "trial_key_history": res.trial_key_history,
         "review_queue": [{"a": i.a, "b": i.b, "reason": i.reason} for i in res.review_queue],
         "edges": [{"a": e.a, "b": e.b, "rule_id": e.rule_id} for e in res.edges],
         # права — Волна 3 (F8.3, reference/patents.csv); до тех пор честно unknown
@@ -119,17 +124,32 @@ def step_resolve(deps: dict[str, Any], _ctx: StepContext) -> str:
 
 
 def step_calc(deps: dict[str, Any], ctx: StepContext) -> str:
-    """S7: расчёт по трём сценариям (реальный engine v2)."""
+    """S7: расчёт по трём сценариям (реальный engine v2); eligible — из листьев (F3.8)."""
     from contracts.calc import DemandViewKind, ScenarioKind
 
     from radar.calc.engine import compute
     from radar.calc.inputs import load_assumptions
 
     values = load_assumptions(ctx.assumptions_path)
-    out: dict[str, Any] = {"scenarios": {}, "stage": "real"}
+    cohort = deps["cohort"]
+    eligible: int | None = cohort["eligible"]
+    upper = cohort["eligible_source"] == "leaves-upper"
+    out: dict[str, Any] = {
+        "scenarios": {},
+        "eligible_source": cohort["eligible_source"],
+        "stage": "real",
+    }
     for scenario in (ScenarioKind.PESSIMISTIC, ScenarioKind.BASE, ScenarioKind.OPTIMISTIC):
-        res = compute(values, scenario, DemandViewKind.COHORT, config=ctx.calc_config)
+        res = compute(
+            values,
+            scenario,
+            DemandViewKind.COHORT,
+            config=ctx.calc_config,
+            eligible_override=eligible,
+            eligible_is_upper_bound=upper,
+        )
         out["scenarios"][scenario.value] = json.loads(res.result.model_dump_json())
+        out["eligible_source"] = res.derived.get("eligible_source", out["eligible_source"])
     return canonical_json(out)
 
 
@@ -212,7 +232,7 @@ def _program_trials(
     ]
 
 
-def step_cohort(deps: dict[str, Any], _ctx: StepContext) -> str:
+def step_cohort(deps: dict[str, Any], ctx: StepContext) -> str:
     """S3: rule-LF извлечение когорты основной программы (F4).
 
     Текст критериев — самый длинный eligibility среди исследований программы
@@ -222,6 +242,7 @@ def step_cohort(deps: dict[str, Any], _ctx: StepContext) -> str:
     from contracts.base import Provenance
 
     from radar.cohort.extractor import extract_cohort
+    from radar.evidence.competitors import ReferenceUnavailableError
 
     resolve_payload = deps["resolve"]
     program = _primary_program(resolve_payload)
@@ -237,12 +258,59 @@ def step_cohort(deps: dict[str, Any], _ctx: StepContext) -> str:
         provenance=provenance,
         cohort_key_seed=program,
     )
+    # F6.5/F3.8: листья когорты + численности из справочника; cohort_key — по ПРИЗНАКАМ
+    # (два исследования одной когорты считаются один раз)
+    from radar.cohort.algebra import CohortNode, SubgroupDecl, disjoint_leaves, eligible_from_leaves
+    from radar.cohort.sizes import feature_key, load_relations, load_sizes, node_population
+
+    sizes = load_sizes(ctx.reference_dir)
+    features = frozenset(
+        str(field.value)
+        for field in (ex.cohort.disease_state, ex.cohort.metastasis, ex.cohort.hormone_sensitivity)
+        if field.status is not None and field.status.value == "known" and field.value
+    )
+    parent = CohortNode(name=program, features=features, population=node_population(features, sizes))
+    relations = []
+    try:
+        relations = load_relations(ctx.reference_dir)
+    except ReferenceUnavailableError:
+        relations = []  # объявления подгрупп не заданы → upper_bound (честно)
+    subgroup_nodes = [
+        CohortNode(
+            name=str(rel["subgroup"]),
+            features=frozenset({*features, str(rel["subgroup"])}),
+            population=node_population(frozenset({*features, str(rel["subgroup"])}), sizes),
+        )
+        for rel in relations
+        if rel.get("parent") == program or program in str(rel.get("parent", ""))
+    ]
+    declarations = [
+        SubgroupDecl(
+            node=node,
+            relation=str(rel["relation"]),
+            overlap_n=int(str(rel["overlap_n"])) if rel.get("overlap_n") is not None else None,
+        )
+        for node, rel in zip(subgroup_nodes, relations, strict=False)
+    ]
+    algebra = disjoint_leaves(parent, subgroup_nodes, declarations)
+    eligible_value, eligible_source = eligible_from_leaves(parent, subgroup_nodes, declarations)
+    cohort_doc = json.loads(ex.cohort.model_dump_json())
+    cohort_doc["cohort_key"] = "c-" + feature_key(features) if features else f"c-{program}"
     payload = {
         "stage": "real",
         "primary_program": program,
         "source_record_id": rid,
         "trial_keys": [resolve_payload["trial_key"].get(r, r) for r, _p in trials],
-        "cohort": json.loads(ex.cohort.model_dump_json()),
+        "cohort": cohort_doc,
+        "cohort_features": sorted(features),
+        "leaves": [
+            {"name": leaf.name, "features": sorted(leaf.features), "population": leaf.population}
+            for leaf in algebra.leaves
+        ],
+        "leaves_total": algebra.leaves_total,
+        "algebra_mode": algebra.mode,
+        "eligible": eligible_value,
+        "eligible_source": eligible_source,
         "spans": [span.__dict__ for span in ex.spans],
         "unknown_fields": ex.unknown_fields,
         "conflict_fields": ex.conflict_fields,

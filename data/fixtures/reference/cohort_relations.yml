@@ -1,0 +1,8 @@
+# Объявления отношений подгрупп (F6.5) — ДАННЫЕ. features — ключ поиска листа.
+relations:
+  - subgroup: "⊂BRCA+"
+    parent: mcrpc
+    relation: mutually_exclusive_with
+  - subgroup: "⊂HRR−"
+    parent: mcrpc
+    relation: mutually_exclusive_with

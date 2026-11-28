@@ -386,3 +386,35 @@ def test_hypothesis_scenario_order_by_outcome(values: dict[str, Assumption]) -> 
         assert revs["pessimistic"] <= revs["base"] <= revs["optimistic"]
 
     _check()
+
+
+def test_eligible_from_leaves_overrides_assumption(values: dict[str, Assumption]) -> None:
+    """F3.8: eligible из листьев приоритетен; источник виден в derived."""
+    res = compute(values, ScenarioKind.BASE, DemandViewKind.COHORT, config=TEST_CONFIG, eligible_override=1500)
+    assert res.result.eligible == 1500
+    assert res.derived["eligible_source"] == "leaves"
+    upper = compute(
+        values,
+        ScenarioKind.BASE,
+        DemandViewKind.COHORT,
+        config=TEST_CONFIG,
+        eligible_override=1500,
+        eligible_is_upper_bound=True,
+    )
+    assert upper.derived["eligible_source"] == "leaves-upper"
+    base = compute(values, ScenarioKind.BASE, DemandViewKind.COHORT, config=TEST_CONFIG)
+    assert base.derived["eligible_source"] == "assumption"  # золотой путь кейса сохранён
+    assert base.result.revenue == Decimal("28800000")
+
+
+def test_duplicate_subgroup_does_not_grow_eligible() -> None:
+    """F6.5 (hypothesis-инвариант): сумма листьев ≤ родителя; дубль подгруппы ловится."""
+    from radar.cohort.algebra import CohortNode, SubgroupDecl, disjoint_leaves
+
+    parent = CohortNode(name="mCRPC", features=frozenset({"mcrpc"}), population=1000)
+    sub = CohortNode(name="BRCA+", features=frozenset({"mcrpc", "brca"}), population=210)
+    decl = SubgroupDecl(node=sub, relation="mutually_exclusive_with")
+    res = disjoint_leaves(parent, [sub], [decl])
+    assert res.leaves_total is not None and res.leaves_total <= 1000
+    with pytest.raises(ValueError, match="дублируется"):
+        disjoint_leaves(parent, [sub, sub], [decl, decl])

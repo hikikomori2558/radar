@@ -182,7 +182,7 @@ def revenue(packs: Decimal, values: dict[str, Assumption], scenario: ScenarioKin
 @dataclass
 class CalcResult:
     result: DemandResult
-    derived: dict[str, Decimal]  # treated/packs/revenue/… для порогов и diff
+    derived: dict[str, Any]  # treated/packs/revenue/… + eligible_source (F3.8)
 
 
 class Horizon(BaseModel):
@@ -258,16 +258,20 @@ def _view_note(  # noqa: PLR0917 — подпись из данных расчё
     )
 
 
-def compute(
+def compute(  # noqa: PLR0917 — сигнатура расчёта: входы/сценарий/представление/конфиг/листья
     values: dict[str, Assumption],
     scenario: ScenarioKind,
     view: DemandViewKind = DemandViewKind.COHORT,
     cohort_key: str = "cohort",
     config: dict[str, Any] | None = None,
+    eligible_override: int | None = None,
+    eligible_is_upper_bound: bool = False,
 ) -> CalcResult:
     """Полный расчёт по одному сценарию и представлению. Чистая функция.
 
     Нет входов → not_defined=True + missing_inputs (МП §S4: «не определено», не 0).
+    F3.8: eligible_override (из листьев алгебры когорт) приоритетнее Assumption;
+    источник фиксируется в derived["eligible_source"] = leaves|leaves-upper|assumption.
     """
     cfg = CalcConfig.from_mapping(config or {})
     missing = missing_assumptions(values)
@@ -297,6 +301,11 @@ def compute(
         return CalcResult(result=res, derived={})
 
     eligible, access, prescribing, treated = funnel(values, scenario)
+    eligible_source = "assumption"
+    if eligible_override is not None and eligible_override >= 0:
+        eligible = eligible_override
+        treated = int((Decimal(eligible_override) * access * prescribing).to_integral_value(rounding=ROUND_FLOOR))
+        eligible_source = "leaves-upper" if eligible_is_upper_bound else "leaves"
     months = _dec(scenario, "therapy_months", values)
     launch_year = int(_dec(scenario, "launch_year", values))
     horizon = cfg.horizon
@@ -370,6 +379,7 @@ def compute(
             "revenue": revenue_current,
             "revenue_horizon_total": revenue_horizon_total,
             "launch_year": Decimal(launch_year),
+            "eligible_source": eligible_source,  # F3.8: leaves | leaves-upper | assumption
         },
     )
 
