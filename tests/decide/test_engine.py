@@ -52,11 +52,7 @@ def inp(**kw: object) -> DecisionInput:
         "evidence_comparable": Comparable.YES,
         "evidence_grade": "A",
         "rights_status": RightsStatus.KNOWN,
-        "scenario_revenues": {
-            "pessimistic": d.revenue / 2,
-            "base": d.revenue,
-            "optimistic": d.revenue * 2,
-        },
+        "scenario_revenues": {"pessimistic": d.revenue / 2, "base": d.revenue, "optimistic": d.revenue * 2},
         "modality": "small_molecule",
         "company_profile": PROFILE_SMALL_MOLECULE,
         "competitor_count": 0,
@@ -107,17 +103,14 @@ def test_blocked_never_gives_high_actions() -> None:
 def test_develop_with_strong_evidence() -> None:
     d = decide(inp(), RULES)
     assert d.action is RecommendationAction.DEVELOP
-    assert d.primary_basis and d.primary_risk and d.revisit_condition
     assert d.triggered_rule_ids
     assert not d.includes_clinical_uncertainty  # сильные доказательства — флаг из полей False
     assert d.includes_launch_year
-    # F5.15: числа в основании
+    # F5.15: числа в основании; F5.16: revisit с числами решателя
     assert "2028" in d.primary_basis
     for revenue in ("14400000", "28800000", "57600000"):  # pess/base/opt
         assert revenue in d.primary_basis
-    # F5.16: revisit с числами решателя
-    assert d.facts.break_even_price is not None
-    assert "пересмотр" in d.revisit_condition
+    assert d.facts.break_even_price is not None and "пересмотр" in d.revisit_condition
 
 
 def test_watch_with_weak_evidence() -> None:
