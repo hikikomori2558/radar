@@ -45,8 +45,11 @@ MUTATIONS: dict[str, Mutation] = {
             mutation_id="f7-content-hash",
             issue="F7.2 (ключ кэша по содержимому снимка)",
             file="radar/pipeline.py",
-            old="digest.update(path.read_bytes())",
-            new="digest.update(path.name.encode('utf-8'))",
+            old="digest = hashlib.sha256()\n    for path in sorted",
+            new=(
+                "return hashlib.sha256(snapshot_dir.name.encode()).hexdigest()\n"
+                "    digest = hashlib.sha256()\n    for path in sorted"
+            ),
             test="tests/e2e/test_pipeline.py::test_cache_depends_on_snapshot_content_not_name",
             wave=1,
         ),
@@ -54,8 +57,8 @@ MUTATIONS: dict[str, Mutation] = {
             mutation_id="c7-step-config",
             issue="C7 (цена инвалидирует только calc→decide)",
             file="radar/pipeline.py",
-            old='"calc": sha256_hex(assumptions.read_text(encoding="utf-8")),',
-            new='"calc": "",',
+            old='"assumptions": _hash_path(assumptions),',
+            new='"assumptions": "",',
             test="tests/e2e/test_pipeline.py::test_price_change_invalidates_only_calc_branch",
             wave=1,
         ),

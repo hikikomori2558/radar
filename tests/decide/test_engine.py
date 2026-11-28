@@ -90,14 +90,13 @@ def test_five_actions_reachable(label: str, overrides: dict[str, object], expect
 
 
 def test_blocked_never_gives_high_actions() -> None:
-    """BLOCKED права (и без обхода, и с недоступным владельцем) — не выше WATCH."""
-    for overrides in (
-        {"rights_status": RightsStatus.BLOCKED},
-        {"rights_status": RightsStatus.BLOCKED, "rights_owner_available": False},
-    ):
-        d = decide(inp(**overrides), RULES)
-        assert d.action in (RecommendationAction.WATCH, RecommendationAction.DEPRIORITIZE)
-        assert d.includes_rights_limits
+    """F5.13/F5.14: BLOCKED без обхода → DEPRIORITIZE (приоритет-блок); с обходом → WATCH."""
+    no_bypass = decide(inp(rights_status=RightsStatus.BLOCKED, rights_owner_available=False), RULES)
+    assert no_bypass.action is RecommendationAction.DEPRIORITIZE
+    assert "R-rights-blocked" in no_bypass.triggered_rule_ids
+    with_bypass = decide(inp(rights_status=RightsStatus.BLOCKED, rights_owner_available=True), RULES)
+    assert with_bypass.action is RecommendationAction.WATCH  # переговоры возможны — не ниже WATCH
+    assert with_bypass.includes_rights_limits
 
 
 def test_develop_with_strong_evidence() -> None:
