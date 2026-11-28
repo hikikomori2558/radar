@@ -17,7 +17,7 @@ from typing import Any
 
 import yaml
 from contracts.calc import DemandResult
-from contracts.decision import ActionJustification, Decision
+from contracts.decision import ActionJustification, Decision, DecisionFacts
 from contracts.entities import RightsStatus
 from contracts.enums import ChainRecordType, RecommendationAction
 
@@ -126,6 +126,18 @@ def decide(inp: DecisionInput, rules: dict[str, Any]) -> Decision:
 
     joined_basis = "; ".join(basis_parts)
     joined_risk = "; ".join(risk_parts)
+    # v2 (F5.15): структурные факты — числа, из которых построено основание
+    facts = DecisionFacts(
+        launch_year=int(demand.launch_year) if demand.launch_year else 0,
+        revenue_pessimistic=demand.revenue,
+        revenue_base=demand.revenue,
+        revenue_optimistic=demand.revenue,
+        revenue_horizon_total=demand.revenue_horizon_total,
+        thresholds={"revenue_watch": revenue_floor, "treated_watch": Decimal(treated_floor)},
+        competitor_count=None,
+        evidence_grade=inp.evidence_grade,
+        comparable=inp.evidence_comparable,
+    )
     return Decision(
         program_key=inp.program_key,
         cohort_key=inp.cohort_key,
@@ -139,6 +151,7 @@ def decide(inp: DecisionInput, rules: dict[str, Any]) -> Decision:
         includes_clinical_uncertainty="неопределённост" in joined_basis + joined_risk,
         includes_rights_limits=rights_block,
         limited_by_unknown_profile=limited,
+        facts=facts,
     )
 
 

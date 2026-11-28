@@ -1,5 +1,50 @@
 {
   "$defs": {
+    "Candidate_Decimal_": {
+      "additionalProperties": false,
+      "properties": {
+        "provenance": {
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          },
+          "minItems": 1,
+          "title": "Provenance",
+          "type": "array"
+        },
+        "rule_id": {
+          "title": "Rule Id",
+          "type": "string"
+        },
+        "text_length": {
+          "title": "Text Length",
+          "type": "integer"
+        },
+        "text_offset": {
+          "title": "Text Offset",
+          "type": "integer"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Value"
+        }
+      },
+      "required": [
+        "value",
+        "provenance",
+        "text_offset",
+        "text_length",
+        "rule_id"
+      ],
+      "title": "Candidate[Decimal]",
+      "type": "object"
+    },
     "Candidate_Design_": {
       "additionalProperties": false,
       "properties": {
@@ -304,6 +349,47 @@
       "title": "Candidate[list[Endpoint]]",
       "type": "object"
     },
+    "Candidate_list_Intervention__": {
+      "additionalProperties": false,
+      "properties": {
+        "provenance": {
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          },
+          "minItems": 1,
+          "title": "Provenance",
+          "type": "array"
+        },
+        "rule_id": {
+          "title": "Rule Id",
+          "type": "string"
+        },
+        "text_length": {
+          "title": "Text Length",
+          "type": "integer"
+        },
+        "text_offset": {
+          "title": "Text Offset",
+          "type": "integer"
+        },
+        "value": {
+          "items": {
+            "$ref": "#/$defs/Intervention"
+          },
+          "title": "Value",
+          "type": "array"
+        }
+      },
+      "required": [
+        "value",
+        "provenance",
+        "text_offset",
+        "text_length",
+        "rule_id"
+      ],
+      "title": "Candidate[list[Intervention]]",
+      "type": "object"
+    },
     "Candidate_list_str__": {
       "additionalProperties": false,
       "properties": {
@@ -415,6 +501,7 @@
     },
     "Endpoint": {
       "additionalProperties": false,
+      "description": "Конечная точка v2 (F5.6): primary-флаг явный; сравнение первичных по kind.",
       "properties": {
         "definition": {
           "anyOf": [
@@ -431,6 +518,10 @@
         "kind": {
           "$ref": "#/$defs/EndpointType"
         },
+        "primary": {
+          "title": "Primary",
+          "type": "boolean"
+        },
         "provenance": {
           "default": [],
           "items": {
@@ -438,15 +529,11 @@
           },
           "title": "Provenance",
           "type": "array"
-        },
-        "role": {
-          "title": "Role",
-          "type": "string"
         }
       },
       "required": [
         "kind",
-        "role"
+        "primary"
       ],
       "title": "Endpoint",
       "type": "object"
@@ -475,6 +562,60 @@
       ],
       "title": "FieldStatus",
       "type": "string"
+    },
+    "Field_Decimal_": {
+      "additionalProperties": false,
+      "properties": {
+        "candidates": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Candidate_Decimal_"
+          },
+          "title": "Candidates",
+          "type": "array"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Note"
+        },
+        "provenance": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          },
+          "title": "Provenance",
+          "type": "array"
+        },
+        "status": {
+          "$ref": "#/$defs/FieldStatus",
+          "default": "unknown"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        }
+      },
+      "title": "Field[Decimal]",
+      "type": "object"
     },
     "Field_Design_": {
       "additionalProperties": false,
@@ -884,6 +1025,60 @@
       "title": "Field[list[Endpoint]]",
       "type": "object"
     },
+    "Field_list_Intervention__": {
+      "additionalProperties": false,
+      "properties": {
+        "candidates": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Candidate_list_Intervention__"
+          },
+          "title": "Candidates",
+          "type": "array"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Note"
+        },
+        "provenance": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          },
+          "title": "Provenance",
+          "type": "array"
+        },
+        "status": {
+          "$ref": "#/$defs/FieldStatus",
+          "default": "unknown"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/Intervention"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        }
+      },
+      "title": "Field[list[Intervention]]",
+      "type": "object"
+    },
     "Field_list_str__": {
       "additionalProperties": false,
       "properties": {
@@ -987,6 +1182,31 @@
         }
       },
       "title": "Field[str]",
+      "type": "object"
+    },
+    "Intervention": {
+      "additionalProperties": false,
+      "description": "Интервенция исследования (F8.2): молекулы берутся отсюда, не из заголовка.",
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "role": {
+          "default": "experimental",
+          "title": "Role",
+          "type": "string"
+        },
+        "type": {
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "type"
+      ],
+      "title": "Intervention",
       "type": "object"
     },
     "PhaseCode": {
@@ -1180,8 +1400,14 @@
   },
   "$id": "https://radar.local/jsonschema/Trial.json",
   "additionalProperties": false,
-  "description": "Каноническое исследование (кластер записей одного реального КИ).",
+  "description": "Каноническое исследование (кластер записей одного реального КИ).\n\nv2 (F8.2/F5.6): интервенции, дизайн-поля (allocation/masking/arms_count),\nсписок конечных точек с primary-флагом, медиана наблюдения.",
   "properties": {
+    "allocation": {
+      "$ref": "#/$defs/Field_str_"
+    },
+    "arms_count": {
+      "$ref": "#/$defs/Field_int_"
+    },
     "conditions": {
       "$ref": "#/$defs/Field_list_str__"
     },
@@ -1199,6 +1425,15 @@
     },
     "enrollment": {
       "$ref": "#/$defs/Field_int_"
+    },
+    "interventions": {
+      "$ref": "#/$defs/Field_list_Intervention__"
+    },
+    "masking": {
+      "$ref": "#/$defs/Field_str_"
+    },
+    "median_followup_months": {
+      "$ref": "#/$defs/Field_Decimal_"
     },
     "molecules": {
       "items": {
@@ -1250,6 +1485,9 @@
     "conditions",
     "eligibility_text",
     "design",
+    "allocation",
+    "masking",
+    "arms_count",
     "endpoints",
     "enrollment",
     "dates",

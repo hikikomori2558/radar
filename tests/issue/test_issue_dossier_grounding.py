@@ -11,7 +11,7 @@ import pytest
 from contracts.base import Field
 from contracts.calc import DemandResult, DemandViewKind, ScenarioKind
 from contracts.cohort import Cohort
-from contracts.decision import ActionJustification, Decision
+from contracts.decision import ActionJustification, Decision, DecisionFacts
 from contracts.dossier import EvidenceBlock, Gap
 from contracts.enums import RecommendationAction
 from radar.ingest.diff import SnapshotDiff
@@ -53,6 +53,15 @@ def _decision(program_key: str, action: RecommendationAction) -> Decision:
         includes_launch_year=True,
         includes_clinical_uncertainty=True,
         includes_rights_limits=False,
+        facts=DecisionFacts(
+            launch_year=2028,
+            revenue_pessimistic=Decimal("1500000"),
+            revenue_base=Decimal("28800000"),
+            revenue_optimistic=Decimal("217728000"),
+            thresholds={"revenue_watch": Decimal("10000000")},
+            evidence_grade="A",
+            comparable="yes",
+        ),
     )
 
 

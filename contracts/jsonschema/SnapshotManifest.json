@@ -83,6 +83,11 @@
       "title": "As Of Date",
       "type": "string"
     },
+    "backfilled": {
+      "default": false,
+      "title": "Backfilled",
+      "type": "boolean"
+    },
     "created_at": {
       "format": "date-time",
       "title": "Created At",

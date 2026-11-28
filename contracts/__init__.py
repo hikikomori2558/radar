@@ -53,7 +53,7 @@ from contracts.orchestrator import ArtifactRef, Job, JobState, Lease, StepResult
 from contracts.plugins import EnrichmentFact
 from contracts.snapshot import SnapshotManifest, SnapshotSource, SourceRecord, SourceStatus
 
-__version__ = "1.0.0"
+__version__ = "2.0.0"
 
 __all__ = [
     "ArtifactRef",

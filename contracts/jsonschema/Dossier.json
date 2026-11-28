@@ -538,6 +538,9 @@
           "title": "Cohort Key",
           "type": "string"
         },
+        "facts": {
+          "$ref": "#/$defs/DecisionFacts"
+        },
         "includes_clinical_uncertainty": {
           "title": "Includes Clinical Uncertainty",
           "type": "boolean"
@@ -601,9 +604,169 @@
         "justification",
         "includes_launch_year",
         "includes_clinical_uncertainty",
-        "includes_rights_limits"
+        "includes_rights_limits",
+        "facts"
       ],
       "title": "Decision",
+      "type": "object"
+    },
+    "DecisionFacts": {
+      "additionalProperties": false,
+      "description": "Структурные факты решения (F5.15/F5.16): числа, на которых построено основание.\n\nincludes_* вычисляются из ЭТИХ полей, а не из подстрок текста; break_even_* —\nиз детерминированного решателя точек пересмотра.",
+      "properties": {
+        "break_even_launch_year": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Break Even Launch Year"
+        },
+        "break_even_price": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Break Even Price"
+        },
+        "break_even_share": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Break Even Share"
+        },
+        "comparable": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Comparable"
+        },
+        "competitor_count": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Competitor Count"
+        },
+        "evidence_grade": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Evidence Grade"
+        },
+        "launch_year": {
+          "title": "Launch Year",
+          "type": "integer"
+        },
+        "revenue_base": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Revenue Base"
+        },
+        "revenue_horizon_total": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Revenue Horizon Total"
+        },
+        "revenue_optimistic": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Revenue Optimistic"
+        },
+        "revenue_pessimistic": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Revenue Pessimistic"
+        },
+        "thresholds": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "title": "Thresholds",
+          "type": "object"
+        }
+      },
+      "required": [
+        "launch_year",
+        "revenue_pessimistic",
+        "revenue_base",
+        "revenue_optimistic",
+        "thresholds"
+      ],
+      "title": "DecisionFacts",
       "type": "object"
     },
     "DemandResult": {
