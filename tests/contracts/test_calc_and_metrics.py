@@ -20,6 +20,7 @@ def assumption(kind: AssumptionKind = AssumptionKind.ASSUMPTION, **kw: object) -
         "low": Decimal("32000"),
         "base": Decimal("40000"),
         "high": Decimal("48000"),
+        "favorable": "up",  # v2 (ADR-0007): направление благоприятности обязательно
         "note": "учебный пример",
     }
     base.update(kw)

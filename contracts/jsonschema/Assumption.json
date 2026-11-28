@@ -86,7 +86,7 @@
   },
   "$id": "https://radar.local/jsonschema/Assumption.json",
   "additionalProperties": false,
-  "description": "Ключевая сущность проверяемости расчёта.\n\nИНВАРИАНТЫ:\n- kind=FACT без source+as_of — невалидно;\n- low <= base <= high.",
+  "description": "Ключевая сущность проверяемости расчёта.\n\nИНВАРИАНТЫ:\n- kind=FACT без source+as_of — невалидно;\n- low <= base <= high;\n- favorable обязателен (v2): сценарии строятся по исходу.",
   "properties": {
     "as_of": {
       "anyOf": [
@@ -111,6 +111,15 @@
         }
       ],
       "title": "Base"
+    },
+    "favorable": {
+      "enum": [
+        "up",
+        "down",
+        "neutral"
+      ],
+      "title": "Favorable",
+      "type": "string"
     },
     "high": {
       "anyOf": [
@@ -145,6 +154,14 @@
       "title": "Note",
       "type": "string"
     },
+    "override_log": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Override Log",
+      "type": "array"
+    },
     "provenance": {
       "default": [],
       "items": {
@@ -177,6 +194,7 @@
     "low",
     "base",
     "high",
+    "favorable",
     "note"
   ],
   "title": "Assumption",

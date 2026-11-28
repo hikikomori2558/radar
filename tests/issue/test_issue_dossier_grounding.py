@@ -146,6 +146,12 @@ def _dossier() -> tuple[object, DemandResult]:
         net_price_per_pack=Decimal("40000"),
         revenue=Decimal("28800000"),
         assumption_keys=["price_per_pack", "eligible"],
+        launch_year=2028,
+        horizon_start=2028,
+        horizon_end=2030,
+        revenue_by_year={2028: Decimal("28800000"), 2029: Decimal("28800000"), 2030: Decimal("28800000")},
+        revenue_horizon_total=Decimal("86400000"),
+        view_note="",
     )
     decision = _decision("p-1", RecommendationAction.DEVELOP)
     dossier = type(

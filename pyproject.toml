@@ -111,6 +111,7 @@ markers = [
     "redteam: адверсариальные тесты RED-TEAM",
     "slow: долгие проверки (не входят в make verify-fast)",
     "needs_soffice: тест требует LibreOffice (в CI-job с soffice выполняется, без — skip)",
+    "contract_v2: красные тесты контрактов v2 (FIX F0.7) — падают до перехода",
 ]
 
 [tool.coverage.run]

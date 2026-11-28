@@ -1,15 +1,26 @@
-"""Контракты расчёта: Assumption, Scenario, DemandResult (МП §6.2, §S7)."""
+"""Контракты расчёта: Assumption, Scenario, DemandResult (МП §6.2, §S7).
+
+v2 (ADR-0007, FIX F0.7/F3): допущение несёт НАПРАВЛЕНИЕ благоприятности
+(favorable) — сценарии определяются по исходу (pessimistic/base/optimistic);
+история переопределений — override_log (note не мутируется); цена — с явным
+основанием (incl_vat|excl_vat); DemandResult несёт временную ось горизонта
+и годовую таблицу выручки.
+"""
 
 from __future__ import annotations
 
 from datetime import date
 from decimal import Decimal
 from enum import StrEnum
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, model_validator
 
 from contracts.base import Provenance
 from contracts.enums import AssumptionKind
+
+Favorable = Literal["up", "down", "neutral"]
+PriceBasis = Literal["incl_vat", "excl_vat"]
 
 
 class Assumption(BaseModel):
@@ -17,7 +28,8 @@ class Assumption(BaseModel):
 
     ИНВАРИАНТЫ:
     - kind=FACT без source+as_of — невалидно;
-    - low <= base <= high.
+    - low <= base <= high;
+    - favorable обязателен (v2): сценарии строятся по исходу.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -28,9 +40,11 @@ class Assumption(BaseModel):
     low: Decimal
     base: Decimal
     high: Decimal
+    favorable: Favorable
     source: str | None = None
     as_of: date | None = None
     note: str
+    override_log: list[str] = []  # история переопределений; note не мутируется (F3.6)
     provenance: list[Provenance] = []
 
     @model_validator(mode="after")
@@ -44,24 +58,37 @@ class Assumption(BaseModel):
         return self
 
 
+class PriceAssumption(Assumption):
+    """Допущение цены с явным основанием относительно НДС (F3.5)."""
+
+    price_basis: PriceBasis
+
+
 class ScenarioKind(StrEnum):
-    LOW = "low"
+    """Имена сценариев v2 — по ИСХОДУ (F3.1). Ключи low/high в конфиге остаются
+    диапазоном значений, не исходом."""
+
+    PESSIMISTIC = "pessimistic"
     BASE = "base"
-    HIGH = "high"
+    OPTIMISTIC = "optimistic"
 
 
 class Override(BaseModel):
-    """Одна правка исходных условий для пересчёта (КС слайд 13: сменить цену/долю/год)."""
+    """Одна правка исходных условий (КС слайд 13).
+
+    Семантика v2 (F3.2): scenario=None → заменяет low=base=high (действует во
+    всех сценариях); scenario=X → заменяет только значение колонки X.
+    """
 
     model_config = ConfigDict(extra="forbid")
 
     key: str  # Assumption.key
     value: Decimal
-    scenario: ScenarioKind | None = None  # None = во все сценарии
+    scenario: ScenarioKind | None = None
 
 
 class Scenario(BaseModel):
-    """Сценарий low/base/high по цене, доле назначений, доступу, длительности, году выхода."""
+    """Сценарий: согласованный набор колонок допущений (F3.1)."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -78,7 +105,12 @@ class DemandViewKind(StrEnum):
 
 
 class DemandResult(BaseModel):
-    """Итог расчёта по когорте: воронка → упаковки → выручка (достижимая)."""
+    """Итог расчёта по когорте: воронка → упаковки → выручка (достижимая).
+
+    v2 (F3.3): несёт временную ось — launch_year, горизонт, годовую таблицу
+    выручки и накопленный итог; view_note объясняет расхождение представлений
+    данными (не молчаливой разницей).
+    """
 
     model_config = ConfigDict(extra="forbid")
 
@@ -96,3 +128,23 @@ class DemandResult(BaseModel):
     assumption_keys: list[str]  # все входы прослеживаются до Assumption.key
     not_defined: bool = False  # True = «не определено» + missing_inputs (МП §S4)
     missing_inputs: list[str] = []
+    # --- v2 (F3.3) ---
+    launch_year: int
+    horizon_start: int
+    horizon_end: int
+    revenue_by_year: dict[int, Decimal]
+    revenue_horizon_total: Decimal
+    view_note: str = ""
+
+    @model_validator(mode="after")
+    def _horizon_consistent(self) -> DemandResult:
+        if self.horizon_start > self.horizon_end:
+            raise ValueError("horizon_start ≤ horizon_end обязателен")
+        if self.revenue_by_year:
+            expected = sum(self.revenue_by_year.values(), Decimal(0))
+            if self.revenue_horizon_total != expected:
+                raise ValueError("revenue_horizon_total обязан равняться сумме revenue_by_year")
+            years = set(self.revenue_by_year)
+            if years != set(range(self.horizon_start, self.horizon_end + 1)):
+                raise ValueError("revenue_by_year обязан покрывать горизонт [horizon_start..horizon_end]")
+        return self

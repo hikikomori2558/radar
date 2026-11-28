@@ -1,7 +1,9 @@
-"""Сценарии low/base/high (МП §S7): цена, доля назначений, доступ, длительность, год выхода.
+"""Сценарии по ИСХОДУ (F3.1, ADR-0008): pessimistic/base/optimistic.
 
-Сценарий = выбор колонки Assumption (low/base/high) для всех ключей сразу.
-Tornado: вклад каждого допущения в разброс выручки (low↔high при прочих base).
+Сценарий = согласованный набор колонок допущений; для up-допущений pessimistic
+берёт low, для down-допущений high (и наоборот). Монотонность по последствию
+проверяется hypothesis-тестом: revenue(pess) ≤ revenue(base) ≤ revenue(opt).
+Tornado показывает вклад каждого допущения отдельно (не «все максимумы сразу»).
 """
 
 from __future__ import annotations
@@ -12,16 +14,19 @@ from decimal import Decimal
 from contracts.calc import Assumption, DemandViewKind, ScenarioKind
 
 from radar.calc.engine import compute
-from radar.calc.inputs import value_for
+
+SCENARIO_ORDER = (ScenarioKind.PESSIMISTIC, ScenarioKind.BASE, ScenarioKind.OPTIMISTIC)
 
 
 def run_all_scenarios(
-    values: dict[str, Assumption], view_key: object, config: dict[str, object] | None = None
+    values: dict[str, Assumption],
+    view_key: DemandViewKind = DemandViewKind.COHORT,
+    config: dict[str, object] | None = None,
 ) -> dict[str, Decimal]:
-    """Выручка по трём сценариям; property low ≤ base ≤ high проверяется тестом."""
+    """Выручка по трём сценариям исхода; монотонность — property-тест."""
     out: dict[str, Decimal] = {}
-    for kind in (ScenarioKind.LOW, ScenarioKind.BASE, ScenarioKind.HIGH):
-        res = compute(values, kind, view_key)  # type: ignore[arg-type]
+    for kind in SCENARIO_ORDER:
+        res = compute(values, kind, view_key, config=config)
         out[kind.value] = res.result.revenue
     return out
 
@@ -29,43 +34,53 @@ def run_all_scenarios(
 @dataclass
 class TornadoItem:
     key: str
-    revenue_low: Decimal
-    revenue_high: Decimal
-    swing: Decimal  # |high − low| при прочих base
+    revenue_low: Decimal  # выручка при pess-вкладе допущения
+    revenue_high: Decimal  # выручка при opt-вкладе допущения
+    swing: Decimal | None  # high − low (по последствию, не по колонке)
 
     @property
     def swing_abs(self) -> Decimal:
-        return abs(self.swing)
+        return abs(self.swing) if self.swing is not None else Decimal(0)
 
 
 def tornado(
-    values: dict[str, Assumption], view_key: object, config: dict[str, object] | None = None
+    values: dict[str, Assumption],
+    view_key: DemandViewKind = DemandViewKind.COHORT,
+    config: dict[str, object] | None = None,
+    metric: str = "revenue",
 ) -> list[TornadoItem]:
-    """Чувствительность: для каждого допущения low/high при остальных base."""
-    view = view_key if isinstance(view_key, DemandViewKind) else DemandViewKind.COHORT
+    """Чувствительность: вклад каждого допущения при прочих base.
+
+    metric: 'revenue' (текущая выручка) или 'revenue_horizon_total' (F3.3 —
+    для launch_year, который на когортную текущую выручку не влияет).
+    Вклад по ПОСЛЕДСТВИЮ: меньшее значение — pessimistic-вклад, большее —
+    optimistic (не «low=плохо»: для down-допущений наоборот).
+    """
     items: list[TornadoItem] = []
+
+    def metric_value(vals: dict[str, Assumption]) -> Decimal:
+        res = compute(vals, ScenarioKind.BASE, view_key, config=config)
+        value = res.derived.get(metric, res.result.revenue)
+        return value
+
     for key in sorted(values):
         a = values[key]
         low_values = dict(values)
         high_values = dict(values)
         low_values[key] = a.model_copy(update={"base": a.low})
         high_values[key] = a.model_copy(update={"base": a.high})
-        rev_low = compute(low_values, ScenarioKind.BASE, view, config=config).result.revenue
-        rev_high = compute(high_values, ScenarioKind.BASE, view, config=config).result.revenue
-        items.append(
-            TornadoItem(
-                key=key,
-                revenue_low=rev_low,
-                revenue_high=rev_high,
-                swing=rev_high - rev_low,
-            )
-        )
+        v_low = metric_value(low_values)
+        v_high = metric_value(high_values)
+        if v_low <= v_high:
+            v_pess, v_opt = v_low, v_high
+        else:
+            v_pess, v_opt = v_high, v_low
+        items.append(TornadoItem(key=key, revenue_low=v_pess, revenue_high=v_opt, swing=v_opt - v_pess))
     return sorted(items, key=lambda it: it.swing_abs, reverse=True)
 
 
 def scenario_consistency(values: dict[str, Assumption]) -> bool:
-    """low ≤ base ≤ high по каждому допущению — инвариант контракта повторно проверяется."""
-    return all(
-        value_for(a, ScenarioKind.LOW) <= value_for(a, ScenarioKind.BASE) <= value_for(a, ScenarioKind.HIGH)
-        for a in values.values()
-    )
+    """Инвариант диапазона: low ≤ base ≤ high (контракт). По-сценарные КОЛОНКИ
+    для down-допущений инвертированы по смыслу (pess берёт high) — сравнивать их
+    как «pess ≤ opt» нельзя; монотонность по последствию — property теста выручки."""
+    return all(a.low <= a.base <= a.high for a in values.values())

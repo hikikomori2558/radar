@@ -37,7 +37,18 @@ def test_xlsx_formulas_match_python(tmp_path: Path) -> None:
     xlsx = build_model_xlsx(values, tmp_path / "model.xlsx")
     rows = recalc_with_libreoffice(xlsx, tmp_path / "out")
 
-    res = compute(load_assumptions("config/calc_defaults.yml"), ScenarioKind.BASE, DemandViewKind.COHORT)
+    res = compute(
+        load_assumptions("config/calc_defaults.yml"),
+        ScenarioKind.BASE,
+        DemandViewKind.COHORT,
+        config={
+            "horizon_start": 2028,
+            "horizon_end": 2030,
+            "view_year": 2028,
+            "ramp_months": 6,
+            "survival_kind": "fixed",
+        },
+    )
     expected_treated = res.result.treated
     expected_packs = res.result.packs
     expected_revenue = res.result.revenue

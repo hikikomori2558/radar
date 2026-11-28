@@ -10,10 +10,11 @@
       "type": "string"
     },
     "ScenarioKind": {
+      "description": "Имена сценариев v2 — по ИСХОДУ (F3.1). Ключи low/high в конфиге остаются\nдиапазоном значений, не исходом.",
       "enum": [
-        "low",
+        "pessimistic",
         "base",
-        "high"
+        "optimistic"
       ],
       "title": "ScenarioKind",
       "type": "string"
@@ -21,7 +22,7 @@
   },
   "$id": "https://radar.local/jsonschema/DemandResult.json",
   "additionalProperties": false,
-  "description": "Итог расчёта по когорте: воронка → упаковки → выручка (достижимая).",
+  "description": "Итог расчёта по когорте: воронка → упаковки → выручка (достижимая).\n\nv2 (F3.3): несёт временную ось — launch_year, горизонт, годовую таблицу\nвыручки и накопленный итог; view_note объясняет расхождение представлений\nданными (не молчаливой разницей).",
   "properties": {
     "access_share": {
       "anyOf": [
@@ -47,6 +48,18 @@
     },
     "eligible": {
       "title": "Eligible",
+      "type": "integer"
+    },
+    "horizon_end": {
+      "title": "Horizon End",
+      "type": "integer"
+    },
+    "horizon_start": {
+      "title": "Horizon Start",
+      "type": "integer"
+    },
+    "launch_year": {
+      "title": "Launch Year",
       "type": "integer"
     },
     "missing_inputs": {
@@ -117,6 +130,31 @@
       ],
       "title": "Revenue"
     },
+    "revenue_by_year": {
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "string"
+          }
+        ]
+      },
+      "title": "Revenue By Year",
+      "type": "object"
+    },
+    "revenue_horizon_total": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "title": "Revenue Horizon Total"
+    },
     "scenario": {
       "$ref": "#/$defs/ScenarioKind"
     },
@@ -126,6 +164,11 @@
     },
     "view": {
       "$ref": "#/$defs/DemandViewKind"
+    },
+    "view_note": {
+      "default": "",
+      "title": "View Note",
+      "type": "string"
     }
   },
   "required": [
@@ -140,7 +183,12 @@
     "packs",
     "net_price_per_pack",
     "revenue",
-    "assumption_keys"
+    "assumption_keys",
+    "launch_year",
+    "horizon_start",
+    "horizon_end",
+    "revenue_by_year",
+    "revenue_horizon_total"
   ],
   "title": "DemandResult",
   "type": "object"
