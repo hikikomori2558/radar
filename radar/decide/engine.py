@@ -119,20 +119,7 @@ def decide(inp: DecisionInput, rules: dict[str, Any]) -> Decision:
             risk_parts.append("риск рыночной незначительности")
             revisit_parts.append("пересмотр при росте когорты или цены (recalc)")
 
-    justification = ActionJustification(
-        develop=(
-            f"продукт {inp.molecule_label}: исследования/права/технологии — по профилю компании (TODO_HUMAN §20 п.2)"
-            if action is RecommendationAction.DEVELOP
-            else None
-        ),
-        license=None
-        if action is not RecommendationAction.LICENSE
-        else "кто распоряжается правами, территория — TODO_HUMAN",
-        manufacture=None
-        if action is not RecommendationAction.MANUFACTURE
-        else "субстанция/ГЛФ, площадка, права — TODO_HUMAN",
-        source_ids=[],
-    )
+    justification = _build_justification(action, inp.molecule_label)
 
     joined_basis = "; ".join(basis_parts)
     joined_risk = "; ".join(risk_parts)
@@ -155,6 +142,24 @@ def decide(inp: DecisionInput, rules: dict[str, Any]) -> Decision:
         includes_rights_limits=rights_block,
         limited_by_unknown_profile=limited,
         facts=facts,
+    )
+
+
+def _build_justification(action: RecommendationAction, molecule_label: str) -> ActionJustification:
+    """Обоснование по стратегии действия (КС слайд 9); точные данные — Волна 3+."""
+    return ActionJustification(
+        develop=(
+            f"продукт {molecule_label}: исследования/права/технологии — по профилю компании (TODO_HUMAN §20 п.2)"
+            if action is RecommendationAction.DEVELOP
+            else None
+        ),
+        license=None
+        if action is not RecommendationAction.LICENSE
+        else "кто распоряжается правами, территория — TODO_HUMAN",
+        manufacture=None
+        if action is not RecommendationAction.MANUFACTURE
+        else "субстанция/ГЛФ, площадка, права — TODO_HUMAN",
+        source_ids=[],
     )
 
 
