@@ -58,9 +58,7 @@ def test_b_future_publication_excluded() -> None:
 def test_c_backfilled_ignores_ingest_but_not_event() -> None:
     """(c) backfilled: ingest > as_of допустим, дата события — по-прежнему ограничена."""
     ok = _rec("B1", ingest=date(2026, 11, 20))
-    future_event = _rec(
-        "B2", event=date(2026, 10, 5), publication=date(2026, 10, 5), ingest=date(2026, 11, 20)
-    )
+    future_event = _rec("B2", event=date(2026, 10, 5), publication=date(2026, 10, 5), ingest=date(2026, 11, 20))
     accepted, leaked = filter_as_of([ok, future_event], AS_OF, backfilled=True)
     assert [r.record_id for r in accepted] == ["B1"]
     assert [r.record_id for r in leaked] == ["B2"]
