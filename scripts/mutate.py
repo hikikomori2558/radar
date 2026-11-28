@@ -81,6 +81,15 @@ MUTATIONS: dict[str, Mutation] = {
             wave=2,
         ),
         Mutation(
+            mutation_id="f7-code-hash",
+            issue="F7.2 (хэш кода шага различает шаги — иначе кэш слеп к правкам кода)",
+            file="radar/pipeline.py",
+            old="return digest.hexdigest()\n\n\n@dataclass\nclass _StepRun:",
+            new='return "const"\n\n\n@dataclass\nclass _StepRun:',
+            test="tests/e2e/test_pipeline.py::test_step_code_hash_distinguishes_steps",
+            wave=2,
+        ),
+        Mutation(
             mutation_id="f4-word-boundary",
             issue="F4.2 (границы слов: mCRPC не внутри nmCRPC)",
             file="radar/cohort/text.py",

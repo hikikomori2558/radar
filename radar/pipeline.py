@@ -28,7 +28,7 @@ from contracts.enums import ChainRecordType
 
 from radar.orchestrator.cache import ArtifactRef, cache_key, load_artifact, store_artifact
 from radar.orchestrator.dag import DEPS, topological_order
-from radar.paths import data_dir, run_dir
+from radar.paths import data_dir, run_dir, source_root
 from radar.pipeline_steps import STEPS, StepContext
 from radar.provenance.atomic import atomic_write_json, atomic_write_text
 from radar.provenance.chain import HashChain, canonical_json, sha256_hex
@@ -96,10 +96,11 @@ def snapshot_content_hash(snapshot_dir: Path) -> str:
     return digest.hexdigest()
 
 
-def _calc_config() -> dict[str, Any]:
+def _calc_config(assumptions: Path) -> dict[str, Any]:
+    """Конфиг расчёта читается из ТОГО ЖЕ файла допущений (изоляция состояния в тестах)."""
     from radar.calc.inputs import load_calc_config
 
-    return load_calc_config(data_dir().parent / "config" / "calc_defaults.yml")
+    return load_calc_config(assumptions)
 
 
 def _config_bundle(assumptions: Path, rules: Path, ref_dir: Path) -> dict[str, str]:
@@ -113,12 +114,48 @@ def _config_bundle(assumptions: Path, rules: Path, ref_dir: Path) -> dict[str, s
     return cfg
 
 
-def _step_config_hashes(assumptions: Path, rules: Path) -> dict[str, str]:
-    """Конфиг только тем шагам, которые его читают (C7: цена не инвалидирует ingest)."""
-    return {
-        "calc": sha256_hex(assumptions.read_text(encoding="utf-8")),
-        "decide": sha256_hex(rules.read_text(encoding="utf-8")),
+def _hash_path(path: Path) -> str:
+    """Хэш файла по байтам (отсутствующий файл — пустая строка, не ошибка)."""
+    return hashlib.sha256(path.read_bytes()).hexdigest() if path.exists() else ""
+
+
+def _reference_hash(ref_dir: Path) -> str:
+    """Хэш набора справочников (сортированные файлы, байты) — ГРЛС и др. (F7.2)."""
+    digest = hashlib.sha256()
+    if ref_dir.is_dir():
+        for path in sorted(p for p in ref_dir.rglob("*") if p.is_file()):
+            digest.update(path.relative_to(ref_dir).as_posix().encode())
+            digest.update(b"\0")
+            digest.update(path.read_bytes())
+            digest.update(b"\0")
+    return digest.hexdigest()
+
+
+def _step_config_hashes(assumptions: Path, rules: Path, ref_dir: Path, lexicon: Path) -> dict[str, str]:
+    """Хэш конфига ТОЛЬКО шагам, которые его читают (F7.2, input_classes из graph.py).
+
+    Правка допущений не трогает ingest (C7), правка ГРЛС — не трогает calc,
+    правка лексикона — не трогает ingest/normalize/resolve.
+    """
+    from radar.orchestrator.graph import STEPS
+
+    values = {
+        "snapshots": "",
+        "assumptions": _hash_path(assumptions),
+        "reference": _reference_hash(ref_dir),
+        "lexicon": _hash_path(lexicon),
     }
+    hashes: dict[str, str] = {}
+    for step, step_spec in STEPS.items():
+        parts = []
+        for input_class in sorted(step_spec.input_classes):
+            if input_class.startswith("config:"):
+                path = assumptions.parent / input_class.split("config:", 1)[1]
+                parts.append(_hash_path(path))
+            else:
+                parts.append(values[input_class])
+        hashes[step] = sha256_hex(canonical_json(parts))
+    return hashes
 
 
 def _imported_project_modules(step_name: str) -> list[str]:
@@ -141,12 +178,23 @@ def _imported_project_modules(step_name: str) -> list[str]:
     return sorted(modules)
 
 
-def step_code_hash(step_name: str) -> str:
-    """Хэш кода шага: исходник функции + файлы импортируемых ею модулей (F7.2)."""
+def step_code_hash(step_name: str, extra_module_files: dict[str, bytes] | None = None) -> str:
+    """Хэш кода шага: исходник функции + файлы импортируемых ею модулей (F7.2).
+
+    extra_module_files — подмена содержимого модулей для тестов (правка модуля
+    шага обязана менять хэш и инвалидовать шаг + потомков).
+    """
     digest = hashlib.sha256()
     digest.update(f"step:{step_name}\n".encode())
     digest.update(textwrap.dedent(inspect.getsource(STEPS[step_name])).encode())
     for module in _imported_project_modules(step_name):
+        injected = (extra_module_files or {}).get(module)
+        if injected is not None:
+            digest.update(module.encode())
+            digest.update(b"\0")
+            digest.update(injected)
+            digest.update(b"\0")
+            continue
         spec = importlib.util.find_spec(module)
         origin = spec.origin if spec is not None else None
         if origin and origin.endswith(".py"):
@@ -159,11 +207,12 @@ def step_code_hash(step_name: str) -> str:
 
 @dataclass
 class _StepRun:
-    """Результат прохода по DAG: хэши, разобранные артефакты, время шагов."""
+    """Результат прохода по DAG: хэши, разобранные артефакты, время шагов, cache-miss."""
 
     artifacts: dict[str, str]
     outputs: dict[str, dict[str, Any]]
     seconds: dict[str, float]
+    recomputed: list[str] = field(default_factory=list)
 
 
 def _execute_steps(
@@ -177,6 +226,7 @@ def _execute_steps(
     artifacts: dict[str, str] = {}
     outputs: dict[str, dict[str, Any]] = {}
     seconds: dict[str, float] = {}
+    recomputed: list[str] = []
 
     for step in topological_order(PIPELINE_STEPS):
         direct_deps = DEPS[step]
@@ -190,6 +240,7 @@ def _execute_steps(
         if hit is None:
             content = STEPS[step]({dep: outputs[dep] for dep in direct_deps}, ctx)
             ref: ArtifactRef = store_artifact(key, content, step_name=step)
+            recomputed.append(step)
         else:
             content, content_hash = hit
             ref = ArtifactRef(step_name=step, hash=content_hash)
@@ -202,7 +253,7 @@ def _execute_steps(
         atomic_write_text(out / "steps" / f"{step}.json", content)
         if step == "normalize":
             _write_unknown_vocabulary(out, outputs[step])
-    return _StepRun(artifacts=artifacts, outputs=outputs, seconds=seconds)
+    return _StepRun(artifacts=artifacts, outputs=outputs, seconds=seconds, recomputed=recomputed)
 
 
 def _write_unknown_vocabulary(out: Path, normalize_payload: dict[str, Any]) -> None:
@@ -244,7 +295,7 @@ def run_pipeline(
     """Прогон DAG по паре снимков. Без сети; детерминирован (тот же вход → те же хэши)."""
     from_dir = resolve_snapshot(str(snapshot_from))
     to_dir = resolve_snapshot(str(snapshot_to))
-    assumptions = Path(assumptions_path or (data_dir().parent / "config" / "calc_defaults.yml")).resolve()
+    assumptions = Path(assumptions_path or (source_root() / "config" / "calc_defaults.yml")).resolve()
     ref_dir = Path(reference_dir or (data_dir() / "reference")).resolve()
     rules = Path(assumptions.parent / "decide_rules.yml").resolve()
     if not assumptions.exists():
@@ -258,7 +309,8 @@ def run_pipeline(
 
     snapshot_ids = [from_dir.name, to_dir.name]
     config_hash = config_hash_for(_config_bundle(assumptions, rules, ref_dir))
-    step_config = _step_config_hashes(assumptions, rules)
+    lexicon = source_root() / "verticals" / "prostate" / "lexicon.yml"
+    step_config = _step_config_hashes(assumptions, rules, ref_dir, lexicon)
     chain = chain or HashChain(data_dir() / "artifacts" / "chain.jsonl")
 
     for path in (from_dir, to_dir):
@@ -275,7 +327,7 @@ def run_pipeline(
         to_dir=str(to_dir),
         assumptions_path=str(assumptions),
         reference_dir=str(ref_dir),
-        calc_config=_calc_config(),
+        calc_config=_calc_config(assumptions),
     )
     # Прямые входы шагов-источников: содержимое снимков (не имена!)
     source_inputs = {
@@ -304,11 +356,11 @@ def run_pipeline(
     manifest = RunManifest(
         run_id=rid,
         started_at=datetime.now(UTC).isoformat(),
-        git_sha=git_sha(data_dir().parent),
+        git_sha=git_sha(source_root()),
         config_hash=config_hash,
         snapshot_ids=snapshot_ids,
         step_timings=run.seconds,
-        doc_hashes=document_hashes(data_dir().parent),
+        doc_hashes=document_hashes(source_root()),
         input_hashes=run_inputs,
         output_hashes=dict(sorted(run.artifacts.items())),
         cost_cents=None,
@@ -334,6 +386,7 @@ def run_pipeline(
         "snapshot_ids": snapshot_ids,
         "snapshot_dirs": [str(from_dir), str(to_dir)],
         "artifacts": dict(sorted(run.artifacts.items())),
+        "recomputed": sorted(run.recomputed),
         "stub_steps": stub_steps,
         "chain_tip": chain.tip(),
         "decisions": decisions,

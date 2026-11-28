@@ -44,9 +44,9 @@ fields:
     paths: [protocolSection.armsInterventionsModule.interventions]
     many: true
   allocation:
-    paths: [protocolSection.designModule.designInfo.allocation]
+    paths: [protocolSection.designModule.designInfo.allocation, Allocation]
   masking:
-    paths: [protocolSection.designModule.designInfo.maskingInfo.masking]
+    paths: [protocolSection.designModule.designInfo.maskingInfo.masking, Masking]
   arm_labels:
     # число рук = длина arm_labels (many + счётчик в нормализаторе)
     paths: [protocolSection.armsInterventionsModule.armGroups]
