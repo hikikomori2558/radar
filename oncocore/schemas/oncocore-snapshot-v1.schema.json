@@ -1,0 +1,172 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "oncocore://schemas/oncocore-snapshot-v1.schema.json",
+  "title": "OncoCore Knowledge Snapshot v1",
+  "description": "Версионированный офлайн-артефакт знаний OncoCore (контракт P0, ADR-0012).\nПотребитель — радар (плагин radar.plugins), читает ТОЛЬКО файл, без сети.\nСтатусы фактов зеркалят contracts.base.FieldStatus радара:\nknown | unknown | unavailable (conflict зарезервирован). Провенанс зеркалит\ncontracts.base.Provenance: source_id / record_locator / ingest_date /\nraw_sha256 / snapshot_id (даты события и публикации опциональны).\nsnapshot_id = sha256 канонической сериализации (RFC-стиль: сортировка ключей,\nкомпактные разделители) payload БЕЗ generated_at и с пустыми\nprovenance.snapshot_id; после вычисления подставляется во все провенансы.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "snapshot_id", "generated_at", "tool",
+               "input_hashes", "licenses", "targets", "resistance_rules", "counts"],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "snapshot_id": { "$ref": "#/$defs/sha256" },
+    "generated_at": { "type": "string", "format": "date-time" },
+    "tool": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "version", "kb_version", "kb_date"],
+      "properties": {
+        "name": { "const": "oncocore" },
+        "version": { "type": "string", "minLength": 1 },
+        "kb_version": { "type": "string", "minLength": 1 },
+        "kb_date": { "type": "string", "format": "date" }
+      }
+    },
+    "input_hashes": {
+      "type": "object",
+      "description": "sha256 входов: файлы-ассеты и канонические сериализации структур KB.",
+      "additionalProperties": { "$ref": "#/$defs/sha256" },
+      "minProperties": 1
+    },
+    "licenses": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["uniprot", "alphafold", "pdb", "civic", "kb_assets"],
+      "properties": {
+        "uniprot":   { "$ref": "#/$defs/license" },
+        "alphafold": { "$ref": "#/$defs/license" },
+        "pdb":       { "$ref": "#/$defs/license" },
+        "civic":     { "$ref": "#/$defs/license" },
+        "kb_assets": { "$ref": "#/$defs/license" }
+      }
+    },
+    "targets": {
+      "type": "object",
+      "description": "Ключ — HGNC-символ гена-мишени (радар приходит со mol.targets).",
+      "additionalProperties": { "$ref": "#/$defs/targetRecord" }
+    },
+    "resistance_rules": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/resistanceRule" }
+    },
+    "biomarkers": {
+      "type": "array",
+      "description": "Зарезервировано (фаза P4): prevalence-справочники. Пока отсутствует или пусто.",
+      "items": { "type": "object" },
+      "default": []
+    },
+    "lexicon_drafts": {
+      "type": "array",
+      "description": "Зарезервировано (фаза P3): черновики вертикальных лексиконов (TODO_HUMAN).",
+      "items": { "type": "object" },
+      "default": []
+    },
+    "counts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["targets_total", "facts_total", "facts_known",
+                   "facts_unavailable", "resistance_rules_total"],
+      "properties": {
+        "targets_total":          { "type": "integer", "minimum": 0 },
+        "facts_total":            { "type": "integer", "minimum": 0 },
+        "facts_known":            { "type": "integer", "minimum": 0 },
+        "facts_unavailable":      { "type": "integer", "minimum": 0 },
+        "resistance_rules_total": { "type": "integer", "minimum": 0 }
+      }
+    }
+  },
+  "$defs": {
+    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "license": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "license", "source_url"],
+      "properties": {
+        "name":       { "type": "string", "minLength": 1 },
+        "license":    { "type": "string", "minLength": 1 },
+        "source_url": { "type": "string", "minLength": 1 },
+        "attribution": { "type": "string" }
+      }
+    },
+    "date":  { "type": "string", "format": "date" },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source_id", "record_locator", "ingest_date",
+                   "raw_sha256", "snapshot_id"],
+      "properties": {
+        "source_id": {
+          "type": "string",
+          "description": "oncocore_kb | kr_rf_russco | uniprot | alphafold | pdb | civic | …",
+          "minLength": 1
+        },
+        "source_url":       { "type": "string" },
+        "record_locator":   { "type": "string", "minLength": 1 },
+        "event_date":       { "$ref": "#/$defs/date" },
+        "publication_date": { "$ref": "#/$defs/date" },
+        "ingest_date":      { "$ref": "#/$defs/date" },
+        "raw_sha256":       { "$ref": "#/$defs/sha256" },
+        "snapshot_id":      { "$ref": "#/$defs/sha256" }
+      }
+    },
+    "fact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "value", "method", "tool_version", "computed_at",
+                   "status", "provenance"],
+      "properties": {
+        "key": {
+          "type": "string",
+          "pattern": "^(target|biomarker|vertical)\\.[a-z0-9_]+(\\.[a-z0-9_]+)*$"
+        },
+        "value": {},
+        "unit":       { "type": ["string", "null"] },
+        "method":     { "type": "string", "minLength": 1 },
+        "tool_version": { "type": "string", "minLength": 1 },
+        "computed_at":  { "type": "string", "format": "date-time" },
+        "status": {
+          "enum": ["known", "unknown", "unavailable", "conflict"]
+        },
+        "n":          { "type": "integer", "minimum": 0 },
+        "note":       { "type": "string" },
+        "provenance": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/provenance" },
+          "minItems": 1
+        }
+      }
+    },
+    "targetRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["gene", "facts"],
+      "properties": {
+        "gene":  { "type": "string", "pattern": "^[A-Z][A-Z0-9-]{1,14}$" },
+        "facts": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/fact" },
+          "minItems": 1
+        }
+      }
+    },
+    "resistanceRule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rule_id", "scope", "effect", "escat_tier"],
+      "properties": {
+        "rule_id":      { "type": "string", "pattern": "^[A-Za-z0-9-]+$" },
+        "scope":        { "enum": ["agnostic", "nosology"] },
+        "cancer_type":  { "type": "string" },
+        "gene":         { "type": "string" },
+        "biomarker":    { "type": "string" },
+        "effect":       { "enum": ["sensitivity", "resistance"] },
+        "therapy_class": { "type": "string" },
+        "drugs_ru":     { "type": "array", "items": { "type": "string" } },
+        "escat_tier":   { "type": "string", "minLength": 1 },
+        "router_tier":  { "type": "string" },
+        "kr_ref":       { "type": "string" },
+        "note_ru":      { "type": "string" }
+      }
+    }
+  }
+}
