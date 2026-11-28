@@ -52,6 +52,17 @@
       "title": "ActionJustification",
       "type": "object"
     },
+    "Comparable": {
+      "description": "Сопоставимость доказательств (F5.17): enum вместо свободной строки.\n\nЗначения совпадают с ComparisonResult.comparator (radar/evidence/comparator.py).",
+      "enum": [
+        "yes",
+        "partial",
+        "no",
+        "unknown"
+      ],
+      "title": "Comparable",
+      "type": "string"
+    },
     "DecisionFacts": {
       "additionalProperties": false,
       "description": "Структурные факты решения (F5.15/F5.16): числа, на которых построено основание.\n\nincludes_* вычисляются из ЭТИХ полей, а не из подстрок текста; break_even_* —\nиз детерминированного решателя точек пересмотра.",
@@ -101,14 +112,13 @@
         "comparable": {
           "anyOf": [
             {
-              "type": "string"
+              "$ref": "#/$defs/Comparable"
             },
             {
               "type": "null"
             }
           ],
-          "default": null,
-          "title": "Comparable"
+          "default": null
         },
         "competitor_count": {
           "anyOf": [
@@ -135,8 +145,15 @@
           "title": "Evidence Grade"
         },
         "launch_year": {
-          "title": "Launch Year",
-          "type": "integer"
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Launch Year"
         },
         "revenue_base": {
           "anyOf": [

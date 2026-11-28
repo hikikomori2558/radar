@@ -1,13 +1,13 @@
-"""Контракт решения (МП §S8, КС слайд 9)."""
+"""Контракт решения (МП §S8, КС слайд 9). v2.1 — FIX F5.15/F5.17 (ADR-0011)."""
 
 from __future__ import annotations
 
 from decimal import Decimal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, model_validator
 
 from contracts.base import Provenance
-from contracts.enums import RecommendationAction
+from contracts.enums import Comparable, RecommendationAction
 
 
 class ActionJustification(BaseModel):
@@ -30,7 +30,7 @@ class DecisionFacts(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    launch_year: int
+    launch_year: int | None  # None = год запуска неизвестен (не 0-сентинел, ADR-0011)
     revenue_pessimistic: Decimal
     revenue_base: Decimal
     revenue_optimistic: Decimal
@@ -41,7 +41,7 @@ class DecisionFacts(BaseModel):
     break_even_launch_year: int | None = None
     competitor_count: int | None = None
     evidence_grade: str | None = None
-    comparable: str | None = None
+    comparable: Comparable | None = None
 
 
 class Decision(BaseModel):
@@ -64,3 +64,14 @@ class Decision(BaseModel):
     limited_by_unknown_profile: bool = False  # профиль компании TODO_HUMAN → пометка
     facts: DecisionFacts  # v2 (F5.15): структурные числа основания
     provenance: list[Provenance] = []
+
+    @model_validator(mode="after")
+    def _year_in_basis(self) -> Decision:
+        """F5.15: флаг года обязан означать, что ЧИСЛО года реально в основании."""
+        if self.includes_launch_year:
+            year = self.facts.launch_year
+            if year is None:
+                raise ValueError("includes_launch_year=True при неизвестном годе запуска запрещено")
+            if str(year) not in self.primary_basis:
+                raise ValueError(f"includes_launch_year=True, но числа {year} нет в primary_basis")
+        return self

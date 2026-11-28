@@ -40,6 +40,7 @@ def render_markdown(dossier: Dossier, demand: DemandResult) -> str:
         str(int(demand.revenue)),
         str(demand.eligible),
         demand.net_price_per_pack.to_integral_value().to_eng_string(),
+        *(str(year) for year in (demand.launch_year, demand.horizon_start, demand.horizon_end)),
         dossier.as_of,  # дата среза
         dossier.molecule,  # код разработки (напр. ZX-1042 → 1042)
         "1",

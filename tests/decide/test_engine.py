@@ -7,7 +7,7 @@ from decimal import Decimal
 from contracts.calc import DemandResult, DemandViewKind, ScenarioKind
 from contracts.decision import Decision
 from contracts.entities import RightsStatus
-from contracts.enums import RecommendationAction
+from contracts.enums import Comparable, RecommendationAction
 from radar.decide.engine import DecisionInput, decide, load_rules_config
 from radar.issue.builder import action_rank, priority_lowered
 
@@ -43,7 +43,7 @@ def inp(**kw: object) -> DecisionInput:
         "program_key": "p-1",
         "cohort_key": "c1",
         "demand": d,
-        "evidence_comparable": "yes",
+        "evidence_comparable": Comparable.YES,
         "evidence_grade": "A",
         "rights_status": RightsStatus.KNOWN,
         "scenario_revenues": {
@@ -66,7 +66,7 @@ def test_develop_with_strong_evidence() -> None:
 
 
 def test_watch_with_weak_evidence() -> None:
-    d = decide(inp(evidence_grade="D", evidence_comparable="partial"), RULES)
+    d = decide(inp(evidence_grade="D", evidence_comparable=Comparable.PARTIAL), RULES)
     assert d.action is RecommendationAction.WATCH
     assert "слабые" in d.primary_basis
 
@@ -130,3 +130,31 @@ def test_not_defined_demand_handled() -> None:
     d = decide(inp(demand=empty), RULES)
     assert d.action is RecommendationAction.WATCH
     assert "ниже порогов" in d.primary_basis
+
+
+def test_year_number_must_be_in_basis_when_flag() -> None:
+    """F5.15: includes_launch_year=True требует ЧИСЛО года в primary_basis (валидатор)."""
+    import pytest as _pytest
+    from pydantic import ValidationError
+
+    d = decide(inp(), RULES)
+    assert d.includes_launch_year
+    assert str(d.facts.launch_year) in d.primary_basis
+
+    broken = d.model_dump()
+    broken["primary_basis"] = "основание без числа года"
+    with _pytest.raises(ValidationError, match="числа"):
+        Decision.model_validate(broken)
+
+
+def test_launch_year_none_forbids_flag() -> None:
+    """launch_year неизвестен → includes_launch_year обязан быть False."""
+    import pytest as _pytest
+    from pydantic import ValidationError
+
+    d = decide(inp(), RULES)
+    payload = d.model_dump()
+    payload["facts"]["launch_year"] = None
+    payload["includes_launch_year"] = True
+    with _pytest.raises(ValidationError, match="неизвестном годе"):
+        Decision.model_validate(payload)

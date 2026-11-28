@@ -19,7 +19,7 @@ import yaml
 from contracts.calc import DemandResult
 from contracts.decision import ActionJustification, Decision, DecisionFacts
 from contracts.entities import RightsStatus
-from contracts.enums import ChainRecordType, RecommendationAction
+from contracts.enums import ChainRecordType, Comparable, RecommendationAction
 
 from radar.provenance.atomic import atomic_write_json
 from radar.provenance.chain import HashChain
@@ -34,7 +34,7 @@ class DecisionInput:
     program_key: str
     cohort_key: str
     demand: DemandResult
-    evidence_comparable: str  # yes | partial | no | unknown (из S5)
+    evidence_comparable: Comparable  # F5.17: enum из S5, не свободная строка
     evidence_grade: str | None  # A–D
     rights_status: RightsStatus
     # v2 (F5.16): выручка всех трёх сценариев ОБЯЗАТЕЛЬНО (facts не подменяются base-числом)
@@ -97,7 +97,7 @@ def decide(inp: DecisionInput, rules: dict[str, Any]) -> Decision:
         if rev >= revenue_floor and treated >= treated_floor:
             triggered.extend(["R-revenue-watch-floor", "R-treated-watch-floor"])
             basis_parts.append(f"пороги пройдены: выручка {rev} ≥ {revenue_floor}, когорта {treated} ≥ {treated_floor}")
-            if inp.evidence_comparable in ("yes", "partial") and inp.evidence_grade in ("A", "B"):
+            if inp.evidence_comparable in (Comparable.YES, Comparable.PARTIAL) and inp.evidence_grade in ("A", "B"):
                 action = RecommendationAction.DEVELOP
                 basis_parts.append(
                     f"доказательства grade {inp.evidence_grade}, сопоставимость {inp.evidence_comparable}"
@@ -108,9 +108,9 @@ def decide(inp: DecisionInput, rules: dict[str, Any]) -> Decision:
                     f"доказательства слабые: grade {inp.evidence_grade or 'нет'},"
                     f" сопоставимость {inp.evidence_comparable}"
                 )
-            risk_parts.append(
-                "клиническая неопределённость II фазы; год запуска (Assumption launch_year) влияет на вывод"
-            )
+            risk_parts.append("клиническая неопределённость II фазы")
+            if demand.launch_year:
+                basis_parts.append(f"год запуска: {demand.launch_year} (Assumption launch_year)")
             revisit_parts.append("пересмотр при смене цены/доли назначений или появлении конкурента в линии")
         else:
             triggered.append("R-below-floors")
@@ -141,7 +141,7 @@ def decide(inp: DecisionInput, rules: dict[str, Any]) -> Decision:
         raise DecisionRulesError(f"scenario_revenues без сценариев: {missing} (facts не подменяются)")
     # v2 (F5.15/F5.16): структурные факты — числа, из которых построено основание
     facts = DecisionFacts(
-        launch_year=int(demand.launch_year) if demand.launch_year else 0,
+        launch_year=int(demand.launch_year) if demand.launch_year else None,
         revenue_pessimistic=inp.scenario_revenues["pessimistic"],
         revenue_base=inp.scenario_revenues["base"],
         revenue_optimistic=inp.scenario_revenues["optimistic"],

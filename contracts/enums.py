@@ -139,6 +139,18 @@ class MetricStatus(StrEnum):
     OPERATIONAL = "operational"  # здоровье системы (не качество разметки)
 
 
+class Comparable(StrEnum):
+    """Сопоставимость доказательств (F5.17): enum вместо свободной строки.
+
+    Значения совпадают с ComparisonResult.comparator (radar/evidence/comparator.py).
+    """
+
+    YES = "yes"
+    PARTIAL = "partial"
+    NO = "no"
+    UNKNOWN = "unknown"
+
+
 class GateVerdict(StrEnum):
     PASS = "pass"  # noqa: S105 — значение статуса, не пароль
     FAIL = "fail"
