@@ -113,22 +113,21 @@ def normalize_int(raw: Any, field_name: str, log: RuleLog) -> tuple[int | None, 
     return value, False
 
 
+META_KEYS = frozenset({"record_id", "source_id", "kind", "provenance", "mapping_verified", "mapping_source_ref"})
+
+
 def normalize_record(mapped: dict[str, Any], tables: dict[str, Any] | None = None) -> NormalizedRecord:
-    """Нормализация одной промежуточной записи (после mappings)."""
+    """Нормализация одной промежуточной записи (после mappings).
+
+    Все поля mapping переносятся как есть (F8.2: interventions/даты/конечные точки
+    не теряются), затем нормализуются известные: фаза, статус, enrollment, тексты.
+    """
     t = tables or {"phase": load_table("phase"), "status": load_table("status")}
     log = RuleLog()
     unknown: list[str] = []
-    fields: dict[str, Any] = {
-        "registry_code": mapped.get("registry_code"),
-        "title": mapped.get("title"),
-        "sponsor": mapped.get("sponsor"),
-        "conditions": mapped.get("conditions"),
-        "eligibility": mapped.get("eligibility"),
-        "secondary_id": mapped.get("secondary_id"),
-        "results_posted": mapped.get("results_posted"),
-        "title_norm": _norm_title(mapped.get("title")),
-        "sponsor_norm": _norm_sponsor(mapped.get("sponsor")),
-    }
+    fields: dict[str, Any] = {k: v for k, v in mapped.items() if k not in META_KEYS}
+    fields["title_norm"] = _norm_title(mapped.get("title"))
+    fields["sponsor_norm"] = _norm_sponsor(mapped.get("sponsor"))
     phase_value, phase_unknown = normalize_phase(mapped.get("phase"), mapped.get("source_id", ""), t, log)
     fields["phase"] = phase_value
     if phase_unknown:
@@ -141,10 +140,9 @@ def normalize_record(mapped: dict[str, Any], tables: dict[str, Any] | None = Non
     fields["enrollment"] = enroll_value
     if enroll_unknown:
         unknown.append("enrollment")
-    # reg_event поля проходят как есть (нормализация реестров событий — при подключении парсеров)
-    for extra in ("action", "indication", "pathway", "action_date", "molecule_code", "event_id"):
-        if mapped.get(extra) is not None:
-            fields[extra] = mapped[extra]
+    # число рук: из arm_labels (v2) или arms_count (v1-поле источника)
+    if mapped.get("arm_labels") is not None:
+        fields["arms_count"] = len(mapped["arm_labels"])
     return NormalizedRecord(
         record_id=mapped["record_id"],
         source_id=mapped["source_id"],

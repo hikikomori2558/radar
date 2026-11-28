@@ -143,4 +143,9 @@ def test_unknown_mapping_source_raises(tmp_path: Path) -> None:
     with pytest.raises(SnapshotError, match="mappings"):
         load_mapping("unknown_src", mappings_dir="radar/ingest/mappings")
     ok = load_mapping("ctgov")
-    assert ok["fields"]["registry_code"] == ["NCTId"]
+    # F8.2: спецификация поля — словарь с путями v2 (первый) и v1 (запасной)
+    assert ok["verified"] is False
+    assert ok["fields"]["registry_code"]["paths"] == [
+        "protocolSection.identificationModule.nctId",
+        "NCTId",
+    ]
