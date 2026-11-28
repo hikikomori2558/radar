@@ -10,7 +10,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -27,6 +27,16 @@ from radar.provenance.chain import HashChain
 
 class DecisionRulesError(ValueError):
     """Конфиг правил не валиден."""
+
+
+@dataclass
+class _Basis:
+    """Буферы основания: сработавшие правила, основание, риски, условия пересмотра."""
+
+    triggered: list[str] = field(default_factory=list)
+    basis: list[str] = field(default_factory=list)
+    risk: list[str] = field(default_factory=list)
+    revisit: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -62,6 +72,10 @@ def load_rules_config(path: str | Path | None = None) -> dict[str, Any]:
 def decide(inp: DecisionInput, rules: dict[str, Any]) -> Decision:
     """Порядок правил: негативные события → права → пороги → доказательства."""
     triggered: list[str] = []
+    basis_parts: list[str] = []
+    risk_parts: list[str] = []
+    revisit_parts: list[str] = []
+    buf = _Basis(triggered, basis_parts, risk_parts, revisit_parts)
     limited = not inp.company_profile_known
     demand = inp.demand
     rev = demand.revenue if not demand.not_defined else Decimal("0")
@@ -71,9 +85,6 @@ def decide(inp: DecisionInput, rules: dict[str, Any]) -> Decision:
     treated_floor = int(rules["rules"]["treated_watch_floor"]["value"])
 
     action: RecommendationAction
-    basis_parts: list[str] = []
-    risk_parts: list[str] = []
-    revisit_parts: list[str] = []
 
     # 1) Негативные события — строго ниже с событием-причиной (правило в коде, МП §S8)
     if inp.reg_event_negative:
@@ -94,30 +105,7 @@ def decide(inp: DecisionInput, rules: dict[str, Any]) -> Decision:
 
     # 3) Пороги из конфига + доказательства
     if inp.reg_event_negative is None and not rights_block:
-        if rev >= revenue_floor and treated >= treated_floor:
-            triggered.extend(["R-revenue-watch-floor", "R-treated-watch-floor"])
-            basis_parts.append(f"пороги пройдены: выручка {rev} ≥ {revenue_floor}, когорта {treated} ≥ {treated_floor}")
-            if inp.evidence_comparable in (Comparable.YES, Comparable.PARTIAL) and inp.evidence_grade in ("A", "B"):
-                action = RecommendationAction.DEVELOP
-                basis_parts.append(
-                    f"доказательства grade {inp.evidence_grade}, сопоставимость {inp.evidence_comparable}"
-                )
-            else:
-                action = RecommendationAction.WATCH
-                basis_parts.append(
-                    f"доказательства слабые: grade {inp.evidence_grade or 'нет'},"
-                    f" сопоставимость {inp.evidence_comparable}"
-                )
-            risk_parts.append("клиническая неопределённость II фазы")
-            if demand.launch_year:
-                basis_parts.append(f"год запуска: {demand.launch_year} (Assumption launch_year)")
-            revisit_parts.append("пересмотр при смене цены/доли назначений или появлении конкурента в линии")
-        else:
-            triggered.append("R-below-floors")
-            action = RecommendationAction.WATCH
-            basis_parts.append(f"ниже порогов: выручка {rev} < {revenue_floor} или когорта {treated} < {treated_floor}")
-            risk_parts.append("риск рыночной незначительности")
-            revisit_parts.append("пересмотр при росте когорты или цены (recalc)")
+        action = _thresholds_and_evidence(inp, demand, rev, treated, revenue_floor, treated_floor, buf)
 
     justification = _build_justification(action, inp.molecule_label)
 
@@ -145,6 +133,38 @@ def decide(inp: DecisionInput, rules: dict[str, Any]) -> Decision:
     )
 
 
+def _thresholds_and_evidence(  # noqa: PLR0917 — сигнатура правила: вход, спрос, пороги, буфер
+    inp: DecisionInput,
+    demand: DemandResult,
+    rev: Decimal,
+    treated: int,
+    revenue_floor: Decimal,
+    treated_floor: int,
+    buf: _Basis,
+) -> RecommendationAction:
+    """Пороги + доказательства → действие (МП §S8; F5-C перенесёт в таблицу конфига)."""
+    if rev >= revenue_floor and treated >= treated_floor:
+        buf.triggered.extend(["R-revenue-watch-floor", "R-treated-watch-floor"])
+        buf.basis.append(f"пороги пройдены: выручка {rev} ≥ {revenue_floor}, когорта {treated} ≥ {treated_floor}")
+        strong = inp.evidence_comparable in (Comparable.YES, Comparable.PARTIAL) and inp.evidence_grade in ("A", "B")
+        if strong:
+            buf.basis.append(f"доказательства grade {inp.evidence_grade}, сопоставимость {inp.evidence_comparable}")
+        else:
+            buf.basis.append(
+                f"доказательства слабые: grade {inp.evidence_grade or 'нет'}, сопоставимость {inp.evidence_comparable}"
+            )
+        buf.risk.append("клиническая неопределённость II фазы")
+        if demand.launch_year:
+            buf.basis.append(f"год запуска: {demand.launch_year} (Assumption launch_year)")
+        buf.revisit.append("пересмотр при смене цены/доли назначений или появлении конкурента в линии")
+        return RecommendationAction.DEVELOP if strong else RecommendationAction.WATCH
+    buf.triggered.append("R-below-floors")
+    buf.basis.append(f"ниже порогов: выручка {rev} < {revenue_floor} или когорта {treated} < {treated_floor}")
+    buf.risk.append("риск рыночной незначительности")
+    buf.revisit.append("пересмотр при росте когорты или цены (recalc)")
+    return RecommendationAction.WATCH
+
+
 def _build_justification(action: RecommendationAction, molecule_label: str) -> ActionJustification:
     """Обоснование по стратегии действия (КС слайд 9); точные данные — Волна 3+."""
     return ActionJustification(
@@ -163,9 +183,7 @@ def _build_justification(action: RecommendationAction, molecule_label: str) -> A
     )
 
 
-def _build_facts(
-    inp: DecisionInput, demand: DemandResult, revenue_floor: Decimal, treated_floor: int
-) -> DecisionFacts:
+def _build_facts(inp: DecisionInput, demand: DemandResult, revenue_floor: Decimal, treated_floor: int) -> DecisionFacts:
     """Структурные факты из входов (числа основания); без подмен base-значениями."""
     return DecisionFacts(
         launch_year=int(demand.launch_year) if demand.launch_year else None,
