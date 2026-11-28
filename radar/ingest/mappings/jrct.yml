@@ -12,3 +12,7 @@ fields:
   enrollment: [EnrollmentCount]
   secondary_id: [SecondaryId]
   results_posted: [ResultsPosted]
+  interventions:
+    paths: [Interventions]
+    many: true
+    item_path: name

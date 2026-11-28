@@ -24,6 +24,8 @@ from dataclasses import dataclass, field
 
 from radar.normalize.engine import NormalizedRecord
 from radar.provenance.chain import sha256_hex
+from radar.resolve.molecules import MoleculeIndex, mol_identity, normalize_name
+from radar.resolve.stoplist import codes_in_title
 
 DEV_CODE_RE = re.compile(r"\b([A-Z]{2,4}-\d{2,4})\b")
 
@@ -57,6 +59,7 @@ class ResolutionResult:
     veto_pairs: list[tuple[str, str, str]] = field(default_factory=list)  # (a, b, причина) — блокированные кандидаты
     conflict_pairs: list[tuple[str, str, str]] = field(default_factory=list)  # ID-пары с расхождением → S3
     trial_key_history: list[dict[str, str]] = field(default_factory=list)  # F6.4: alias → canonical
+    unresolved: list[dict[str, str]] = field(default_factory=list)  # F6.2: записи без молекулы
 
 
 REGISTRY_PRIORITY = ("ctgov", "jrct", "jprn", "cde", "chictr")
@@ -105,9 +108,14 @@ def resolve(  # noqa: PLR0912, PLR0915 — один проход правил; �
     records: dict[str, NormalizedRecord],
     net_candidates: list[ResolutionEdge] | None = None,
     inn_map: dict[str, str] | None = None,
+    molecule_index: MoleculeIndex | None = None,
 ) -> ResolutionResult:
     """Must-link (только ID) + veto + union-find. Микросеть передаётся готовыми
-    кандидатами; слияние по одному косинусу запрещено (П6/LOCKED-4)."""
+    кандидатами; слияние по одному косинусу запрещено (П6/LOCKED-4).
+
+    F6.1: молекулы — из ИНТЕРВЕНЦИЙ (точное имя; справочник канонизирует синонимы),
+    не из заголовка; F6.2: без молекулы → unresolved (не отдельная программа).
+    """
     net_candidates = net_candidates or []
     inn_map = inn_map or {}
     trial_ids = [rid for rid, r in records.items() if r.kind == "trial"]
@@ -207,40 +215,51 @@ def resolve(  # noqa: PLR0912, PLR0915 — один проход правил; �
             if own_key != key:
                 trial_key_history.append({"alias": own_key, "canonical": key, "record_id": r, "anchor": anchor_code})
 
-    # Молекулы: коды разработки по КЛАСТЕРУ (исследование связано с одной молекулой
-    # через ID-связи); справочник INN добавляет связи код↔молекула
+    # F6.1: молекулы кластера — из ИНТЕРВЕНЦИЙ (точные имена) + molecule_code рег-событий;
+    # inn_map добавляет связи ИНН↔код на уровне union-find; справочник канонизирует.
+    index = molecule_index or MoleculeIndex(names={}, available=False)
     mol_id: dict[str, str] = {}
-    mol_uf = UnionFind(sorted({m for m in (mol_code_of(records[r]) for r in trial_ids) if m}))
+    mol_uf = UnionFind([])
     for r in trial_ids:
-        code = mol_code_of(records[r])
-        if code:
-            mol_uf.find(code)
+        for name in _molecule_names(records[r]):
+            mol_uf.find(mol_identity(name, index))
     for inn, canonical in inn_map.items():
-        mol_uf.union(inn, canonical)
-    mol_codes_by_cluster: dict[str, set[str]] = {}
-    for root, rids in clusters.items():
-        codes: set[str] = set()
-        for r in rids:
-            c = mol_code_of(records[r])
-            if c:
-                codes.add(c)
-        mol_codes_by_cluster[root] = codes
-    # молекула кластера = union-find по кодам кластера
+        mol_uf.union(mol_identity(inn, index), mol_identity(canonical, index))
     cluster_mol_root: dict[str, str | None] = {}
-    for root, codes in mol_codes_by_cluster.items():
-        roots = {mol_uf.find(c) for c in codes} if codes else set()
+    for root, rids in clusters.items():
+        identities = {mol_identity(name, index) for r in rids for name in _molecule_names(records[r])}
+        roots = {mol_uf.find(i) for i in identities} if identities else set()
         cluster_mol_root[root] = sorted(roots)[0] if roots else None
     for root, rids in clusters.items():
         mr = cluster_mol_root[root]
-        mol_key = "m-" + (sha256_hex(mr)[:16] if mr else "unknown-" + cluster_key[root])
         for r in rids:
-            mol_id[r] = mol_key
+            if mr is not None:
+                mol_id[r] = mr
 
-    # Программы: (спонсор, молекула)
+    # F6.2: записи без молекулы — НЕ программы; unresolved с причиной + покрытие
+    unresolved: list[dict[str, str]] = []
     program_key: dict[str, str] = {}
     for rid in trial_ids:
+        if rid not in mol_id:
+            unresolved.append({"record_id": rid, "reason": "молекула не определена (нет интервенций/кода)"})
+            continue
         sponsor = records[rid].fields.get("sponsor_norm") or "unknown-sponsor"
         program_key[rid] = "p-" + sha256_hex(f"{sponsor}|{mol_id[rid]}")[:16]
+
+    # F6.1: коды в ЗАГОЛОВКЕ, которых нет в интервенциях — только КАНДИДАТЫ (стоп-лист)
+    for rid in trial_ids:
+        title = records[rid].fields.get("title") or ""
+        known = {normalize_name(n) for n in _molecule_names(records[rid])}
+        review_queue.extend(
+            ReviewItem(
+                a=rid,
+                b=candidate,
+                reason=f"код разработки в заголовке без интервенции — кандидат молекулы ({candidate})",
+                default="not_merged",
+            )
+            for candidate in codes_in_title(title)
+            if normalize_name(candidate) not in known
+        )
 
     return ResolutionResult(
         trial_key=trial_key,
@@ -252,14 +271,24 @@ def resolve(  # noqa: PLR0912, PLR0915 — один проход правил; �
         veto_pairs=veto_pairs,
         conflict_pairs=conflict_pairs,
         trial_key_history=sorted(trial_key_history, key=lambda h: (h["alias"], h["record_id"])),
+        unresolved=sorted(unresolved, key=lambda u: u["record_id"]),
     )
 
 
-def mol_code_of(record: NormalizedRecord) -> str | None:
-    """Первый код разработки в заголовке записи (или None)."""
-    title = record.fields.get("title") or ""
-    found = DEV_CODE_RE.findall(title)
-    return found[0].upper() if found else None
+def _molecule_names(record: NormalizedRecord) -> list[str]:
+    """Точные имена молекул записи: интервенции (F6.1) + molecule_code рег-событий."""
+    names: list[str] = []
+    interventions = record.fields.get("interventions") or []
+    if isinstance(interventions, list):
+        for item in interventions:
+            if isinstance(item, dict) and item.get("name"):
+                names.append(str(item["name"]))
+            elif isinstance(item, str) and item:
+                names.append(item)
+    code = record.fields.get("molecule_code")
+    if code:
+        names.append(str(code))
+    return names
 
 
 def _veto_reason(a: NormalizedRecord, b: NormalizedRecord) -> str | None:
