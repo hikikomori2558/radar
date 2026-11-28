@@ -140,17 +140,7 @@ def decide(inp: DecisionInput, rules: dict[str, Any]) -> Decision:
     if missing:
         raise DecisionRulesError(f"scenario_revenues без сценариев: {missing} (facts не подменяются)")
     # v2 (F5.15/F5.16): структурные факты — числа, из которых построено основание
-    facts = DecisionFacts(
-        launch_year=int(demand.launch_year) if demand.launch_year else None,
-        revenue_pessimistic=inp.scenario_revenues["pessimistic"],
-        revenue_base=inp.scenario_revenues["base"],
-        revenue_optimistic=inp.scenario_revenues["optimistic"],
-        revenue_horizon_total=demand.revenue_horizon_total,
-        thresholds={"revenue_watch": revenue_floor, "treated_watch": Decimal(treated_floor)},
-        competitor_count=inp.competitor_count,
-        evidence_grade=inp.evidence_grade,
-        comparable=inp.evidence_comparable,
-    )
+    facts = _build_facts(inp, demand, revenue_floor, treated_floor)
     return Decision(
         program_key=inp.program_key,
         cohort_key=inp.cohort_key,
@@ -165,6 +155,23 @@ def decide(inp: DecisionInput, rules: dict[str, Any]) -> Decision:
         includes_rights_limits=rights_block,
         limited_by_unknown_profile=limited,
         facts=facts,
+    )
+
+
+def _build_facts(
+    inp: DecisionInput, demand: DemandResult, revenue_floor: Decimal, treated_floor: int
+) -> DecisionFacts:
+    """Структурные факты из входов (числа основания); без подмен base-значениями."""
+    return DecisionFacts(
+        launch_year=int(demand.launch_year) if demand.launch_year else None,
+        revenue_pessimistic=inp.scenario_revenues["pessimistic"],
+        revenue_base=inp.scenario_revenues["base"],
+        revenue_optimistic=inp.scenario_revenues["optimistic"],
+        revenue_horizon_total=demand.revenue_horizon_total,
+        thresholds={"revenue_watch": revenue_floor, "treated_watch": Decimal(treated_floor)},
+        competitor_count=inp.competitor_count,
+        evidence_grade=inp.evidence_grade,
+        comparable=inp.evidence_comparable,
     )
 
 
