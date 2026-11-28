@@ -39,7 +39,7 @@ def _hash_of(prev: str, seq: int, rtype: str, data: dict) -> str:
     return hashlib.sha256(_canonical({"prev": prev, "seq": seq, "type": rtype, "data": data}).encode()).hexdigest()
 
 
-def verify_chain_standalone(chain_path: str) -> tuple[bool, int, list[str]]:  # noqa: PLR0912 — ветви = проверки
+def verify_chain_standalone(chain_path: str) -> tuple[bool, int, list[str]]:  # noqa: PLR0911 — ветви = проверки цепи
     """Пересчёт цепи от genesis: seq-нумерация, prev-непрерывность, хэши, отсутствие float."""
     path = Path(chain_path)
     if not path.exists():
