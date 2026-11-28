@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 from datetime import date
+from decimal import Decimal
 from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict
+from pydantic import Field as PydField
 
-from contracts.base import Field, Provenance
+from contracts.base import Field, FieldStatus, Provenance
 from contracts.enums import (
     EndpointType,
     Modality,
@@ -34,6 +36,16 @@ class NameVariant(BaseModel):
     lang: str  # ISO 639-1: en | ru | ja | zh ...
     kind: str  # inn | code | brand | cas | unii | chembl | other
     provenance: list[Provenance] = []
+
+
+class Intervention(BaseModel):
+    """Интервенция исследования (F8.2): молекулы берутся отсюда, не из заголовка."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str  # ZX-1042, энзалутамид, ...
+    type: str  # drug | biological | device | procedure | other
+    role: str = "experimental"  # experimental | comparator | placebo | other
 
 
 class RegistryId(BaseModel):
@@ -71,10 +83,12 @@ class Design(BaseModel):
 
 
 class Endpoint(BaseModel):
+    """Конечная точка v2 (F5.6): primary-флаг явный; сравнение первичных по kind."""
+
     model_config = ConfigDict(extra="forbid")
 
     kind: EndpointType
-    role: str  # primary | secondary | exploratory
+    primary: bool  # первичная ли это точка (сравнение — по первичным kind)
     definition: str | None = None  # точка и определение сверяются (МП §S5)
     provenance: list[Provenance] = []
 
@@ -103,7 +117,11 @@ class TrialDates(BaseModel):
 
 
 class Trial(BaseModel):
-    """Каноническое исследование (кластер записей одного реального КИ)."""
+    """Каноническое исследование (кластер записей одного реального КИ).
+
+    v2 (F8.2/F5.6): интервенции, дизайн-поля (allocation/masking/arms_count),
+    список конечных точек с primary-флагом, медиана наблюдения.
+    """
 
     model_config = ConfigDict(extra="forbid")
 
@@ -115,11 +133,23 @@ class Trial(BaseModel):
     sponsor: Field[str]
     program_key: str  # программа = (спонсор, молекула) для подсчёта конкуренции
     molecules: list[str]  # mol_id
+    # v2: интервенции — источник молекул (F6.1/F8.2)
+    interventions: Field[list[Intervention]] = PydField(
+        default_factory=lambda: Field[list[Intervention]](status=FieldStatus.UNKNOWN)
+    )
     conditions: Field[list[str]]
     eligibility_text: Field[str]
     design: Field[Design]
+    # v2: дизайн-поля отдельно (F8.2/F5.2 — грейд по одному исследованию)
+    allocation: Field[str]  # randomized | non_randomized | unknown
+    masking: Field[str]  # open | single | double | unknown
+    arms_count: Field[int]
     endpoints: Field[list[Endpoint]]
     enrollment: Field[int]
+    # v2: медиана наблюдения (F5.3) — вместо «разницы дат завершения»
+    median_followup_months: Field[Decimal] = PydField(
+        default_factory=lambda: Field[Decimal](status=FieldStatus.UNKNOWN)
+    )
     dates: TrialDates
     results: Field[ResultsSummary]
 

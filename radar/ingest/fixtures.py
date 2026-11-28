@@ -143,7 +143,7 @@ def _manifest(snapshot_id: str, as_of: date, sources: list[SnapshotSource]) -> S
         as_of_date=as_of,
         created_at=datetime(as_of.year, as_of.month, as_of.day, tzinfo=UTC),
         sources=sources,
-        schema_version="1.0.0",
+        schema_version="2.0",
         synthetic=True,
     )
 

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from decimal import Decimal
+
 from pydantic import BaseModel, ConfigDict
 
 from contracts.base import Provenance
@@ -17,6 +19,29 @@ class ActionJustification(BaseModel):
     license: str | None = None  # кто распоряжается правами, территория, что выяснить на переговорах
     manufacture: str | None = None  # субстанция или ГЛФ, заказчик, перенос технологии, площадка, права
     source_ids: list[str] = []
+
+
+class DecisionFacts(BaseModel):
+    """Структурные факты решения (F5.15/F5.16): числа, на которых построено основание.
+
+    includes_* вычисляются из ЭТИХ полей, а не из подстрок текста; break_even_* —
+    из детерминированного решателя точек пересмотра.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    launch_year: int
+    revenue_pessimistic: Decimal
+    revenue_base: Decimal
+    revenue_optimistic: Decimal
+    revenue_horizon_total: Decimal | None = None
+    thresholds: dict[str, Decimal]  # какие пороги применялись и с какими значениями
+    break_even_price: Decimal | None = None  # цена, при которой выручка = порогу
+    break_even_share: Decimal | None = None
+    break_even_launch_year: int | None = None
+    competitor_count: int | None = None
+    evidence_grade: str | None = None
+    comparable: str | None = None
 
 
 class Decision(BaseModel):
@@ -37,4 +62,5 @@ class Decision(BaseModel):
     includes_clinical_uncertainty: bool
     includes_rights_limits: bool
     limited_by_unknown_profile: bool = False  # профиль компании TODO_HUMAN → пометка
+    facts: DecisionFacts  # v2 (F5.15): структурные числа основания
     provenance: list[Provenance] = []

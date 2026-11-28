@@ -14,7 +14,7 @@ import typer
 from contracts.base import Field, FieldStatus, Provenance
 from contracts.calc import DemandResult, DemandViewKind, ScenarioKind
 from contracts.cohort import Cohort
-from contracts.decision import ActionJustification, Decision
+from contracts.decision import ActionJustification, Decision, DecisionFacts
 from contracts.dossier import (
     CompetitorMap,
     Dossier,
@@ -79,6 +79,16 @@ def _demo_dossier(dossier_id: str, molecule: str, demand: DemandResult) -> Dossi
         includes_clinical_uncertainty=True,
         includes_rights_limits=False,
         limited_by_unknown_profile=True,
+        facts=DecisionFacts(
+            launch_year=int(demand.launch_year),
+            revenue_pessimistic=demand.revenue,
+            revenue_base=demand.revenue,
+            revenue_optimistic=demand.revenue,
+            revenue_horizon_total=demand.revenue_horizon_total,
+            thresholds={},
+            evidence_grade="A",
+            comparable="partial",
+        ),
     )
     return Dossier(
         dossier_id=dossier_id,

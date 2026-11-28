@@ -59,6 +59,9 @@ class SnapshotManifest(BaseModel):
     sources: list[SnapshotSource]
     schema_version: str
     synthetic: bool = False  # true только для фикстур
+    # F8.4: историческая выгрузка (собрано сегодня под прошлую as_of) — фильтр
+    # point-in-time идёт только по event/publication-датам, а не по ingest_date
+    backfilled: bool = False
 
     @model_validator(mode="after")
     def _id_matches_as_of(self) -> SnapshotManifest:
