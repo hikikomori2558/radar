@@ -1,0 +1,275 @@
+"""Единый публичный вход пайплайна (FIX F1): run_pipeline.
+
+- Реально читает указанные снимки (data/snapshots/<id>, data/fixtures/snapshots/<id>
+  или путь); понятная ошибка, если снимка нет.
+- Шаги DAG в порядке зависимостей; артефакты content-addressed (кэш по ключу шага).
+- Пишет в hash-chain: SNAPSHOT (хэши манифестов) + RUN (через manifest) + DECISION.
+- RunResult: issue/dossiers/decisions/artifacts/stub_steps/manifest/tip/out_dir.
+
+Подделки запрещены: шаги — реальные функции из radar/pipeline_steps.py; шаги
+будущих волн возвращают явный stage="stub" (виден в артефактах и RunResult).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import time
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from contracts.enums import ChainRecordType
+
+from radar.orchestrator.cache import ArtifactRef, cache_key, load_artifact, store_artifact
+from radar.orchestrator.dag import DEPS, topological_order
+from radar.paths import data_dir, run_dir
+from radar.pipeline_steps import STEPS, StepContext
+from radar.provenance.atomic import atomic_write_json, atomic_write_text
+from radar.provenance.chain import HashChain, canonical_json, sha256_hex
+from radar.provenance.manifest import RunManifest, config_hash_for, count_manual_edits, document_hashes, git_sha
+
+PIPELINE_STEPS = [
+    "ingest",
+    "normalize",
+    "resolve",
+    "cohort",
+    "evidence",
+    "competitors",
+    "calc",
+    "decide",
+    "issue",
+    "dossier",
+]
+
+
+@dataclass
+class RunResult:
+    """Результат прогона: всё, что нужно CLI/API и приёмке F1."""
+
+    run_id: str
+    issue: dict[str, Any]
+    dossiers: dict[str, Any]
+    decisions: dict[str, Any]
+    artifacts: dict[str, str]  # step → content hash
+    stub_steps: list[str]  # шаги Волн 2–4 (честный статус)
+    run_manifest_path: str
+    chain_tip: str
+    out_dir: str
+    step_outputs: dict[str, dict[str, Any]] = field(default_factory=dict)
+
+
+class PipelineError(RuntimeError):
+    """Понятная ошибка пайплайна (нет снимка, битый артефакт, нет конфига)."""
+
+
+def resolve_snapshot(spec: str) -> Path:
+    """snapshot_id (data/snapshots/<id> или data/fixtures/snapshots/<id>) либо путь."""
+    direct = Path(spec)
+    if direct.is_dir() and (direct / "manifest.json").exists():
+        return direct
+    for base in (data_dir() / "snapshots", data_dir() / "fixtures" / "snapshots"):
+        candidate = base / spec
+        if (candidate / "manifest.json").exists():
+            return candidate
+    raise PipelineError(f"снимок не найден: {spec!r} (искали {direct}, data/snapshots/, data/fixtures/snapshots/)")
+
+
+def snapshot_content_hash(snapshot_dir: Path) -> str:
+    """Хэш СОДЕРЖИМОГО снимка (файлы каталога, по байтам) — ключ кэша, не имя.
+
+    Кэш шага обязан зависеть от данных, а не от идентификатора: два снимка с
+    одинаковым именем и разными файлами дают разные ключи (F7).
+    """
+    digest = hashlib.sha256()
+    for path in sorted(p for p in snapshot_dir.rglob("*") if p.is_file()):
+        rel = path.relative_to(snapshot_dir).as_posix()
+        digest.update(rel.encode("utf-8"))
+        digest.update(b"\0")
+        digest.update(path.read_bytes())
+        digest.update(b"\0")
+    return digest.hexdigest()
+
+
+def _calc_config() -> dict[str, Any]:
+    from radar.calc.inputs import load_calc_config
+
+    return load_calc_config(data_dir().parent / "config" / "calc_defaults.yml")
+
+
+def _config_bundle(assumptions: Path, rules: Path, ref_dir: Path) -> dict[str, str]:
+    cfg = {
+        "calc_defaults": assumptions.read_text(encoding="utf-8"),
+        "decide_rules": rules.read_text(encoding="utf-8"),
+    }
+    if ref_dir.is_dir():
+        for ref_file in sorted(ref_dir.glob("*.csv")):
+            cfg[f"ref:{ref_file.name}"] = ref_file.read_text(encoding="utf-8")
+    return cfg
+
+
+def _step_config_hashes(assumptions: Path, rules: Path) -> dict[str, str]:
+    """Конфиг только тем шагам, которые его читают (C7: цена не инвалидирует ingest)."""
+    return {
+        "calc": sha256_hex(assumptions.read_text(encoding="utf-8")),
+        "decide": sha256_hex(rules.read_text(encoding="utf-8")),
+    }
+
+
+@dataclass
+class _StepRun:
+    """Результат прохода по DAG: хэши, разобранные артефакты, время шагов."""
+
+    artifacts: dict[str, str]
+    outputs: dict[str, dict[str, Any]]
+    seconds: dict[str, float]
+
+
+def _execute_steps(
+    ctx: StepContext,
+    source_inputs: dict[str, str],
+    step_config: dict[str, str],
+    code_version: str,
+    out: Path,
+) -> _StepRun:
+    """Топологический проход с кэшем по прямым входам (F7.2) и записью steps/*.json."""
+    artifacts: dict[str, str] = {}
+    outputs: dict[str, dict[str, Any]] = {}
+    seconds: dict[str, float] = {}
+
+    for step in topological_order(PIPELINE_STEPS):
+        direct_deps = DEPS[step]
+        step_inputs = (
+            dict(source_inputs) if not direct_deps else {f"artifact:{dep}": artifacts[dep] for dep in direct_deps}
+        )
+        key = cache_key(step, code_version, step_config.get(step, ""), step_inputs)
+        started = time.monotonic()
+        hit = load_artifact(key)
+        if hit is None:
+            content = STEPS[step]({dep: outputs[dep] for dep in direct_deps}, ctx)
+            ref: ArtifactRef = store_artifact(key, content, step_name=step)
+        else:
+            content, content_hash = hit
+            ref = ArtifactRef(step_name=step, hash=content_hash)
+        seconds[step] = round(time.monotonic() - started, 6)
+        artifacts[step] = ref.hash
+        try:
+            outputs[step] = json.loads(content)
+        except json.JSONDecodeError as e:
+            raise PipelineError(f"артефакт шага {step} не JSON: {e}") from e
+        atomic_write_text(out / "steps" / f"{step}.json", content)
+    return _StepRun(artifacts=artifacts, outputs=outputs, seconds=seconds)
+
+
+def run_pipeline(
+    snapshot_from: str | Path,
+    snapshot_to: str | Path,
+    *,
+    assumptions_path: Path | str | None = None,
+    reference_dir: Path | str | None = None,
+    out_dir: Path | str | None = None,
+    chain: HashChain | None = None,
+    run_id: str | None = None,
+    code_version: str = "v2",
+) -> RunResult:
+    """Прогон DAG по паре снимков. Без сети; детерминирован (тот же вход → те же хэши)."""
+    from_dir = resolve_snapshot(str(snapshot_from))
+    to_dir = resolve_snapshot(str(snapshot_to))
+    assumptions = Path(assumptions_path or (data_dir().parent / "config" / "calc_defaults.yml")).resolve()
+    ref_dir = Path(reference_dir or (data_dir() / "reference")).resolve()
+    rules = Path(assumptions.parent / "decide_rules.yml").resolve()
+    if not assumptions.exists():
+        raise PipelineError(f"конфиг допущений не найден: {assumptions}")
+    if not rules.exists():
+        raise PipelineError(f"конфиг правил решения не найден: {rules}")
+
+    rid = run_id or f"run-{from_dir.name}-{to_dir.name}"
+    out = Path(out_dir) if out_dir else run_dir(rid)
+    out.mkdir(parents=True, exist_ok=True)
+
+    snapshot_ids = [from_dir.name, to_dir.name]
+    config_hash = config_hash_for(_config_bundle(assumptions, rules, ref_dir))
+    step_config = _step_config_hashes(assumptions, rules)
+    chain = chain or HashChain(data_dir() / "artifacts" / "chain.jsonl")
+
+    for path in (from_dir, to_dir):
+        chain.append(
+            ChainRecordType.SNAPSHOT,
+            {
+                "snapshot_id": path.name,
+                "manifest_sha256": sha256_hex((path / "manifest.json").read_text(encoding="utf-8")),
+            },
+        )
+
+    ctx = StepContext(
+        from_dir=str(from_dir),
+        to_dir=str(to_dir),
+        assumptions_path=str(assumptions),
+        reference_dir=str(ref_dir),
+        calc_config=_calc_config(),
+    )
+    # Прямые входы шагов-источников: содержимое снимков (не имена!)
+    source_inputs = {
+        f"snapshot:{from_dir.name}": snapshot_content_hash(from_dir),
+        f"snapshot:{to_dir.name}": snapshot_content_hash(to_dir),
+    }
+    run = _execute_steps(ctx, source_inputs, step_config, code_version, out)
+
+    decision = run.outputs["decide"]["decision"]
+    decisions = {str(decision["program_key"]): decision}
+    chain.append(
+        ChainRecordType.DECISION,
+        {
+            "program_key": decision["program_key"],
+            "action": decision["action"],
+            "basis": decision["primary_basis"],
+            "rules": decision["triggered_rule_ids"],
+        },
+    )
+
+    stub_steps = sorted(step for step, payload in run.outputs.items() if payload.get("stage") == "stub")
+    run_inputs = dict(source_inputs)
+    run_inputs["assumptions"] = step_config["calc"]
+    run_inputs["decide_rules"] = step_config["decide"]
+
+    manifest = RunManifest(
+        run_id=rid,
+        started_at=datetime.now(UTC).isoformat(),
+        git_sha=git_sha(data_dir().parent),
+        config_hash=config_hash,
+        snapshot_ids=snapshot_ids,
+        step_timings=run.seconds,
+        doc_hashes=document_hashes(data_dir().parent),
+        input_hashes=run_inputs,
+        output_hashes=dict(sorted(run.artifacts.items())),
+        cost_cents=None,
+        manual_edits=count_manual_edits(chain),
+        extra={"stub_steps": ",".join(stub_steps), "chain_tip": chain.tip()},
+    )
+    manifest_path = data_dir() / "artifacts" / f"{rid}.manifest.json"
+    atomic_write_json(manifest_path, manifest.__dict__)
+
+    result_payload = {
+        "run_id": rid,
+        "snapshot_ids": snapshot_ids,
+        "snapshot_dirs": [str(from_dir), str(to_dir)],
+        "artifacts": dict(sorted(run.artifacts.items())),
+        "stub_steps": stub_steps,
+        "chain_tip": chain.tip(),
+        "decisions": decisions,
+    }
+    atomic_write_text(out / "run_result.json", canonical_json(result_payload))
+
+    return RunResult(
+        run_id=rid,
+        issue=run.outputs["issue"]["issue"],
+        dossiers=run.outputs["dossier"]["dossiers"],  # Волна 4 наполнит; сейчас — честно пусто
+        decisions=decisions,
+        artifacts=run.artifacts,
+        stub_steps=stub_steps,
+        run_manifest_path=str(manifest_path),
+        chain_tip=chain.tip(),
+        out_dir=str(out),
+        step_outputs=run.outputs,
+    )
