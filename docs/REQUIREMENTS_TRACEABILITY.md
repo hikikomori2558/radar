@@ -58,6 +58,17 @@ EVAL принимает фазу по этой матрице. Статусы: �
 | I-12 | Кэш шага по прямым входам; вход шага-источника — хэш содержимого снимка; цена меняет только calc→decide | FIX F7.2, C7 | `radar/pipeline.py`, `radar/orchestrator/cache.py` | `test_price_change_invalidates_only_calc_branch`; мутации `f7-content-hash`, `c7-step-config` | ✅ |
 | I-13 | Цепь покрывает прогон: SNAPSHOT×2 → DECISION → RUN с `manifest_sha256` | МП §11 | `radar/pipeline.py` | `test_pipeline_manifest_has_doc_hashes` | ✅ |
 | I-14 | CLI: `run` (нет снимка → ≠0), `fixtures --out`, `recalc` = полный rerun, `dossier` из артефакта | FIX F1 | `radar/cli.py` | `tests/e2e/test_cli.py` | ✅ |
+| D-01 | Таблица решений — данные в конфиге; все 5 действий достижимы | FIX F5.13 | `config/decide_rules.yml`, `radar/decide/engine.py` | `test_five_actions_reachable` | ✅ |
+| D-02 | BLOCKED в приоритет-блоке; никогда не даёт DEVELOP/LICENSE/MANUFACTURE | FIX F5.14 | `radar/decide/engine.py` | `test_blocked_never_gives_high_actions`; мутация f5-blocked-rights | ✅ |
+| D-03 | Тексты из структурных фактов; includes_* из полей; число года в основании | FIX F5.15 | `radar/decide/engine.py`, `contracts/decision.py` | валидатор `_year_in_basis`; `test_develop_with_strong_evidence` | ✅ |
+| D-04 | break_even_price/share/launch_year решателем; подстановка = ровно порог | FIX F5.16 | `radar/decide/solver.py` | `tests/decide/test_solver.py` | ✅ |
+| D-05 | comparable — enum; профиль компании FACT/ASSUMPTION с таймкодами | FIX F5.17 | `contracts/enums.py`, `config/company_profile.yml` | `test_company_profile.py` | ✅ |
+| O-01 | Единый источник графа (deps/requires/input_classes) | FIX F7.1 | `radar/orchestrator/graph.py` | `test_graph_single_source.py` | ✅ |
+| O-02 | Кэш по прямым входам + code_hash + config по классам; «цена → ровно 4 шага» | FIX F7.2 | `radar/pipeline.py` | `tests/e2e/test_pipeline.py::test_f72_*`; мутация f7-code-hash | ✅ |
+| O-03 | uuid4-токены; проверка токена ДО изменения; выдача по run_id/job_id | FIX F7.4 | `radar/orchestrator/queue.py` | `test_stale_worker_cannot_complete_foreign_lease` | ✅ |
+| O-04 | parked только с причиной, виден в БД; состояние — параметр (не cwd) | FIX F7.5/F7.6 | `radar/orchestrator/queue.py` | `test_park_requires_reason_and_visible` | ✅ |
+| O-05 | Standalone-верификатор цепи (stdlib-only), согласен с основным | FIX F7.7 | `scripts/verify_chain_standalone.py` | `tests/orchestrator/test_standalone_verifier.py` | ✅ |
+| O-06 | Реальный Remote по HTTP (координатор + воркер-процессы) | FIX F7.3 | — | — | ⬜ отложен по линии отреза (решение 2026-11-29) |
 
 ## Нормализация и ER (Фаза 2)
 

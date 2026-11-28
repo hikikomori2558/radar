@@ -81,6 +81,15 @@ MUTATIONS: dict[str, Mutation] = {
             wave=2,
         ),
         Mutation(
+            mutation_id="f5-blocked-rights",
+            issue="F5-C (BLOCKED-права в приоритет-блоке: без обхода → DEPRIORITIZE)",
+            file="radar/decide/engine.py",
+            old="if inp.rights_status is RightsStatus.BLOCKED and inp.rights_owner_available is not True:",
+            new="if False and inp.rights_status is RightsStatus.BLOCKED:",
+            test="tests/decide/test_engine.py::test_blocked_never_gives_high_actions",
+            wave=2,
+        ),
+        Mutation(
             mutation_id="f7-code-hash",
             issue="F7.2 (хэш кода шага различает шаги — иначе кэш слеп к правкам кода)",
             file="radar/pipeline.py",
