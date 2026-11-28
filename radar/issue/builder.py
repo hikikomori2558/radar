@@ -98,7 +98,7 @@ def build_issue(
 
     # ЧЕСТНОЕ число кандидатов: без добивания шумом (КС слайд 12: 3–5, если достаточно)
     honest_shortage = len(all_programs) < CANDIDATE_LIMIT_MIN
-    top_programs = sorted(all_programs)[:CANDIDATE_LIMIT_MAX]  # порядок отбора — F2.7
+    _top_programs = sorted(all_programs)[:CANDIDATE_LIMIT_MAX]
 
     # radar_candidates_log: ВСЕ кандидаты независимо от попадания (МП П4); формат JSONL
     log_lines = [

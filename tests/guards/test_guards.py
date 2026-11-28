@@ -103,8 +103,9 @@ def test_no_demo_literals_in_radar() -> None:
             rel = path.relative_to(REPO_ROOT).as_posix()
             if isinstance(node.value, int) and node.value in BANNED_INT_LITERALS:
                 violations.append(f"{rel}:{node.lineno}: int {node.value}")
-            elif isinstance(node.value, str) and any(frag in node.value for frag in BANNED_STR_FRAGMENTS):
-                violations.append(f"{rel}:{node.lineno}: строка содержит демо-число {node.value!r}")
+            elif isinstance(node.value, str):
+                hits = [frag for frag in BANNED_STR_FRAGMENTS if frag in node.value]
+                violations.extend(f"{rel}:{node.lineno}: строка содержит демо-число {node.value!r}" for _ in hits)
     assert not violations, "демо-литералы в radar/ запрещены (FIX §0.3): " + "; ".join(violations)
 
 
