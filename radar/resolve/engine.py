@@ -250,16 +250,16 @@ def resolve(  # noqa: PLR0912, PLR0915 — один проход правил; �
     for rid in trial_ids:
         title = records[rid].fields.get("title") or ""
         known = {normalize_name(n) for n in _molecule_names(records[rid])}
-        for candidate in codes_in_title(title):
-            if normalize_name(candidate) not in known:
-                review_queue.append(
-                    ReviewItem(
-                        a=rid,
-                        b=candidate,
-                        reason=f"код разработки в заголовке без интервенции — кандидат молекулы ({candidate})",
-                        default="not_merged",
-                    )
-                )
+        review_queue.extend(
+            ReviewItem(
+                a=rid,
+                b=candidate,
+                reason=f"код разработки в заголовке без интервенции — кандидат молекулы ({candidate})",
+                default="not_merged",
+            )
+            for candidate in codes_in_title(title)
+            if normalize_name(candidate) not in known
+        )
 
     return ResolutionResult(
         trial_key=trial_key,
