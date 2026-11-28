@@ -64,7 +64,10 @@ MUTATIONS: dict[str, Mutation] = {
             issue="F1 (несуществующий снимок → понятная ошибка)",
             file="radar/pipeline.py",
             old='raise PipelineError(f"снимок не найден',
-            new='return direct  # мутация: молча вернуть несуществующий путь\n    raise PipelineError(f"снимок не найден',
+            new=(
+                "return direct  # мутация: молча вернуть несуществующий путь\n"
+                '    raise PipelineError(f"снимок не найден'
+            ),
             test="tests/e2e/test_pipeline.py::test_pipeline_missing_snapshot_fails",
             wave=1,
         ),
