@@ -1,28 +1,74 @@
-# Решающие правила рекомендации (МП §S8, КС слайды 9, 13). Пороги — Assumption:
-# каждое число здесь должно прослеживаться до допущения; реальные значения —
-# от компании (TODO_HUMAN §20 п.2). Учебные пороги помечены.
+# Решающие правила рекомендации (МП §S8, КС слайды 9, 13; FIX F5.13). Пороги —
+# Assumption: каждое число прослеживается до допущения; реальные значения — от
+# компании (TODO_HUMAN §20 п.2). Учебные пороги помечены.
 
-schema_version: "1.0"
+schema_version: "2.0"
 
 rules:
   revenue_watch_floor:
     metric: revenue
     op: ">="
     value: 10000000
-    note: "учебный порог: выручка ниже — не выше WATCH; реальные — TODO_HUMAN"
+    note: "учебный порог: выручка ниже минимума; реальные — TODO_HUMAN"
   treated_watch_floor:
     metric: treated
     op: ">="
     value: 100
     note: "учебный порог значимости когорты"
-  rights_gate:
-    note: "права unknown → LICENSE/MANUFACTURE не выше WATCH (МП §S8); правило в коде, не здесь"
   negative_outcome:
-    note: "терминация/отзыв/отказ → строго ниже с событием-причиной; правило в коде"
+    note: "терминация/отзыв/отказ → строго ниже с событием-причиной; правило в КОДЕ (F5.14)"
+  rights_blocked:
+    note: "права BLOCKED без обхода → приоритетный блок (F5.14); правило в КОДЕ"
+
+# F5.13 Таблица решений (данные, не код): строки проверяются СВЕРХУ ВНИЗ,
+# первое совпадение всех указанных условий выбирает действие. Отсутствующий
+# ключ условия = «любое значение». Предикаты считает движок:
+#   rights: known | unknown | blocked
+#   floors: met | below | not_defined          (пороги выручки/когорты)
+#   evidence: strong | weak                    (comparable in [yes,partial] И grade в evidence_strong_grades)
+#   profile: developable | not_developable | modality_fit_only | unknown
+#   owner_available: true | false              (права у третьей стороны, доступны к переговорам)
+#   tech_transfer: true | false
+#   pressure: low | medium | high              (от competitor_count по pressure_thresholds)
+action_table:
+  - rule_id: R-develop
+    when: {rights: known, floors: met, evidence: strong, profile: developable, pressure: [low, medium]}
+    action: develop
+  - rule_id: R-license
+    when: {rights: known, floors: met, evidence: strong, profile: not_developable, owner_available: true}
+    action: license
+  - rule_id: R-manufacture
+    when: {rights: known, floors: met, evidence: strong, profile: modality_fit_only, tech_transfer: true}
+    action: manufacture
+  - rule_id: R-below-floors
+    when: {floors: below}
+    action: deprioritize
+  - rule_id: R-not-defined
+    when: {floors: not_defined}
+    action: watch
+  - rule_id: R-weak-evidence
+    when: {evidence: weak}
+    action: watch
+  - rule_id: R-high-pressure
+    when: {pressure: high}
+    action: watch
+  - rule_id: R-unknown-profile
+    when: {profile: unknown}
+    action: watch
+  - rule_id: R-unknown-rights
+    when: {rights: unknown}
+    action: watch
+
+evidence_strong_grades: [A, B]
+
+# Давление конкурентов от числа мировых программ фаз II/III (учебные пороги)
+pressure_thresholds:
+  high_gt: 3
+  medium_gt: 1
 
 company_profile:
-  _comment: "TODO_HUMAN §20 п.2: профиль возможностей компании; до заполнения — unknown"
+  _comment: "TODO_HUMAN §20 п.2 / W2-4: заполняется из записи открытия; до того — unknown"
   known: false
-  modalities: []
-  sites: []
+  modalities_develop: []
+  modalities_manufacture: []
   tech_transfer: false

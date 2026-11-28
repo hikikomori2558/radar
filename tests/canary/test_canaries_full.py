@@ -12,10 +12,10 @@ from decimal import Decimal
 import pytest
 from contracts.calc import DemandResult, DemandViewKind, ScenarioKind
 from contracts.entities import RightsStatus
-from contracts.enums import RecommendationAction
+from contracts.enums import Comparable, RecommendationAction
 from radar.calc.engine import compute
 from radar.calc.inputs import load_assumptions
-from radar.decide.engine import DecisionInput, decide, load_rules_config
+from radar.decide.engine import CompanyProfile, DecisionInput, decide, load_rules_config
 from radar.ingest.diff import SnapshotDiff
 from radar.issue.builder import build_issue, priority_lowered
 from radar.orchestrator.dag import invalidation_set
@@ -154,10 +154,14 @@ def test_c4_negative_outcome_lowers_priority() -> None:
             program_key="p-1",
             cohort_key="c1",
             demand=dem,
-            evidence_comparable="yes",
+            evidence_comparable=Comparable.YES,
             evidence_grade="A",
             rights_status=RightsStatus.KNOWN,
             scenario_revenues=revs,
+            modality="small_molecule",
+            company_profile=CompanyProfile(
+                known=True, modalities_develop=("small_molecule",), modalities_manufacture=("small_molecule",)
+            ),
         ),
         RULES,
     )
@@ -166,10 +170,14 @@ def test_c4_negative_outcome_lowers_priority() -> None:
             program_key="p-1",
             cohort_key="c1",
             demand=_demand(),
-            evidence_comparable="yes",
+            evidence_comparable=Comparable.YES,
             evidence_grade="A",
             rights_status=RightsStatus.KNOWN,
             scenario_revenues=revs,
+            modality="small_molecule",
+            company_profile=CompanyProfile(
+                known=True, modalities_develop=("small_molecule",), modalities_manufacture=("small_molecule",)
+            ),
             reg_event_negative="terminated",
         ),
         RULES,

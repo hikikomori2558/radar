@@ -1,11 +1,16 @@
 """S8 Decision Rules (МП §S8, КС слайд 9): решающие правила, не промпты.
 
-Выход: action + primary_basis + primary_risk + revisit_condition + triggered_rule_ids —
-ВСЕ четыре поля обязательны (контракт Decision). WATCH и DEPRIORITIZE — полноценные
-результаты. Отрицательный результат/остановка/отказ/отзыв → строго ниже с записью
-события-причины (правило в КОДЕ). Права unknown → LICENSE/MANUFACTURE не выше WATCH.
-Год запуска, клиническая неопределённость и ограничения прав ОБЯЗАТЕЛЬНО в основании.
-Пороги — из конфига (Assumption-пороги), реальные значения — TODO_HUMAN §20 п.2.
+FIX F5-C:
+- F5.13 таблица действий — ДАННЫЕ в config/decide_rules.yml (action_table), движок
+  считает предикаты (rights/floors/evidence/profile/pressure) и идёт по строкам сверху вниз;
+- F5.14 приоритетный блок В КОДЕ: негативные события и права BLOCKED без обхода
+  → DEPRIORITIZE; права UNKNOWN → не выше WATCH, но пороги ОЦЕНИВАЮТСЯ и попадают
+  в основание (дефект 3 аудита — основание не теряет выручку/год);
+- F5.15 тексты — шаблоны из структурных фактов (три выручки, порог, год ЧИСЛОМ,
+  грейд, конкуренты); includes_* — из ПОЛЕЙ (валидатор контракта требует число
+  года в основании);
+- F5.16 revisit_condition — конкретные числа из решателя break_even (solver.py);
+- F5.17 evidence_comparable — enum Comparable; rights_status обязателен.
 """
 
 from __future__ import annotations
@@ -24,9 +29,63 @@ from contracts.enums import ChainRecordType, Comparable, RecommendationAction
 from radar.provenance.atomic import atomic_write_json
 from radar.provenance.chain import HashChain
 
+SIGNED_SCENARIOS = ("pessimistic", "base", "optimistic")
+STRONG_GRADES = ("A", "B")
+
 
 class DecisionRulesError(ValueError):
     """Конфиг правил не валиден."""
+
+
+@dataclass(frozen=True)
+class CompanyProfile:
+    """Профиль возможностей компании (F5.13): что компания умеет и что передаёт.
+
+    W2-4 заполняет из записи открытия (FACT/ASSUMPTION + таймкоды); до того — unknown.
+    """
+
+    known: bool
+    modalities_develop: tuple[str, ...] = ()
+    modalities_manufacture: tuple[str, ...] = ()
+    tech_transfer: bool = False
+
+
+UNKNOWN_PROFILE = CompanyProfile(known=False)
+
+
+@dataclass
+class DecisionInput:
+    program_key: str
+    cohort_key: str
+    demand: DemandResult
+    evidence_comparable: Comparable  # F5.17: enum из S5
+    evidence_grade: str | None  # A–D
+    rights_status: RightsStatus  # F5.17: обязателен, None недопустим
+    scenario_revenues: dict[str, Decimal]  # pessimistic | base | optimistic
+    competitor_count: int | None = None  # из карты конкурентов F5-B
+    reg_event_negative: str | None = None  # refused | withdrawal | terminated | None
+    molecule_label: str = ""
+    modality: str | None = None  # модальность молекулы (small_molecule | cell_therapy | ...)
+    rights_owner_available: bool | None = None  # права у третьей стороны, доступны к переговорам
+    company_profile: CompanyProfile = UNKNOWN_PROFILE
+    # База решателя break-even (F5.16): значения base-сценария
+    price_per_pack_base: Decimal | None = None
+    prescribing_share_base: Decimal | None = None
+
+
+def load_rules_config(path: str | Path | None = None) -> dict[str, Any]:
+    """Правила из config/decide_rules.yml от корня проекта (F0.3: не от cwd)."""
+    from radar.paths import config_dir
+
+    target = Path(path) if path else config_dir() / "decide_rules.yml"
+    data: dict[str, Any] = yaml.safe_load(target.read_text(encoding="utf-8")) or {}
+    required = ("rules", "action_table", "evidence_strong_grades", "pressure_thresholds")
+    missing = [key for key in required if key not in data]
+    if missing:
+        raise DecisionRulesError(f"decide_rules: нет обязательных секций {missing}: {target}")
+    if "revenue_watch_floor" not in data["rules"] or "treated_watch_floor" not in data["rules"]:
+        raise DecisionRulesError(f"decide_rules: rules без порогов (F0.3: без дефолтов): {target}")
+    return data
 
 
 @dataclass
@@ -39,162 +98,318 @@ class _Basis:
     revisit: list[str] = field(default_factory=list)
 
 
-@dataclass
-class DecisionInput:
-    program_key: str
-    cohort_key: str
-    demand: DemandResult
-    evidence_comparable: Comparable  # F5.17: enum из S5, не свободная строка
-    evidence_grade: str | None  # A–D
-    rights_status: RightsStatus
-    # v2 (F5.16): выручка всех трёх сценариев ОБЯЗАТЕЛЬНО (facts не подменяются base-числом)
-    scenario_revenues: dict[str, Decimal]  # pessimistic | base | optimistic
-    competitor_count: int | None = None  # из карты конкурентов F5-B (None = не считали)
-    reg_event_negative: str | None = None  # refused | withdrawal | terminated | None
-    molecule_label: str = ""  # человеческое имя молекулы для текста
-    company_profile_known: bool = False
+@dataclass(frozen=True)
+class _Predicates:
+    """Предикаты контекста решения (F5.13) — имена совпадают с ключами when в таблице."""
+
+    rights: str  # known | unknown | blocked
+    floors: str  # met | below | not_defined
+    evidence: str  # strong | weak
+    profile: str  # developable | not_developable | modality_fit_only | unknown
+    pressure: str  # low | medium | high
+    owner_available: str | None  # "true"/"false" — только когда известны
+    tech_transfer: str | None
 
 
-SIGNED_SCENARIOS = ("pessimistic", "base", "optimistic")
+def _pressure(count: int | None, thresholds: dict[str, Any]) -> str:
+    high = int(thresholds["high_gt"])
+    medium = int(thresholds["medium_gt"])
+    if count is None:
+        return "low"  # конкурентов не посчитали — давление не утверждаем (без выдумок)
+    if count > high:
+        return "high"
+    if count > medium:
+        return "medium"
+    return "low"
 
 
-def load_rules_config(path: str | Path | None = None) -> dict[str, Any]:
-    """Правила из config/decide_rules.yml от корня проекта (F0.3: не от cwd)."""
-    from radar.paths import config_dir
+def _profile_state(inp: DecisionInput) -> str:
+    profile = inp.company_profile
+    if not profile.known:
+        return "unknown"
+    developable = inp.modality is not None and inp.modality in profile.modalities_develop
+    manufacturable = inp.modality is not None and inp.modality in profile.modalities_manufacture
+    if developable:
+        return "developable"
+    if manufacturable:
+        return "modality_fit_only"
+    return "not_developable"
 
-    target = Path(path) if path else config_dir() / "decide_rules.yml"
-    data: dict[str, Any] = yaml.safe_load(target.read_text(encoding="utf-8")) or {}
-    if "rules" not in data:
-        raise DecisionRulesError(f"нет секции rules: {target}")
-    return data
+
+def _floors_state(inp: DecisionInput, rules: dict[str, Any]) -> str:
+    """met | below | not_defined — по порогам конфига."""
+    demand = inp.demand
+    if demand.not_defined:
+        return "not_defined"
+    revenue_floor = Decimal(str(rules["rules"]["revenue_watch_floor"]["value"]))
+    treated_floor = int(rules["rules"]["treated_watch_floor"]["value"])
+    met = demand.revenue >= revenue_floor and demand.treated >= treated_floor
+    return "met" if met else "below"
+
+
+def _predicates(inp: DecisionInput, rules: dict[str, Any]) -> _Predicates:
+    strong_grades = tuple(str(grade) for grade in rules["evidence_strong_grades"])
+    evidence = (
+        "strong"
+        if inp.evidence_comparable in (Comparable.YES, Comparable.PARTIAL) and inp.evidence_grade in strong_grades
+        else "weak"
+    )
+    return _Predicates(
+        rights=inp.rights_status.value,
+        floors=_floors_state(inp, rules),
+        evidence=evidence,
+        profile=_profile_state(inp),
+        pressure=_pressure(inp.competitor_count, rules["pressure_thresholds"]),
+        owner_available=None if inp.rights_owner_available is None else str(inp.rights_owner_available).lower(),
+        tech_transfer=str(inp.company_profile.tech_transfer).lower(),
+    )
+
+
+def _match_row(when: dict[str, Any], pred: _Predicates) -> bool:
+    """Совпала ли строка таблицы: каждое указанное условие должно выполниться."""
+    mapping: dict[str, str | None] = {
+        "rights": pred.rights,
+        "floors": pred.floors,
+        "evidence": pred.evidence,
+        "profile": pred.profile,
+        "pressure": pred.pressure,
+        "owner_available": pred.owner_available,
+        "tech_transfer": pred.tech_transfer,
+    }
+    for key, expected in when.items():
+        actual = mapping.get(key)
+        if actual is None:
+            return False  # условие по неизвестному предикату не считается совпадением
+        allowed = expected if isinstance(expected, list) else [expected]
+        if str(actual).lower() not in [str(a).lower() for a in allowed]:
+            return False  # true/True унифицируются; значение None уже отсечено выше
+    return True
+
+
+def _match_action(rules: dict[str, Any], pred: _Predicates) -> tuple[RecommendationAction, str]:
+    """Первая совпавшая строка action_table (данные, не код)."""
+    for row in rules["action_table"]:
+        when: dict[str, Any] = row["when"]
+        if _match_row(when, pred):
+            return RecommendationAction(str(row["action"])), str(row["rule_id"])
+    # нет совпадений → безопасный дефолт с ЯВНЫМ правилом (не тихий)
+    return RecommendationAction.WATCH, "R-table-no-match"
+
+
+def _thresholds_text(inp: DecisionInput, rules: dict[str, Any], buf: _Basis) -> None:
+    """Числа порогов в основании ВСЕГДА — и при unknown-правах тоже (дефект 3 аудита)."""
+    demand = inp.demand
+    if not demand.not_defined:
+        # F5.15: три значения выручки — числа основания (приёмка F5-C)
+        buf.basis.append(
+            f"выручка по исходу: пессимистичный {inp.scenario_revenues['pessimistic']}, "
+            f"базовый {inp.scenario_revenues['base']}, оптимистичный {inp.scenario_revenues['optimistic']} ₽"
+        )
+    revenue_floor = Decimal(str(rules["rules"]["revenue_watch_floor"]["value"]))
+    treated_floor = int(rules["rules"]["treated_watch_floor"]["value"])
+    floors = _floors_state(inp, rules)
+    if floors == "met":
+        buf.triggered.extend(["R-revenue-watch-floor", "R-treated-watch-floor"])
+        buf.basis.append(
+            f"пороги пройдены: выручка {demand.revenue} ≥ {revenue_floor}, когорта {demand.treated} ≥ {treated_floor}"
+        )
+    elif floors == "below":
+        buf.triggered.append("R-below-floors")
+        buf.basis.append(
+            f"ниже порогов: выручка {demand.revenue} < {revenue_floor} или когорта {demand.treated} < {treated_floor}"
+        )
+    else:
+        buf.basis.append("входы расчёта не определены (not_defined) — пороги не оцениваются")
+
+
+def _evidence_text(inp: DecisionInput, pred: _Predicates) -> str:
+    grade = inp.evidence_grade or "нет"
+    if pred.evidence == "strong":
+        return f"доказательства grade {grade}, сопоставимость {inp.evidence_comparable.value}"
+    return f"доказательства слабые: grade {grade}, сопоставимость {inp.evidence_comparable.value}"
+
+
+def _pressure_text(count: int | None, pressure: str) -> str:
+    if count is None:
+        return "число конкурентов неизвестно (карта конкурентов неполна)"
+    return f"конкурентов (мировые программы II/III фаз): {count} — давление {pressure}"
+
+
+def _priority_block(inp: DecisionInput, buf: _Basis) -> RecommendationAction | None:
+    """F5.14: правила в КОДЕ — негативные события и BLOCKED-права (до таблицы)."""
+    if inp.reg_event_negative:
+        buf.triggered.append("R-negative-outcome")
+        buf.basis.append(f"отрицательное событие: {inp.reg_event_negative}")
+        buf.risk.append("риск остановки программы подтверждён источником")
+        buf.revisit.append(f"пересмотр при возобновлении/опровержении события «{inp.reg_event_negative}»")
+        return RecommendationAction.DEPRIORITIZE
+    if inp.rights_status is RightsStatus.BLOCKED and inp.rights_owner_available is not True:
+        buf.triggered.append("R-rights-blocked")
+        buf.basis.append("права BLOCKED без доступного обхода — программа не развивается")
+        buf.risk.append("риск правовой блокировки подтверждён")
+        buf.revisit.append("пересмотр при изменении правового статуса (истечение/оспаривание патента)")
+        return RecommendationAction.DEPRIORITIZE
+    return None
+
+
+def _revisit_from_solver(facts: DecisionFacts, buf: _Basis) -> None:
+    """Конкретные числа пересмотра из решателя (F5.16)."""
+    parts: list[str] = []
+    if facts.break_even_price is not None:
+        parts.append(f"цена ≥ {facts.break_even_price} ₽")
+    if facts.break_even_share is not None:
+        parts.append(f"доля назначений ≥ {facts.break_even_share}")
+    if parts:
+        tail = f", либо запуск не позже {facts.break_even_launch_year}" if facts.break_even_launch_year else ""
+        buf.revisit.append(f"пересмотр: порог достигается при {' и '.join(parts)}{tail}")
+    elif facts.break_even_launch_year is not None:
+        buf.revisit.append(f"порог по горизонту достигается при запуске не позже {facts.break_even_launch_year}")
+    else:
+        buf.revisit.append("пересмотр при росте когорты/цены или появлении данных (recalc)")
 
 
 def decide(inp: DecisionInput, rules: dict[str, Any]) -> Decision:
-    """Порядок правил: негативные события → права → пороги → доказательства."""
-    triggered: list[str] = []
-    basis_parts: list[str] = []
-    risk_parts: list[str] = []
-    revisit_parts: list[str] = []
-    buf = _Basis(triggered, basis_parts, risk_parts, revisit_parts)
-    limited = not inp.company_profile_known
+    """Порядок: приоритетный блок (код, F5.14) → таблица из конфига (F5.13)."""
     demand = inp.demand
-    rev = demand.revenue if not demand.not_defined else Decimal("0")
-    treated = demand.treated if not demand.not_defined else 0
+    buf = _Basis()
 
-    revenue_floor = Decimal(str(rules["rules"]["revenue_watch_floor"]["value"]))
-    treated_floor = int(rules["rules"]["treated_watch_floor"]["value"])
-
-    action: RecommendationAction
-
-    # 1) Негативные события — строго ниже с событием-причиной (правило в коде, МП §S8)
-    if inp.reg_event_negative:
-        triggered.append("R-negative-outcome")
-        action = RecommendationAction.DEPRIORITIZE
-        basis_parts.append(f"отрицательное событие: {inp.reg_event_negative}")
-        risk_parts.append("риск остановки программы подтверждён источником")
-        revisit_parts.append(f"пересмотр при возобновлении/опровержении события «{inp.reg_event_negative}»")
-
-    # 2) Права unknown → LICENSE/MANUFACTURE не выше WATCH (правило в коде)
-    rights_block = inp.rights_status is RightsStatus.UNKNOWN
-    if rights_block and inp.reg_event_negative is None:
-        triggered.append("R-rights-unknown")
-        action = RecommendationAction.WATCH
-        basis_parts.append("права на продукт не подтверждены (unknown) — действие не выше WATCH")
-        risk_parts.append("риск блокировки прав до выяснения владельца/территории")
-        revisit_parts.append("пересмотр после подтверждения прав (Роспатент/ЕАПВ/лицензиар)")
-
-    # 3) Пороги из конфига + доказательства
-    if inp.reg_event_negative is None and not rights_block:
-        action = _thresholds_and_evidence(inp, demand, rev, treated, revenue_floor, treated_floor, buf)
-
-    justification = _build_justification(action, inp.molecule_label)
-
-    joined_basis = "; ".join(basis_parts)
-    joined_risk = "; ".join(risk_parts)
     missing = [s for s in SIGNED_SCENARIOS if s not in inp.scenario_revenues]
     if missing:
         raise DecisionRulesError(f"scenario_revenues без сценариев: {missing} (facts не подменяются)")
-    # v2 (F5.15/F5.16): структурные факты — числа, из которых построено основание
-    facts = _build_facts(inp, demand, revenue_floor, treated_floor)
-    return Decision(
-        program_key=inp.program_key,
-        cohort_key=inp.cohort_key,
-        action=action,
-        primary_basis=joined_basis or "нет оснований",
-        primary_risk=joined_risk or "неопределённость",
-        revisit_condition="; ".join(revisit_parts) or "пересмотр при новых данных",
-        triggered_rule_ids=triggered,
-        justification=justification,
-        includes_launch_year="запуск" in joined_basis or "запуск" in joined_risk or "launch_year" in joined_risk,
-        includes_clinical_uncertainty="неопределённост" in joined_basis + joined_risk,
-        includes_rights_limits=rights_block,
-        limited_by_unknown_profile=limited,
-        facts=facts,
+
+    priority = _priority_block(inp, buf)
+    pred = _predicates(inp, rules)
+
+    # Числа в основании — ВСЕГДА (и при негативных событиях, и при unknown-правах)
+    _thresholds_text(inp, rules, buf)
+    if not demand.not_defined:
+        buf.basis.append(_evidence_text(inp, pred))
+    buf.basis.append(_pressure_text(inp.competitor_count, pred.pressure))
+    if demand.launch_year:
+        buf.basis.append(f"год запуска: {demand.launch_year} (Assumption launch_year)")
+
+    if priority is not None:
+        action = priority
+    else:
+        action, rule_id = _match_action(rules, pred)
+        buf.triggered.append(rule_id)
+        if inp.rights_status is RightsStatus.UNKNOWN:
+            buf.triggered.append("R-rights-unknown")
+            buf.risk.append("риск блокировки прав до выяснения владельца/территории")
+            buf.revisit.append("пересмотр после подтверждения прав (Роспатент/ЕАПВ/лицензиар)")
+        if inp.company_profile.known is False:
+            buf.risk.append("профиль возможностей компании неизвестен — действие не выше WATCH")
+
+    facts = _build_facts(inp, demand, rules)
+    _revisit_from_solver(facts, buf)
+
+    return _assemble(inp, action, facts, pred, buf)
+
+
+def _build_facts(inp: DecisionInput, demand: DemandResult, rules: dict[str, Any]) -> DecisionFacts:
+    """Структурные факты: числа основания + точки пересмотра решателя (F5.16)."""
+    from radar.decide.solver import break_even_launch_year, break_even_price, break_even_share
+
+    revenue_floor = Decimal(str(rules["rules"]["revenue_watch_floor"]["value"]))
+    price_star = (
+        break_even_price(inp.price_per_pack_base, inp.scenario_revenues["base"], revenue_floor)
+        if inp.price_per_pack_base is not None
+        else None
     )
-
-
-def _thresholds_and_evidence(  # noqa: PLR0917 — сигнатура правила: вход, спрос, пороги, буфер
-    inp: DecisionInput,
-    demand: DemandResult,
-    rev: Decimal,
-    treated: int,
-    revenue_floor: Decimal,
-    treated_floor: int,
-    buf: _Basis,
-) -> RecommendationAction:
-    """Пороги + доказательства → действие (МП §S8; F5-C перенесёт в таблицу конфига)."""
-    if rev >= revenue_floor and treated >= treated_floor:
-        buf.triggered.extend(["R-revenue-watch-floor", "R-treated-watch-floor"])
-        buf.basis.append(f"пороги пройдены: выручка {rev} ≥ {revenue_floor}, когорта {treated} ≥ {treated_floor}")
-        strong = inp.evidence_comparable in (Comparable.YES, Comparable.PARTIAL) and inp.evidence_grade in ("A", "B")
-        if strong:
-            buf.basis.append(f"доказательства grade {inp.evidence_grade}, сопоставимость {inp.evidence_comparable}")
-        else:
-            buf.basis.append(
-                f"доказательства слабые: grade {inp.evidence_grade or 'нет'}, сопоставимость {inp.evidence_comparable}"
-            )
-        buf.risk.append("клиническая неопределённость II фазы")
-        if demand.launch_year:
-            buf.basis.append(f"год запуска: {demand.launch_year} (Assumption launch_year)")
-        buf.revisit.append("пересмотр при смене цены/доли назначений или появлении конкурента в линии")
-        return RecommendationAction.DEVELOP if strong else RecommendationAction.WATCH
-    buf.triggered.append("R-below-floors")
-    buf.basis.append(f"ниже порогов: выручка {rev} < {revenue_floor} или когорта {treated} < {treated_floor}")
-    buf.risk.append("риск рыночной незначительности")
-    buf.revisit.append("пересмотр при росте когорты или цены (recalc)")
-    return RecommendationAction.WATCH
-
-
-def _build_justification(action: RecommendationAction, molecule_label: str) -> ActionJustification:
-    """Обоснование по стратегии действия (КС слайд 9); точные данные — Волна 3+."""
-    return ActionJustification(
-        develop=(
-            f"продукт {molecule_label}: исследования/права/технологии — по профилю компании (TODO_HUMAN §20 п.2)"
-            if action is RecommendationAction.DEVELOP
-            else None
-        ),
-        license=None
-        if action is not RecommendationAction.LICENSE
-        else "кто распоряжается правами, территория — TODO_HUMAN",
-        manufacture=None
-        if action is not RecommendationAction.MANUFACTURE
-        else "субстанция/ГЛФ, площадка, права — TODO_HUMAN",
-        source_ids=[],
+    share_star = (
+        break_even_share(
+            eligible=demand.eligible,
+            access_share=demand.access_share,
+            prescribing_base=inp.prescribing_share_base or Decimal("0"),
+            revenue_base=inp.scenario_revenues["base"],
+            threshold=revenue_floor,
+        )
+        if inp.prescribing_share_base is not None and not demand.not_defined
+        else None
     )
-
-
-def _build_facts(inp: DecisionInput, demand: DemandResult, revenue_floor: Decimal, treated_floor: int) -> DecisionFacts:
-    """Структурные факты из входов (числа основания); без подмен base-значениями."""
+    launch_star = (
+        break_even_launch_year(
+            horizon_start=demand.horizon_start,
+            horizon_end=demand.horizon_end,
+            annual_revenue=inp.scenario_revenues["base"],
+            threshold=revenue_floor,
+        )
+        if demand.horizon_start is not None and demand.horizon_end is not None
+        else None
+    )
     return DecisionFacts(
         launch_year=int(demand.launch_year) if demand.launch_year else None,
         revenue_pessimistic=inp.scenario_revenues["pessimistic"],
         revenue_base=inp.scenario_revenues["base"],
         revenue_optimistic=inp.scenario_revenues["optimistic"],
         revenue_horizon_total=demand.revenue_horizon_total,
-        thresholds={"revenue_watch": revenue_floor, "treated_watch": Decimal(treated_floor)},
+        thresholds={
+            "revenue_watch": revenue_floor,
+            "treated_watch": Decimal(str(rules["rules"]["treated_watch_floor"]["value"])),
+        },
+        break_even_price=price_star,
+        break_even_share=share_star,
+        break_even_launch_year=launch_star,
         competitor_count=inp.competitor_count,
         evidence_grade=inp.evidence_grade,
         comparable=inp.evidence_comparable,
+    )
+
+
+def _assemble(
+    inp: DecisionInput, action: RecommendationAction, facts: DecisionFacts, pred: _Predicates, buf: _Basis
+) -> Decision:
+    """Сборка Decision: тексты из фактов, includes_* из ПОЛЕЙ (F5.15).
+
+    Клиническая неопределённость — из ПОЛЕЙ доказательств: слабые grade/сопоставимость
+    → флаг и явный риск; сильные → флаг False (неопределённость покрывается пересмотром).
+    """
+    includes_rights = inp.rights_status in (RightsStatus.UNKNOWN, RightsStatus.BLOCKED)
+    strong = (
+        facts.evidence_grade is not None
+        and facts.evidence_grade in STRONG_GRADES
+        and inp.evidence_comparable in (Comparable.YES, Comparable.PARTIAL)
+    )
+    weak_clinical = not strong
+    risk_text = "; ".join(buf.risk)
+    if weak_clinical:
+        risk_text = (risk_text + "; " if risk_text else "") + "клиническая неопределённость (grade/сопоставимость)"
+    return Decision(
+        program_key=inp.program_key,
+        cohort_key=inp.cohort_key,
+        action=action,
+        primary_basis="; ".join(buf.basis) or "нет оснований",
+        primary_risk=risk_text or "ограниченные данные (см. факты)",
+        revisit_condition="; ".join(buf.revisit) or "пересмотр при новых данных",
+        triggered_rule_ids=list(dict.fromkeys(buf.triggered)),
+        justification=_build_justification(action, inp.molecule_label),
+        includes_launch_year=facts.launch_year is not None,
+        includes_clinical_uncertainty=weak_clinical,
+        includes_rights_limits=includes_rights,
+        limited_by_unknown_profile=not inp.company_profile.known,
+        facts=facts,
+    )
+
+
+def _build_justification(action: RecommendationAction, molecule_label: str) -> ActionJustification:
+    """Обоснование по стратегии действия (КС слайд 9); детали — Волна 3+ (права/площадки)."""
+    return ActionJustification(
+        develop=(
+            f"продукт {molecule_label}: исследования/права/технологии — по профилю компании"
+            if action is RecommendationAction.DEVELOP
+            else None
+        ),
+        license=(
+            "права у третьей стороны: кто распоряжается, территория, условия переговоров — Волна 3 (RightsRecord)"
+            if action is RecommendationAction.LICENSE
+            else None
+        ),
+        manufacture=(
+            "субстанция/ГЛФ, заказчик, перенос технологии, площадка — Волна 3 (RightsRecord)"
+            if action is RecommendationAction.MANUFACTURE
+            else None
+        ),
+        source_ids=[],
     )
 
 
