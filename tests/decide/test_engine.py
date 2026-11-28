@@ -69,21 +69,10 @@ def inp(**kw: object) -> DecisionInput:
 
 FIVE_ACTIONS = [
     ("develop", {}, RecommendationAction.DEVELOP),
-    (
-        "license",
-        {"modality": "gene_therapy", "rights_owner_available": True},
-        RecommendationAction.LICENSE,
-    ),
+    ("license", {"modality": "gene_therapy", "rights_owner_available": True}, RecommendationAction.LICENSE),
     (
         "manufacture",
-        {
-            "company_profile": CompanyProfile(
-                known=True,
-                modalities_develop=(),
-                modalities_manufacture=("small_molecule",),
-                tech_transfer=True,
-            )
-        },
+        {"company_profile": CompanyProfile(known=True, modalities_manufacture=("small_molecule",), tech_transfer=True)},
         RecommendationAction.MANUFACTURE,
     ),
     ("watch-unknown-rights", {"rights_status": RightsStatus.UNKNOWN}, RecommendationAction.WATCH),
