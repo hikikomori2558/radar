@@ -69,6 +69,16 @@ EVAL принимает фазу по этой матрице. Статусы: �
 | O-04 | parked только с причиной, виден в БД; состояние — параметр (не cwd) | FIX F7.5/F7.6 | `radar/orchestrator/queue.py` | `test_park_requires_reason_and_visible` | ✅ |
 | O-05 | Standalone-верификатор цепи (stdlib-only), согласен с основным | FIX F7.7 | `scripts/verify_chain_standalone.py` | `tests/orchestrator/test_standalone_verifier.py` | ✅ |
 | O-06 | Реальный Remote по HTTP (координатор + воркер-процессы) | FIX F7.3 | — | — | ⬜ отложен по линии отреза (решение 2026-11-29) |
+| R-01 | Молекулы из интервенций; справочник MoleculeIndex; regex → только кандидаты со стоп-листом | FIX F6.1 | `radar/resolve/molecules.py`, `radar/resolve/stoplist.py` | `test_stoplist_codes_are_not_molecules`; мутация f6-regex-merge | ✅ |
+| R-02 | Без молекулы → НЕ программа; unresolved + share_unresolved; C9 | FIX F6.2 | `radar/resolve/engine.py` | `tests/canary/test_c9_unnamed.py` | ✅ |
+| R-03 | inn_map не падает (UnionFind авто-добавление) | FIX F6.3 | `radar/resolve/engine.py` | `test_unionfind_auto_adds_keys`; мутация f6-inn-union | ✅ |
+| R-04 | Стабильный trial_key по якорю + alias-история | FIX F6.4 | `radar/resolve/engine.py` | `test_trial_key_stable_under_cluster_growth`; мутация f6-unstable-key | ✅ |
+| R-05 | Эталон ER согласован с кодом + hard negatives | FIX F6.6 | `data/golden/er_reference.json` | `test_reference_consistent_with_resolve` | ✅ |
+| R-06 | Нормализация спонсора (юридические суффиксы/алиасы — конфиг) | FIX F6.7 | `radar/normalize/engine.py`, `tables/sponsor_*.yml` | `test_sponsor_legal_suffixes_stripped` | ✅ |
+| R-07 | Метрики ER P/R + B-cubed, EXPLORATORY, n → реестр | FIX F6.8 | `eval/er_metrics.py` | `test_b_cubed_known_case` | ✅ |
+| A-01 | Отношения подгрупп — данные; без объявления → upper_bound, не сумма | FIX F6.5 | `radar/cohort/algebra.py`, `config/cohort_relations.yml` | `test_duplicate_subgroup_does_not_grow_eligible`; C2 | ✅ |
+| A-02 | eligible из листьев; источник виден (leaves|leaves-upper|assumption) | FIX F3.8 | `radar/calc/engine.py`, `radar/pipeline_steps.py` | `test_eligible_from_leaves_overrides_assumption` | ✅ |
+| P-01 | Патенты: справочник + загрузчик + вход решателя + gaps | FIX F5.10/F5.13 | `radar/evidence/rights.py`, `data/reference/patents.csv` | `test_rights_index_missing_and_known`; ADR-0013 | ✅ структура (данные — TODO_HUMAN) |
 
 ## Нормализация и ER (Фаза 2)
 

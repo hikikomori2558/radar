@@ -86,6 +86,29 @@
 - **Верификатор** (F7.7): standalone-скрипт на stdlib — вердикт совпадает с основным
   на целой цепи, подмене и усечении.
 
+## Волна 3: ER, алгебра↔calc, патенты (F6, F3.8, F5.10)
+
+- **Молекулы из интервенций** (F6.1): точные имена интервенций/molecule_code →
+  `MoleculeIndex` (справочник `data/reference/molecules.csv` канонизирует синонимы;
+  без справочника имя само — стабильная идентичность). Regex по заголовку — ТОЛЬКО
+  кандидаты в review_queue со стоп-листом (PSA-50/ASCO-2025/HER-2/годы/шкалы);
+  автослияние запрещено.
+- **Без молекулы** (F6.2): запись НЕ образует программу; `unresolved` с причиной +
+  `share_unresolved` в артефакте; канарейка C9 — безымянные не раздувают конкурентов.
+- **Стабильный ключ** (F6.4): trial_key = hash(якоря) — представитель по приоритету
+  реестров (ctgov > jrct > jprn > cde > chictr), ничья — лексикография; рост кластера
+  ключ не меняет; слитые записи пишут `trial_key_history` (alias → canonical).
+- **Алгебра↔расчёт** (F6.5/F3.8): отношения подгрупп — ДАННЫЕ
+  (cohort_relations.yml: subset_of / mutually_exclusive_with / overlap_known); без
+  объявления → UNKNOWN-пересечение, расчёт по листьям не ведётся (mode=upper_bound,
+  не тихая сумма). `eligible` — фактическая сумма листьев; источник виден в
+  `derived["eligible_source"]` (leaves | leaves-upper | assumption); численности —
+  cohort_sizes.csv (нет справочника → Assumption с меткой).
+- **Патенты/права** (F5.10/F5.13): `reference/patents.csv` (status known|unknown|
+  blocked, holder, номера, expiry; провенанс — справочник с sha256/as_of) → вход
+  решателя (rights_status + rights_owner_available); BLOCKED без обхода →
+  DEPRIORITIZE. Gaps справочников (ok/missing/stale) — в CompetitorMap (ADR-0013).
+
 ## Прослеживаемость числа
 
 Каждое число досье прослеживается: досье → run manifest → снимки →
