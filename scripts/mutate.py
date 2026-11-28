@@ -1,0 +1,142 @@
+"""Мутационная проверка тестов (FIX F6.6/F9.2): сломал → тест обязан покраснеть.
+
+Начинается с Волны 1 и накапливается: после каждой волны в реестр добавляются
+мутации того кода, который волна ввела. Скрипт:
+
+1. требует ЧИСТОЕ дерево (иначе откат не гарантирован);
+2. применяет точечную замену exact-подстроки (old → new) в файле;
+3. запускает указанный тест и ждёт ПАДЕНИЕ (RED);
+4. откатывает файл через git checkout и ждёт ПРОХОД (GREEN).
+
+Использование:
+    uv run python scripts/mutate.py --list
+    uv run python scripts/mutate.py f7-content-hash
+    uv run python scripts/mutate.py --all
+"""
+
+from __future__ import annotations
+
+import argparse
+import shutil
+import subprocess
+from dataclasses import dataclass
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+@dataclass(frozen=True)
+class Mutation:
+    """Точечная поломка: exact-замена + тест, который обязан её поймать."""
+
+    mutation_id: str
+    issue: str  # канарейка/пункт FIX, который эта мутация проверяет
+    file: str
+    old: str
+    new: str
+    test: str  # селектор pytest
+    wave: int  # с какой волны мутация в реестре
+
+
+MUTATIONS: dict[str, Mutation] = {
+    m.mutation_id: m
+    for m in [
+        Mutation(
+            mutation_id="f7-content-hash",
+            issue="F7.2 (ключ кэша по содержимому снимка)",
+            file="radar/pipeline.py",
+            old="digest.update(path.read_bytes())",
+            new="digest.update(path.name.encode('utf-8'))",
+            test="tests/e2e/test_pipeline.py::test_cache_depends_on_snapshot_content_not_name",
+            wave=1,
+        ),
+        Mutation(
+            mutation_id="c7-step-config",
+            issue="C7 (цена инвалидирует только calc→decide)",
+            file="radar/pipeline.py",
+            old='"calc": sha256_hex(assumptions.read_text(encoding="utf-8")),',
+            new='"calc": "",',
+            test="tests/e2e/test_pipeline.py::test_price_change_invalidates_only_calc_branch",
+            wave=1,
+        ),
+        Mutation(
+            mutation_id="f1-missing-snapshot",
+            issue="F1 (несуществующий снимок → понятная ошибка)",
+            file="radar/pipeline.py",
+            old='raise PipelineError(\n        f"снимок не найден: {spec!r}',
+            new='return Path(".")\n    raise PipelineError(\n        f"снимок не найден: {spec!r}',
+            test="tests/e2e/test_pipeline.py::test_pipeline_missing_snapshot_fails",
+            wave=1,
+        ),
+    ]
+}
+
+
+def _git(*args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(  # noqa: S603
+        ["/usr/bin/git", *args], cwd=ROOT, capture_output=True, text=True, check=check
+    )
+
+
+def _require_clean_tree() -> None:
+    dirty = _git("status", "--porcelain").stdout.strip()
+    if dirty:
+        print("FAIL: дерево грязное — откат не гарантирован. Закоммить или спрячь изменения:")
+        print(dirty)
+        raise SystemExit(2)
+
+
+def _run_pytest(selector: str) -> int:
+    return subprocess.run(  # noqa: S603 — uv запускается из PATH
+        [shutil.which("uv") or "uv", "run", "pytest", selector, "-q", "-x"], cwd=ROOT, check=False
+    ).returncode
+
+
+def verify(mutation: Mutation) -> bool:
+    """RED с мутацией → GREEN после отката. Возвращает успех проверки."""
+    path = ROOT / mutation.file
+    original = path.read_text(encoding="utf-8")
+    if original.count(mutation.old) != 1:
+        print(f"FAIL[{mutation.mutation_id}]: подстрока для замены не найдена однозначно в {mutation.file}")
+        return False
+    try:
+        path.write_text(original.replace(mutation.old, mutation.new, 1), encoding="utf-8")
+        red = _run_pytest(mutation.test)
+        if red == 0:
+            print(f"FAIL[{mutation.mutation_id}]: тест {mutation.test} НЕ покраснел — мутация не поймана")
+            return False
+        print(f"  RED ok: {mutation.test} упал как должен")
+    finally:
+        _git("checkout", "--", mutation.file)
+    green = _run_pytest(mutation.test)
+    if green != 0:
+        print(f"FAIL[{mutation.mutation_id}]: после отката тест {mutation.test} не позеленел")
+        return False
+    print(f"  GREEN ok: {mutation.test} прошёл после отката")
+    return True
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Мутационная проверка канареек")
+    parser.add_argument("mutation_id", nargs="?", help="id мутации")
+    parser.add_argument("--list", action="store_true", help="список мутаций")
+    parser.add_argument("--all", action="store_true", help="все мутации (волна ≤ MAX_WAVE)")
+    parser.add_argument("--max-wave", type=int, default=1, help="проверять мутации до этой волны")
+    args = parser.parse_args()
+
+    if args.list or not (args.mutation_id or args.all):
+        for m in sorted(MUTATIONS.values(), key=lambda x: (x.wave, x.mutation_id)):
+            print(f"  [{m.wave}] {m.mutation_id}: {m.issue} → {m.test}")
+        return 0
+
+    _require_clean_tree()
+
+    selected = [m for m in MUTATIONS.values() if m.wave <= args.max_wave] if args.all else [MUTATIONS[args.mutation_id]]
+    results = {m.mutation_id: verify(m) for m in sorted(selected, key=lambda x: x.mutation_id)}
+    for mutation_id, ok in results.items():
+        print(f"{'PASS' if ok else 'FAIL'}: {mutation_id}")
+    return 0 if all(results.values()) else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
