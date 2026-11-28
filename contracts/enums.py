@@ -145,6 +145,41 @@ class GateVerdict(StrEnum):
     NOT_EVALUABLE = "not_evaluable"  # нет эталона / недостаточно n — не «провал», но и не «успех»
 
 
+class BiomarkerStatus(StrEnum):
+    """Статус биомаркера в когорте (FIX F4.6): что требуется от пациента."""
+
+    REQUIRED_POSITIVE = "required_positive"
+    REQUIRED_NEGATIVE = "required_negative"
+    ANY = "any"
+    EXCLUDED = "excluded"
+    UNKNOWN = "unknown"
+
+
+class SectionKind(StrEnum):
+    """Секции текста критериев (FIX F4.1)."""
+
+    INCLUSION = "inclusion"
+    EXCLUSION = "exclusion"
+    OTHER = "other"
+
+
+class ComparabilityFlagKind(StrEnum):
+    """Флаги сопоставимости (FIX F5.1)."""
+
+    POPULATION_MISMATCH = "population_mismatch"
+    BIOMARKER_PARTIAL = "biomarker_partial"
+    LINE_MISMATCH = "line_mismatch"
+    DESIGN_MISMATCH = "design_mismatch"
+    SINGLE_ARM_BLOCK = "single_arm_block"
+    CONTROL_MISMATCH = "control_mismatch"
+    ENDPOINT_TYPE_MISMATCH = "endpoint_type_mismatch"
+    FOLLOWUP_GAP = "followup_gap"
+    FOLLOWUP_UNKNOWN = "followup_unknown"
+    DATE_PARSE_ERROR = "date_parse_error"
+    N_GAP = "n_gap"
+    BIOMARKERS_UNKNOWN = "biomarkers_unknown"
+
+
 class SourceId(StrEnum):
     """Реестры и справочники (КС слайд 11)."""
 

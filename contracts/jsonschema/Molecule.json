@@ -11,13 +11,28 @@
           "title": "Provenance",
           "type": "array"
         },
+        "rule_id": {
+          "title": "Rule Id",
+          "type": "string"
+        },
+        "text_length": {
+          "title": "Text Length",
+          "type": "integer"
+        },
+        "text_offset": {
+          "title": "Text Offset",
+          "type": "integer"
+        },
         "value": {
           "$ref": "#/$defs/Modality"
         }
       },
       "required": [
         "value",
-        "provenance"
+        "provenance",
+        "text_offset",
+        "text_length",
+        "rule_id"
       ],
       "title": "Candidate[Modality]",
       "type": "object"
@@ -33,6 +48,18 @@
           "title": "Provenance",
           "type": "array"
         },
+        "rule_id": {
+          "title": "Rule Id",
+          "type": "string"
+        },
+        "text_length": {
+          "title": "Text Length",
+          "type": "integer"
+        },
+        "text_offset": {
+          "title": "Text Offset",
+          "type": "integer"
+        },
         "value": {
           "items": {
             "type": "string"
@@ -43,7 +70,10 @@
       },
       "required": [
         "value",
-        "provenance"
+        "provenance",
+        "text_offset",
+        "text_length",
+        "rule_id"
       ],
       "title": "Candidate[list[str]]",
       "type": "object"

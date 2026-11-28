@@ -11,6 +11,18 @@
           "title": "Provenance",
           "type": "array"
         },
+        "rule_id": {
+          "title": "Rule Id",
+          "type": "string"
+        },
+        "text_length": {
+          "title": "Text Length",
+          "type": "integer"
+        },
+        "text_offset": {
+          "title": "Text Offset",
+          "type": "integer"
+        },
         "value": {
           "title": "Value",
           "type": "string"
@@ -18,7 +30,10 @@
       },
       "required": [
         "value",
-        "provenance"
+        "provenance",
+        "text_offset",
+        "text_length",
+        "rule_id"
       ],
       "title": "Candidate[str]",
       "type": "object"

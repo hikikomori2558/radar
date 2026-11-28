@@ -18,6 +18,7 @@ from typing import Any
 import yaml
 from contracts.base import Candidate, Field, FieldStatus, Provenance
 from contracts.cohort import Cohort
+from contracts.enums import BiomarkerStatus
 
 LEXICON_PATH = Path(__file__).parent.parent.parent / "verticals" / "prostate" / "lexicon.yml"
 
@@ -80,7 +81,16 @@ def _field_from_spans(values: list[tuple[str, Span]], provenance: list[Provenanc
         )
     return Field(
         status=FieldStatus.CONFLICT,
-        candidates=[Candidate(value=v[0], provenance=provenance) for v in values],
+        candidates=[
+            Candidate(
+                value=v[0],
+                provenance=provenance,
+                text_offset=v[1].offset,
+                text_length=len(v[1].text),
+                rule_id=v[1].rule_id,
+            )
+            for v in values
+        ],
         note=f"conflicting offsets={[v[1].offset for v in values]}",
     )
 
@@ -157,12 +167,17 @@ def extract_cohort(  # noqa: PLR0912, PLR0915 — один проход прав
         prior_hits += scan("prior_therapy", key, "en") + scan("prior_therapy", key, "ru")
     prior_values = sorted({v[0] for v in prior_hits})
 
-    # биомаркеры
-    biomarkers: dict[str, Field[str]] = {}
+    # биомаркеры: v2 (F4.6) — Field[BiomarkerStatus]; статус из ближайшего модификатора
+    # (negative/wild-type → required_negative; иначе упоминание → required_positive).
+    # Полная логика негаций/секций — Волна 2 (F4.5/F4.6).
+    biomarkers: dict[str, Field[BiomarkerStatus]] = {}
     for key in lex.get("biomarkers", {}):
         bm_hits = scan("biomarkers", key, "en") + scan("biomarkers", key, "ru")
         if bm_hits:
-            biomarkers[key] = _field_from_spans(bm_hits, prov)
+            status = _biomarker_status_from_spans(bm_hits, text)
+            biomarkers[key] = Field(
+                status=FieldStatus.KNOWN, value=status, provenance=prov, note=f"span={bm_hits[0][1].rule_id}"
+            )
         else:
             biomarkers[key] = Field(status=FieldStatus.UNKNOWN)
 
@@ -198,7 +213,7 @@ def extract_cohort(  # noqa: PLR0912, PLR0915 — один проход прав
         prior_response=Field(status=FieldStatus.UNKNOWN),  # TODO_HUMAN: эксперт
         progression_event=f(prog_value, prog_values),
         biomarkers=biomarkers,
-        ecog=Field(status=FieldStatus.UNKNOWN),
+        ecog=Field(status=FieldStatus.UNKNOWN),  # F4.7 (извлечение ECOG) — Волна 2
     )
     # Валидаторы взаимоисключений (МП §S3 слой 3-в)
     conflicts.extend(validate_contradictions(cohort))
@@ -209,6 +224,20 @@ def extract_cohort(  # noqa: PLR0912, PLR0915 — один проход прав
         unknown_fields=unknown,
         conflict_fields=conflicts,
     )
+
+
+def _biomarker_status_from_spans(hits: list[tuple[str, Span]], text: str) -> BiomarkerStatus:
+    """Минимальный детерминированный статус биомаркера по тексту (F4.6 → Волна 2 полная логика).
+
+    'negative/wild-type/no mutation' слева от термина (окно 25 симв.) → REQUIRED_NEGATIVE;
+    иначе упоминание → REQUIRED_POSITIVE. Секции exclusion учитываются в F4.1.
+    """
+    negative_markers = ("negative", "wild-type", "wild type", "no mutation", "без мутации", "негативн")
+    for _key, span in hits:
+        window = text[max(0, span.offset - 25) : span.offset].lower()
+        if any(marker in window for marker in negative_markers):
+            return BiomarkerStatus.REQUIRED_NEGATIVE
+    return BiomarkerStatus.REQUIRED_POSITIVE
 
 
 def validate_contradictions(cohort: Cohort) -> list[str]:

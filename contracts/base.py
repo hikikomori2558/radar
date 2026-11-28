@@ -82,12 +82,27 @@ class Provenance(BaseModel):
 
 
 class Candidate(BaseModel, Generic[T]):
-    """Один из конфликтующих вариантов значения (при CONFLICT)."""
+    """Один из конфликтующих вариантов значения (при CONFLICT).
+
+    v2 (FIX F4.9): span-провенанс на ФРАГМЕНТ текста — offset/length/rule_id.
+    Никакое извлечение из текста без span-провенанса не принимается.
+    """
 
     model_config = ConfigDict(extra="forbid")
 
     value: T
     provenance: list[Provenance] = PydField(min_length=1)
+    text_offset: int  # с какого символа текста извлечено
+    text_length: int  # длина фрагмента
+    rule_id: str  # какое правило/модель извлекли
+
+    @model_validator(mode="after")
+    def _span_positive(self) -> Candidate[T]:
+        if self.text_offset < 0:
+            raise ValueError("text_offset >= 0 обязателен")
+        if self.text_length <= 0:
+            raise ValueError("text_length > 0 обязателен")
+        return self
 
 
 class Field(BaseModel, Generic[T]):

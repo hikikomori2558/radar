@@ -32,7 +32,10 @@ def test_conflict_requires_candidates_and_no_single_value() -> None:
     pb = make_provenance(record_locator="ctgov-NCT1", ingest=date(2026, 10, 31))
     field: Field[int] = Field(
         status=FieldStatus.CONFLICT,
-        candidates=[Candidate(value=100, provenance=[pa]), Candidate(value=120, provenance=[pb])],
+        candidates=[
+            Candidate(value=100, provenance=[pa], text_offset=0, text_length=3, rule_id="LF-test.a"),
+            Candidate(value=120, provenance=[pb], text_offset=10, text_length=3, rule_id="LF-test.b"),
+        ],
     )
     assert field.value is None
     assert len(field.candidates) == 2
