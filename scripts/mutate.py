@@ -110,6 +110,18 @@ MUTATIONS: dict[str, Mutation] = {
             test="tests/cohort/test_extractor_v2.py::test_word_boundary_hyphen_prefix_not_a_match",
             wave=2,
         ),
+        Mutation(
+            mutation_id="f6-unstable-key",
+            issue="F6.4 (ключ кластера стабилен при росте — по якорю, не по составу)",
+            file="radar/resolve/engine.py",
+            old='key = "t-" + sha256_hex(anchor_code)[:16]',
+            new=(
+                'codes_sorted = sorted(str(records[r].fields.get("registry_code") or r) for r in rids)\n'
+                '        key = "t-" + sha256_hex("|".join(codes_sorted))[:16]'
+            ),
+            test="tests/resolve/test_engine.py::test_trial_key_stable_under_cluster_growth",
+            wave=3,
+        ),
     ]
 }
 

@@ -56,6 +56,23 @@ class ResolutionResult:
     mol_id: dict[str, str]  # record_id → mol_id
     veto_pairs: list[tuple[str, str, str]] = field(default_factory=list)  # (a, b, причина) — блокированные кандидаты
     conflict_pairs: list[tuple[str, str, str]] = field(default_factory=list)  # ID-пары с расхождением → S3
+    trial_key_history: list[dict[str, str]] = field(default_factory=list)  # F6.4: alias → canonical
+
+
+REGISTRY_PRIORITY = ("ctgov", "jrct", "jprn", "cde", "chictr")
+
+
+def _cluster_anchor(rids: list[str], records: dict[str, NormalizedRecord]) -> tuple[str, str]:
+    """Якорь кластера (F6.4): запись с наивысшим приоритетом реестра, ничья — код/record_id."""
+    best: tuple[int, str, str] = (len(REGISTRY_PRIORITY), "￿", "")  # ￿ — max code point
+    for r in rids:
+        code = str(records[r].fields.get("registry_code") or r)
+        source = records[r].source_id
+        priority = REGISTRY_PRIORITY.index(source) if source in REGISTRY_PRIORITY else len(REGISTRY_PRIORITY)
+        candidate = (priority, code, r)
+        if candidate < best:
+            best = candidate
+    return best[1], best[2]
 
 
 class UnionFind:
@@ -175,14 +192,22 @@ def resolve(  # noqa: PLR0912, PLR0915 — один проход правил; �
     for rid in trial_ids:
         clusters.setdefault(uf.find(rid), []).append(rid)
 
+    # F6.4: якорь кластера — представитель с наивысшим приоритетом реестра
+    # (ctgov > jrct > jprn > cde > chictr), ничья — лексикография кода.
+    # Ключ НЕ зависит от полного состава кластера: рост кластера ключ не меняет.
     trial_key: dict[str, str] = {}
     cluster_key: dict[str, str] = {}
+    trial_key_history: list[dict[str, str]] = []
     for root, rids in clusters.items():
-        codes_sorted = sorted(str(records[r].fields.get("registry_code") or r) for r in rids)
-        key = "t-" + sha256_hex("|".join(codes_sorted))[:16]
+        anchor_code, anchor_record = _cluster_anchor(rids, records)
+        key = "t-" + sha256_hex(anchor_code)[:16]
         cluster_key[root] = key
         for r in rids:
             trial_key[r] = key
+            own_code = str(records[r].fields.get("registry_code") or r)
+            own_key = "t-" + sha256_hex(own_code)[:16]
+            if own_key != key:
+                trial_key_history.append({"alias": own_key, "canonical": key, "record_id": r, "anchor": anchor_code})
 
     # Молекулы: коды разработки по КЛАСТЕРУ (исследование связано с одной молекулой
     # через ID-связи); справочник INN добавляет связи код↔молекула
@@ -228,6 +253,7 @@ def resolve(  # noqa: PLR0912, PLR0915 — один проход правил; �
         mol_id=mol_id,
         veto_pairs=veto_pairs,
         conflict_pairs=conflict_pairs,
+        trial_key_history=sorted(trial_key_history, key=lambda h: (h["alias"], h["record_id"])),
     )
 
 

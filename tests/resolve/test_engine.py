@@ -192,3 +192,34 @@ def test_inn_map_unions_molecules_without_keyerror(normalized: dict) -> None:
     # mol_id детерминирован при повторе с тем же inn_map
     res2 = resolve(normalized["records"], inn_map={"enzalutamide": "ZX-1042"})
     assert res.mol_id == res2.mol_id
+
+
+def test_trial_key_stable_under_cluster_growth() -> None:
+    """F6.4: ключ кластера = hash(якоря); запись-спутник, сливающаяся позже, ключ не меняет."""
+    import tempfile
+    from radar.ingest.fixtures import snapshot_a as snap_a
+    from radar.ingest.loader import load_snapshot_mapped as lsm
+    from radar.normalize.engine import normalize_all as na
+
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        manifest, recs = snap_a()
+        write_snapshot(root / "A", manifest, recs)
+        base = resolve(na(lsm(root / "A").mapped))
+        # B: та же пара T1a+T1b ПЛЮС новая запись-спутник T1c того же исследования
+        # (вторичный ID NCT-ZX1042-01) — кластер растёт, якорь не меняется
+        t1c = next(r for r in recs if r.record_id == "T1b").model_copy(update={"record_id": "T1c"})
+        write_snapshot(root / "B", manifest, [*recs, t1c])
+        grown = resolve(na(lsm(root / "B").mapped))
+        assert base.trial_key["T1a"] == grown.trial_key["T1a"]
+        assert base.trial_key["T1b"] == grown.trial_key["T1b"], "ключ кластера не должен меняться при росте"
+
+
+def test_alias_history_written_for_merged_clusters(normalized: dict) -> None:
+    """F6.4: записи, слитые в кластер, дают alias (ключ-по-своему-коду → ключ-по-якорю)."""
+    res = normalized["res"]
+    history = res.trial_key_history
+    assert history, "T1a↔T1b слиты — alias-записи ожидаются"
+    for item in history:
+        assert item["alias"] != item["canonical"]
+        assert item["canonical"] == res.trial_key[item["record_id"]]
