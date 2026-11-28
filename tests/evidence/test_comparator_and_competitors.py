@@ -116,3 +116,29 @@ def test_no_rf_data_is_not_no_alternatives(tmp_path: Path) -> None:
     assert res.rf_registered == []
     assert res.world_programs == []
     # различие видно в структуре: rf_data_available=False отдельно от пустого списка
+
+
+def test_rights_index_missing_and_known() -> None:
+    """W3-5: справочника нет → все unknown + gap missing; есть → статус/владелец доходят."""
+    from radar.evidence.rights import gaps, load_rights
+
+    missing_idx = load_rights(Path("data/reference-missing"))
+    assert missing_idx.missing and missing_idx.status_of("mol-x").value == "unknown"
+    assert gaps(missing_idx) == [{"source": "patents.csv", "status": "missing", "as_of": ""}]
+
+    idx = load_rights(Path("data/fixtures/reference"))
+    assert idx.status_of("mol-zx1042").value == "known"
+    # владелец фикстуры NovaParma — «наша» компания → переговоров нет; чужая → True
+    assert idx.owner_available("mol-zx1042") is False
+    assert idx.owner_available("mol-zx1043") is True
+    assert idx.status_of("mol-zx1046").value == "blocked"
+    assert gaps(idx)[0]["status"] == "ok"
+
+
+def test_competitor_map_has_gaps(tmp_path: Path) -> None:
+    """F5.10: gaps — по каждому справочнику ok/missing/stale."""
+    from radar.evidence.competitors import build_competitor_map
+
+    res = build_competitor_map(frozenset({"mcrpc"}), [], reference_dir=Path("data/reference-missing"))
+    sources = {gap["source"]: gap["status"] for gap in res.gaps}
+    assert sources.get("grls.csv") == "missing"

@@ -1,0 +1,4 @@
+molecule,status,holder,territory,rospatent_numbers,eapv_numbers,expiry_date
+mol-zx1042,known,NovaParma Ltd,RF,RU-123456,EA-2026001,2032-05-01
+mol-zx1043,known,ThirdParty Pharma GmbH,RF,RU-654321,EA-2026002,2030-10-15
+mol-zx1046,blocked,NovaParma Ltd,RF,,,2028-01-01

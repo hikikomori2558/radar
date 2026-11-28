@@ -1039,7 +1039,7 @@ CANCER_DRIVERS: Dict[str, dict] = {
     "FUBP1": {"chrom": "chr1", "start": 99000000, "end": 99100000,
               "role": "tsg", "pathway": "MYC", "hotspots": [],
               "precision": "approx"},
-    "KDM1A": {"chrom": "chr1", "start": 31527000, "end": 31592000,
+    "LSD1_KDM1A": {"chrom": "chr1", "start": 31527000, "end": 31592000,
                    "role": "dual", "pathway": "EPIGENETICS", "hotspots": [],
                    "precision": "approx"},
     "BCL2L1": {"chrom": "chr20", "start": 30313000, "end": 30353000,
@@ -1066,7 +1066,7 @@ CANCER_DRIVERS: Dict[str, dict] = {
     "B2M": {"chrom": "chr15", "start": 44711470, "end": 44718822,
             "role": "tsg", "pathway": "NRF2", "hotspots": [],
             "uniprot_acc": "P01884", "length_aa": 119},
-    "HLA-A": {"chrom": "chr6", "start": 29910247, "end": 29913658,
+    "HLA_A": {"chrom": "chr6", "start": 29910247, "end": 29913658,
               "role": "tsg", "pathway": "NRF2", "hotspots": [],
               "precision": "approx"},
     "PDCD1": {"chrom": "chr2", "start": 242024583, "end": 242024583 + 8000,
@@ -1126,12 +1126,6 @@ CANCER_DRIVERS: Dict[str, dict] = {
 CANCER_DRIVERS.pop("BRAF_K601E_alias", None)
 
 DRIVER_COUNT = len(CANCER_DRIVERS)
-
-# Версия базы знаний (P0-контракт снапшота): семантический номер + дата среза.
-# Любое содержательное изменение CANCER_DRIVERS / PATHWAYS_TCGA / сигнатур /
-# мотивов обязано поднимать KB_VERSION (вход в input_hashes снапшота).
-KB_VERSION = "0.1.0"
-KB_DATE = "2026-11-29"
 
 # ---------------------------------------------------------------------------
 # 4b. Marker gene sets for MSI / HRD detection

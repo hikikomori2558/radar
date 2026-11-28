@@ -48,7 +48,9 @@ def test_ingest_normalize_resolve_real(ctx: StepContext) -> None:
     resolve = json.loads(STEPS["resolve"]({"normalize": normalize}, ctx))
     assert resolve["stage"] == "real"
     assert resolve["trial_key"] and resolve["program_key"]
-    assert resolve["rights_status"] == "unknown"  # права — Волна 3, честно
+    # F5.13/W3-5: права — dict mol_id → статус (в тесте справочника нет → все unknown)
+    assert set(resolve["rights_status"].values()) == {"unknown"}
+    assert resolve["rights_gaps"][0]["status"] == "missing"
 
 
 def test_calc_three_scenarios_distinct(ctx: StepContext) -> None:

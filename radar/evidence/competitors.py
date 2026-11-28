@@ -33,6 +33,8 @@ class CompetitorMap:
     world_programs: list[str]  # program_key фаз II/III
     guidelines: list[dict[str, str]]
     source_refs: list[str] = field(default_factory=list)
+    # F5.10: статус справочников (ГРЛС/цены/КР/патенты): ok | missing | stale
+    gaps: list[dict[str, str]] = field(default_factory=list)
 
     def to_json(self) -> str:
         from radar.provenance.atomic import dumps_json
@@ -63,6 +65,7 @@ def build_competitor_map(
     cohort_features: frozenset[str],
     world_programs: list[dict[str, str]],
     reference_dir: Path = Path("data/reference"),
+    extra_gaps: list[dict[str, str]] | None = None,
 ) -> CompetitorMap:
     """(а) ГРЛС по МНН; (б) мировые программы по program_key; (в) КР РФ.
 
@@ -128,6 +131,20 @@ def build_competitor_map(
         {wp["program_key"] for wp in world_programs if str(wp.get("phase", "")) in ("phase2", "phase3", "phase2_3")}
     )
 
+    gaps_status: list[dict[str, str]] = []
+    for source_name, present, meta_path in (
+        ("grls.csv", rf_available, reference_dir / "grls.csv.meta.yml"),
+        ("procurement_prices.csv", rf_cost is not None, reference_dir / "procurement_prices.csv.meta.yml"),
+        ("guidelines.csv", bool(guidelines), reference_dir / "guidelines.csv.meta.yml"),
+    ):
+        if not present:
+            gaps_status.append({"source": source_name, "status": "missing", "as_of": ""})
+        elif meta_path.exists():
+            import yaml as _yaml
+
+            meta = _yaml.safe_load(meta_path.read_text(encoding="utf-8")) or {}
+            gaps_status.append({"source": source_name, "status": "ok", "as_of": str(meta.get("as_of", ""))})
+    gaps_status.extend(extra_gaps or [])
     return CompetitorMap(
         cohort_features=cohort_features,
         rf_registered=rf_registered,
@@ -137,6 +154,7 @@ def build_competitor_map(
         world_programs=world,
         guidelines=guidelines,
         source_refs=source_refs,
+        gaps=gaps_status,
     )
 
 
