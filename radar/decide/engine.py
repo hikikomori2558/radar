@@ -217,20 +217,6 @@ def _thresholds_text(inp: DecisionInput, rules: dict[str, Any], buf: _Basis) -> 
         buf.basis.append("входы расчёта не определены (not_defined) — пороги не оцениваются")
 
 
-def _evidence_text(inp: DecisionInput, pred: _Predicates) -> str:
-    grade = inp.evidence_grade or "нет"
-    weak = "слабые: " if pred.evidence == "weak" else ""
-    return f"доказательства {weak}grade {grade}, сопоставимость {inp.evidence_comparable.value}"
-
-
-def _pressure_text(count: int | None, pressure: str) -> str:
-    return (
-        "число конкурентов неизвестно (карта неполна)"
-        if count is None
-        else f"конкурентов (II/III фазы): {count} — давление {pressure}"
-    )
-
-
 def _priority_block(inp: DecisionInput, buf: _Basis) -> RecommendationAction | None:
     """F5.14: правила в КОДЕ — негативные события и BLOCKED-права (до таблицы)."""
     if inp.reg_event_negative:
@@ -248,7 +234,7 @@ def _priority_block(inp: DecisionInput, buf: _Basis) -> RecommendationAction | N
     return None
 
 
-def _revisit_from_solver(facts: DecisionFacts, buf: _Basis) -> None:
+def _revisit_lines(facts: DecisionFacts, buf: _Basis) -> None:
     """Конкретные числа пересмотра из решателя (F5.16)."""
     if facts.break_even_price is None and facts.break_even_share is None and facts.break_even_launch_year is None:
         buf.revisit.append("пересмотр при росте когорты/цены или появлении данных (recalc)")
@@ -256,9 +242,10 @@ def _revisit_from_solver(facts: DecisionFacts, buf: _Basis) -> None:
     parts = [f"цена ≥ {facts.break_even_price} ₽"] if facts.break_even_price else []
     if facts.break_even_share:
         parts.append(f"доля назначений ≥ {facts.break_even_share}")
-    tail = f", либо запуск не позже {facts.break_even_launch_year}" if facts.break_even_launch_year else ""
-    head = "пересмотр: порог достигается при " if parts else "пересмотр: порог по горизонту при запуске не позже "
-    buf.revisit.append(f"{head}{' и '.join(parts)}{tail}" if parts else f"{head}{facts.break_even_launch_year}")
+    launch = facts.break_even_launch_year
+    tail = f", либо запуск не позже {launch}" if launch else ""
+    head = "пересмотр: порог достигается при " if parts else f"пересмотр: запуск не позже {launch or '—'}"
+    buf.revisit.append(f"{head}{' и '.join(parts)}{tail}".rstrip())
 
 
 def decide(inp: DecisionInput, rules: dict[str, Any]) -> Decision:
@@ -276,8 +263,16 @@ def decide(inp: DecisionInput, rules: dict[str, Any]) -> Decision:
     # Числа в основании — ВСЕГДА (и при негативных событиях, и при unknown-правах)
     _thresholds_text(inp, rules, buf)
     if not demand.not_defined:
-        buf.basis.append(_evidence_text(inp, pred))
-    buf.basis.append(_pressure_text(inp.competitor_count, pred.pressure))
+        weak = "слабые: " if pred.evidence == "weak" else ""
+        buf.basis.append(
+            f"доказательства {weak}grade {inp.evidence_grade or 'нет'}, сопоставимость {inp.evidence_comparable.value}"
+        )
+    competitors_text = (
+        "число конкурентов неизвестно (карта неполна)"
+        if inp.competitor_count is None
+        else f"конкурентов (II/III фазы): {inp.competitor_count} — давление {pred.pressure}"
+    )
+    buf.basis.append(competitors_text)
     if demand.launch_year:
         buf.basis.append(f"год запуска: {demand.launch_year} (Assumption launch_year)")
 
@@ -294,7 +289,7 @@ def decide(inp: DecisionInput, rules: dict[str, Any]) -> Decision:
             buf.risk.append("профиль возможностей компании неизвестен — действие не выше WATCH")
 
     facts = _build_facts(inp, demand, rules)
-    _revisit_from_solver(facts, buf)
+    _revisit_lines(facts, buf)
 
     return _assemble(inp, action, facts, pred, buf)
 
