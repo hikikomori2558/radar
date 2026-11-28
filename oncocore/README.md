@@ -194,3 +194,22 @@ oncocore_workbench/
   reconnecting clients replay job state and logs from `/api/jobs` and the
   `/ws/jobs` broadcast hub.
 * Clinical-genetic interpretation layer is RUO and never medical advice.
+
+---
+
+## Интеграция с RADAR (ADR-0012)
+
+OncoCore — «снапшот-фабрика» знаний для [RADAR](../README.md): радар читает
+**файл** снапшота через плагин `oncocore-facts` (entry-point `radar.plugins`),
+без сети — по LOCKED_DECISIONS LD-1/LD-12.
+
+| Инструмент | Фаза | Что делает |
+|---|---|---|
+| `schemas/oncocore-snapshot-v1.schema.json` | P0 | контракт снапшота v1 |
+| `scripts/make_snapshot.py` | P1 | детерминированный эмиттер (KB 278 драйверов, правила КР, структуры из кэша, prevalence) |
+| `../oncocore-facts/` | P2 | RADAR-плагин: `EnrichmentFact` (kind=COMPUTED) из снапшота; канарейка C8 |
+| `scripts/make_lexicon_draft.py` | P3 | черновики вертикальных лексиконов (`review_status: TODO_HUMAN`) |
+| `backend/assets/biomarker_prevalence_ru.json` | P4 | prevalence-справочник (known — только с источником; placeholder — без значения) |
+| `scripts/snapshot_diff.py` | P6 | дифф-отчёт между снапшотами |
+
+Сборка снапшота: `venv/bin/python scripts/make_snapshot.py --out ../data/artifacts/oncocore-snapshot-v1.json`

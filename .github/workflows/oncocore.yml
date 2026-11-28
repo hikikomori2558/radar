@@ -1,0 +1,48 @@
+# OncoCore: тесты воркбенча + еженедельная сборка снапшота знаний (ADR-0012).
+# Аддитивный workflow — существующий ci.yml радара не затрагивается.
+name: oncocore
+
+on:
+  push:
+    paths: ["oncocore/**", "oncocore-facts/**", ".github/workflows/oncocore.yml"]
+  workflow_dispatch:
+  schedule:
+    - cron: "0 3 * * 1"   # еженедельно, понедельник 03:00 UTC
+
+jobs:
+  tests-and-snapshot:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install oncocore deps
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r oncocore/requirements.txt pytest
+
+      - name: oncocore test suite
+        working-directory: oncocore
+        run: pytest tests -q
+
+      - name: Install oncocore-facts plugin
+        run: pip install -e ./oncocore-facts
+
+      - name: plugin test suite (radar contracts available)
+        run: pytest oncocore-facts/tests -q
+
+      - name: Build knowledge snapshot (schema v1)
+        working-directory: oncocore
+        run: |
+          mkdir -p ../data/artifacts
+          python scripts/make_snapshot.py \
+            --out ../data/artifacts/oncocore-snapshot-v1.json --pretty
+
+      - name: Upload snapshot artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: oncocore-snapshot-v1
+          path: data/artifacts/oncocore-snapshot-v1.json
