@@ -1,153 +1,46 @@
-"""CLI «Радар» (МП §10.3): run | recalc | dossier | verify-chain | eval-report | backup | status.
+"""CLI «Радар» (МП §10.3): run | fixtures | recalc | dossier | verify-chain | eval-report | backup | status.
 
 FIX F0.2/F0.3/F0.4: пути через radar.paths (cwd-независимость), без tempfile и
-SimpleNamespace; демо-досье собирается из реальных контрактов и provenance фикстур.
-Полный пайплайн — Волна 1 (radar/pipeline.py).
+подделок; все команды работают с артефактами реального пайплайна (radar.pipeline),
+а не с демо-объектами.
 """
 
 from __future__ import annotations
 
+import hashlib
+import json
 from decimal import Decimal
 from pathlib import Path
+from typing import Any
 
 import typer
-from contracts.base import Field, FieldStatus, Provenance
-from contracts.calc import DemandResult, DemandViewKind, ScenarioKind
-from contracts.cohort import Cohort
-from contracts.decision import ActionJustification, Decision, DecisionFacts
-from contracts.dossier import (
-    CompetitorMap,
-    Dossier,
-    EvidenceBlock,
-    Gap,
-    MarketPotential,
-    ProductHypothesis,
-    Regimen,
-)
-from contracts.entities import RightsRecord
-from contracts.enums import RecommendationAction
+import yaml
+from contracts.calc import DemandResult
 
 from radar import __version__
-from radar.paths import data_dir
+from radar.paths import data_dir, project_root, run_dir
 
 app = typer.Typer(name="radar", help="Радар перспективных лекарственных молекул", no_args_is_help=True)
 
 
-def _fixture_provenance() -> Provenance:
-    """Provenance первой trial-записи фикстуры A (реальный raw_sha256 записи)."""
-    from radar.ingest.fixtures import snapshot_a
-
-    _, records = snapshot_a()
-    trial = next(r for r in records if r.kind == "trial")
-    return trial.provenance
-
-
-def _demo_cohort(dossier_id: str, provenance: Provenance) -> Cohort:
-    return Cohort(
-        cohort_key=dossier_id,
-        tumor="C61",
-        histology=Field(status=FieldStatus.UNKNOWN),
-        disease_state=Field(status=FieldStatus.KNOWN, value="mcrpc", provenance=[provenance]),
-        metastasis=Field(status=FieldStatus.UNKNOWN),
-        hormone_sensitivity=Field(status=FieldStatus.UNKNOWN),
-        line_of_therapy=Field(status=FieldStatus.UNKNOWN),
-        prior_therapy=Field(status=FieldStatus.UNKNOWN),
-        prior_response=Field(status=FieldStatus.UNKNOWN),
-        progression_event=Field(status=FieldStatus.UNKNOWN),
-        biomarkers={},
-        ecog=Field(status=FieldStatus.UNKNOWN),
-    )
+def _run_path(run_ref: str) -> Path:
+    """Прогон по id (data/run/<id>) или прямому пути; обязателен run_result.json."""
+    direct = Path(run_ref)
+    candidates = [direct, data_dir() / "run" / run_ref]
+    for cand in candidates:
+        if (cand / "run_result.json").exists():
+            return cand
+    typer.echo(f"прогон не найден: {run_ref} (нет run_result.json)", err=True)
+    raise typer.Exit(code=2)
 
 
-def _demo_dossier(dossier_id: str, molecule: str, demand: DemandResult) -> Dossier:
-    """Демо-досье из РЕАЛЬНЫХ контрактов (FIX F1.3-preview): числа — из compute(config),
-    провенанс — из записи фикстуры; никакой инъекции литералов."""
-    provenance = _fixture_provenance()
-    decision = Decision(
-        program_key=f"p-{molecule}",
-        cohort_key=dossier_id,
-        action=RecommendationAction.DEVELOP,
-        primary_basis=(
-            f"пороги пройдены (учебный кейс config/calc_defaults.yml), "
-            f"доказательства grade A (фикстура); выручка {demand.revenue} ₽"
-        ),
-        primary_risk="клиническая неопределённость; год запуска (Assumption launch_year)",
-        revisit_condition="пересмотр при смене цены/доли назначений (recalc)",
-        triggered_rule_ids=["R-revenue-watch-floor", "R-treated-watch-floor"],
-        justification=ActionJustification(),
-        includes_launch_year=True,
-        includes_clinical_uncertainty=True,
-        includes_rights_limits=False,
-        limited_by_unknown_profile=True,
-        facts=DecisionFacts(
-            launch_year=int(demand.launch_year),
-            revenue_pessimistic=demand.revenue,
-            revenue_base=demand.revenue,
-            revenue_optimistic=demand.revenue,
-            revenue_horizon_total=demand.revenue_horizon_total,
-            thresholds={},
-            evidence_grade="A",
-            comparable="partial",
-        ),
-    )
-    return Dossier(
-        dossier_id=dossier_id,
-        molecule=molecule,
-        as_of="2026-10-31",
-        cohort=_demo_cohort(dossier_id, provenance),
-        regimen=Regimen(
-            molecule=molecule,
-            administration="схема — из инструкции/протокола (TODO_HUMAN)",
-            comparator_regimens=[],
-            provenance=[provenance],
-        ),
-        evidence=EvidenceBlock(
-            trial_keys=["t-demo"],
-            comparable="partial",
-            comparability_reasons=["фикстурный контур демо"],
-            grade="A",
-            grade_basis="дизайн",
-            source_refs=[],
-        ),
-        competitors=CompetitorMap(
-            cohort_key=dossier_id,
-            line_of_therapy="unknown",
-            rf_registered=[],
-            rf_data_available=False,
-            world_programs=[],
-            guidelines=[],
-            source_refs=[],
-        ),
-        market_potential=MarketPotential(
-            rf_difference_vs_available="данных нет — TODO_HUMAN",
-            patent_protection="данных нет — TODO_HUMAN (RightsRecord.unknown)",
-            world_market="данных нет — TODO_HUMAN",
-            rf_market="данных нет — TODO_HUMAN",
-            source_ids=[],
-        ),
-        rights=RightsRecord(
-            molecule=molecule,
-            status=Field(status=FieldStatus.UNKNOWN),  # UNKNOWN не несёт значения (МП П3)
-            holder=Field(status=FieldStatus.UNKNOWN),
-            territory=Field(status=FieldStatus.UNKNOWN),
-            rospatent_numbers=Field(status=FieldStatus.UNKNOWN),
-            eapv_numbers=Field(status=FieldStatus.UNKNOWN),
-            expiry_date=Field(status=FieldStatus.UNKNOWN),
-            provenance=[provenance],
-        ),
-        ru_demand=demand,
-        decision=decision,
-        product_hypothesis=ProductHypothesis(
-            statement="учебная гипотеза демо-контура",
-            next_step="прогнать пайплайн на реальных срезах (после парсеров)",
-            revisit_condition="пересмотр при смене цены/доли назначений (recalc)",
-            source_ids=[],
-        ),
-        gaps=[Gap(what="реальная численность mCRPC", affects="расчёт", how_to_close="онкорегистры — TODO_HUMAN")],
-        contradictions=[],
-        unavailable=[],
-        assumption_keys=list(demand.assumption_keys),
-    )
+def _step_payload(run_path: Path, step: str) -> dict[str, Any]:
+    path = run_path / "steps" / f"{step}.json"
+    if not path.exists():
+        typer.echo(f"в прогоне нет артефакта шага {step}: {path}", err=True)
+        raise typer.Exit(code=2)
+    payload: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
+    return payload
 
 
 @app.command()
@@ -175,85 +68,131 @@ def verify_chain() -> None:
 def run(
     from_snapshot: str = typer.Option(..., "--from", help="snapshot_id начала периода"),
     to_snapshot: str = typer.Option(..., "--to", help="snapshot_id конца периода"),
+    out: str = typer.Option("", "--out", help="каталог прогона (по умолчанию data/run/<run_id>)"),
 ) -> None:
-    """Прогон пайплайна по паре снимков: фикстуры → diff → выпуск (демо-контур без сети).
-
-    FIX F0.4: временные файлы — data/run/<run_id>/, не /tmp.
-    Полный пайплайн — Волна 1 (radar.pipeline.run_pipeline).
-    """
-    from radar.ingest.diff import diff_mapped
-    from radar.ingest.fixtures import snapshot_a, snapshot_b
-    from radar.ingest.loader import load_snapshot_mapped, write_snapshot
-    from radar.issue.builder import build_issue
-    from radar.paths import run_dir
+    """Прогон пайплайна по паре снимков: реальные шаги DAG + честные stub-статусы."""
+    from radar.pipeline import PipelineError, run_pipeline
 
     typer.echo(f"run {from_snapshot} -> {to_snapshot}")
-    run_path = run_dir(f"demo-{from_snapshot}-{to_snapshot}")
-    write_snapshot(run_path / "A", *snapshot_a())
-    write_snapshot(run_path / "B", *snapshot_b())
-    mapped_a = load_snapshot_mapped(run_path / "A")
-    mapped_b = load_snapshot_mapped(run_path / "B")
-    diff = diff_mapped(mapped_a, mapped_b)
-    issue = build_issue(diff, {}, {}, candidates_log_path=str(run_path / "radar_candidates_log.jsonl"))
-    typer.echo(f"кандидатов: {issue.candidates_count}" + (" (честно меньше 3)" if issue.honest_shortage else ""))
-    typer.echo(f"недоступные источники: {', '.join(issue.unavailable_sources) or 'нет'}")
-    for section, signals in issue.sections.items():
-        typer.echo(f"  {section}: {len(signals)} сигналов")
-    if mapped_b.dropped_future:
-        typer.echo(f"  point-in-time фильтр: отброшено из будущего — {', '.join(mapped_b.dropped_future)}")
-    for t in list(diff.status_transitions)[:8]:
-        typer.echo(f"  {t['record_id']}: {t['from']} → {t['to']}")
-    if diff.results_appeared:
-        typer.echo(f"  впервые опубликованы результаты: {', '.join(diff.results_appeared)}")
-    typer.echo(f"артефакты прогона: {run_path}")
+    try:
+        res = run_pipeline(from_snapshot, to_snapshot, out_dir=out or None)
+    except PipelineError as e:
+        typer.echo(f"ошибка: {e}", err=True)
+        raise typer.Exit(code=1) from e
+    for step, artifact_hash in res.artifacts.items():
+        mark = " (stub)" if step in res.stub_steps else ""
+        typer.echo(f"  {step}: {artifact_hash[:12]}{mark}")
+    for program_key, decision in res.decisions.items():
+        typer.echo(f"решение {program_key}: {decision['action']} — {decision['primary_basis']}")
+    if res.stub_steps:
+        typer.echo(f"не реализовано (честно): {', '.join(res.stub_steps)} — Волны 2–4")
+    typer.echo(f"артефакты прогона: {res.out_dir}")
+    typer.echo(f"run manifest: {res.run_manifest_path}")
+
+
+@app.command("fixtures")
+def fixtures_build(
+    out: str = typer.Option("", "--out", help="каталог для снимков A/B (по умолчанию data/fixtures/snapshots)"),
+) -> None:
+    """Построить детерминированные снимки A/B (для e2e и демонстрации без сети)."""
+    from radar.ingest.fixtures import SNAPSHOT_A, SNAPSHOT_B, snapshot_a, snapshot_b
+    from radar.ingest.loader import write_snapshot
+
+    target = Path(out) if out else data_dir() / "fixtures" / "snapshots"
+    write_snapshot(target / SNAPSHOT_A, *snapshot_a())
+    write_snapshot(target / SNAPSHOT_B, *snapshot_b())
+    typer.echo(f"снимки: {target}/{SNAPSHOT_A}, {target}/{SNAPSHOT_B}")
 
 
 @app.command()
-def recalc(overrides: list[str] = typer.Argument(help="key=value, напр. price_per_pack=50000")) -> None:
-    """Пересчёт при изменении исходных условий + diff + пороги (объяснение без LLM)."""
-    from contracts.calc import Override
+def recalc(
+    run_ref: str = typer.Option(..., "--run", help="прогон, чьи снимки пересчитываем"),
+    overrides: list[str] = typer.Argument(help="key=value, напр. price_per_pack=50000"),
+) -> None:
+    """Полный повторный прогон с изменёнными допущениями (F1: recalc = rerun, не partial)."""
+    from radar.pipeline import PipelineError, run_pipeline
 
-    from radar.calc.inputs import load_assumptions, load_calc_config, load_thresholds
-    from radar.calc.recalc import recalc
-    from radar.paths import config_dir
+    previous = _run_path(run_ref)
+    prev_result = json.loads((previous / "run_result.json").read_text(encoding="utf-8"))
+    prev_artifacts: dict[str, str] = prev_result["artifacts"]
+    snapshot_ids: list[str] = prev_result["snapshot_ids"]
+    saved_dirs = [Path(p) for p in prev_result["snapshot_dirs"]]
+    # Пересчёт идёт по тем же снимкам: сначала сохранённые пути прогона, иначе — по id
+    snapshot_specs = [
+        str(path) if (path / "manifest.json").exists() else sid
+        for path, sid in zip(saved_dirs, snapshot_ids, strict=True)
+    ]
 
-    parsed: list[Override] = []
+    base_cfg = project_root() / "config" / "calc_defaults.yml"
+    raw: dict[str, Any] = yaml.safe_load(base_cfg.read_text(encoding="utf-8"))
     for token in overrides:
         if "=" not in token:
             typer.echo(f"формат key=value: {token}", err=True)
             raise typer.Exit(code=2)
-        key, raw = token.split("=", 1)
-        parsed.append(Override(key=key, value=Decimal(raw), scenario=None))
-    out = recalc(
-        values_before=load_assumptions(config_dir() / "calc_defaults.yml"),
-        overrides=parsed,
-        scenario=ScenarioKind.BASE,
-        view_before=DemandViewKind.COHORT,
-        view_after=DemandViewKind.COHORT,
-        thresholds=load_thresholds(config_dir() / "calc_defaults.yml"),
-        config=load_calc_config(config_dir() / "calc_defaults.yml"),
+        key, value = token.split("=", 1)
+        if key not in raw["assumptions"]:
+            typer.echo(f"нет такого допущения: {key}", err=True)
+            raise typer.Exit(code=2)
+        for bound in ("low", "base", "high"):
+            raw["assumptions"][key][bound] = float(Decimal(value))
+
+    digest = hashlib.sha256(
+        json.dumps({"run": snapshot_ids, "overrides": sorted(overrides)}, sort_keys=True).encode()
+    ).hexdigest()[:12]
+    out = run_dir(f"recalc-{digest}")
+    cfg_dir = out / "config"
+    cfg_dir.mkdir(parents=True, exist_ok=True)
+    (cfg_dir / "calc_defaults.yml").write_text(
+        yaml.safe_dump(raw, allow_unicode=True, sort_keys=False), encoding="utf-8"
     )
-    typer.echo(f"выручка: {out.before.result.revenue} → {out.after.result.revenue} ₽ (без LLM)")
-    typer.echo(f"объяснение: {out.explanation}")
+    (cfg_dir / "decide_rules.yml").write_text(
+        (project_root() / "config" / "decide_rules.yml").read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    try:
+        res = run_pipeline(
+            snapshot_specs[0], snapshot_specs[1], assumptions_path=cfg_dir / "calc_defaults.yml", out_dir=out
+        )
+    except PipelineError as e:
+        typer.echo(f"ошибка: {e}", err=True)
+        raise typer.Exit(code=1) from e
+
+    recomputed = [step for step, h in res.artifacts.items() if prev_artifacts.get(step) != h]
+    calc_payload = _step_payload(Path(res.out_dir), "calc")
+    base_demand = DemandResult.model_validate(calc_payload["scenarios"]["base"])
+    prev_demand_payload = json.loads((previous / "steps" / "calc.json").read_text(encoding="utf-8"))["scenarios"][
+        "base"
+    ]
+    typer.echo(f"выручка: {prev_demand_payload['revenue']} → {base_demand.revenue} ₽ (реальный rerun, без LLM)")
+    typer.echo(f"пересчитано: {', '.join(recomputed) or 'ничего'}")
+    typer.echo(f"артефакты прогона: {res.out_dir}")
 
 
 @app.command()
-def dossier(dossier_id: str, molecule: str = "ZX-1042") -> None:
-    """Досье кандидата: JSON + MD (реальные контракты, шаблонная проза + grounding)."""
-    from radar.calc.engine import compute
-    from radar.calc.inputs import load_assumptions
+def dossier(
+    program_key: str,
+    run_ref: str = typer.Option(..., "--run", help="прогон, из которого берём досье"),
+) -> None:
+    """Досье программы из артефакта прогона (JSON + MD); stub — честный отказ."""
+    from contracts.dossier import Dossier
+
     from radar.issue.dossier import render_markdown
-    from radar.paths import config_dir, data_dir
     from radar.provenance.atomic import atomic_write_json, atomic_write_text
 
-    values = load_assumptions(config_dir() / "calc_defaults.yml")
-    res = compute(values, ScenarioKind.BASE, DemandViewKind.COHORT, cohort_key=dossier_id)
-    out = data_dir() / "artifacts"
-    out.mkdir(parents=True, exist_ok=True)
-    demo = _demo_dossier(dossier_id, molecule, res.result)
-    atomic_write_json(out / f"dossier-{dossier_id}.json", demo.model_dump(mode="json"))
-    atomic_write_text(out / f"dossier-{dossier_id}.md", render_markdown(demo, res.result))
-    typer.echo(f"досье: {out}/dossier-{dossier_id}.md")
+    run_path = _run_path(run_ref)
+    payload = _step_payload(run_path, "dossier")
+    if payload.get("stage") == "stub":
+        typer.echo(f"досье ещё не строится: {payload['reason']}", err=True)
+        raise typer.Exit(code=1)
+    if program_key not in payload["dossiers"]:
+        typer.echo(f"в прогоне нет досье для {program_key}", err=True)
+        raise typer.Exit(code=1)
+    dossier_doc = Dossier.model_validate(payload["dossiers"][program_key])
+    calc_payload = _step_payload(run_path, "calc")
+    demand = DemandResult.model_validate(calc_payload["scenarios"]["base"])
+    out = run_path / "dossiers"
+    atomic_write_json(out / f"{program_key}.json", dossier_doc.model_dump(mode="json"))
+    atomic_write_text(out / f"{program_key}.md", render_markdown(dossier_doc, demand))
+    typer.echo(f"досье: {out}/{program_key}.md")
 
 
 @app.command()
