@@ -250,18 +250,15 @@ def _priority_block(inp: DecisionInput, buf: _Basis) -> RecommendationAction | N
 
 def _revisit_from_solver(facts: DecisionFacts, buf: _Basis) -> None:
     """Конкретные числа пересмотра из решателя (F5.16)."""
-    parts: list[str] = []
-    if facts.break_even_price is not None:
-        parts.append(f"цена ≥ {facts.break_even_price} ₽")
-    if facts.break_even_share is not None:
-        parts.append(f"доля назначений ≥ {facts.break_even_share}")
-    if parts:
-        tail = f", либо запуск не позже {facts.break_even_launch_year}" if facts.break_even_launch_year else ""
-        buf.revisit.append(f"пересмотр: порог достигается при {' и '.join(parts)}{tail}")
-    elif facts.break_even_launch_year is not None:
-        buf.revisit.append(f"порог по горизонту достигается при запуске не позже {facts.break_even_launch_year}")
-    else:
+    if facts.break_even_price is None and facts.break_even_share is None and facts.break_even_launch_year is None:
         buf.revisit.append("пересмотр при росте когорты/цены или появлении данных (recalc)")
+        return
+    parts = [f"цена ≥ {facts.break_even_price} ₽"] if facts.break_even_price else []
+    if facts.break_even_share:
+        parts.append(f"доля назначений ≥ {facts.break_even_share}")
+    tail = f", либо запуск не позже {facts.break_even_launch_year}" if facts.break_even_launch_year else ""
+    head = "пересмотр: порог достигается при " if parts else "пересмотр: порог по горизонту при запуске не позже "
+    buf.revisit.append(f"{head}{' и '.join(parts)}{tail}" if parts else f"{head}{facts.break_even_launch_year}")
 
 
 def decide(inp: DecisionInput, rules: dict[str, Any]) -> Decision:

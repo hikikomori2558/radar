@@ -89,6 +89,8 @@ def test_five_actions_reachable(label: str, overrides: dict[str, object], expect
     """F5-C приёмка: каждое из 5 действий выбирается при заданных входах (таблица в тесте)."""
     d = decide(inp(**overrides), RULES)
     assert d.action is expected, f"{label}: получено {d.action.value}; факты: {d.facts}"
+    assert d.primary_basis and d.primary_risk and d.revisit_condition  # 4 поля всегда
+    assert d.triggered_rule_ids
 
 
 def test_blocked_never_gives_high_actions() -> None:
@@ -162,13 +164,6 @@ def test_unknown_company_profile_marked() -> None:
     d = decide(inp(company_profile=CompanyProfile(known=False)), RULES)
     assert d.action is RecommendationAction.WATCH
     assert d.limited_by_unknown_profile
-
-
-def test_four_fields_always_present() -> None:
-    for overrides in ({}, {"reg_event_negative": "terminated"}, {"rights_status": RightsStatus.UNKNOWN}):
-        d = decide(inp(**overrides), RULES)
-        assert d.primary_basis and d.primary_risk and d.revisit_condition
-        assert d.triggered_rule_ids
 
 
 def test_not_defined_demand_handled() -> None:
