@@ -13,6 +13,12 @@ resolution-markers = [
     "python_full_version < '3.14' and sys_platform != 'emscripten' and sys_platform != 'win32'",
 ]
 
+[manifest]
+members = [
+    "oncocore-facts",
+    "radar",
+]
+
 [[package]]
 name = "annotated-doc"
 version = "0.0.7"
@@ -1207,6 +1213,11 @@ wheels = [
 ]
 
 [[package]]
+name = "oncocore-facts"
+version = "1.0.0"
+source = { editable = "oncocore-facts" }
+
+[[package]]
 name = "openpyxl"
 version = "3.1.5"
 source = { registry = "https://pypi.org/simple" }
@@ -1626,6 +1637,9 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
+enrich = [
+    { name = "oncocore-facts" },
+]
 eval = [
     { name = "cleanlab" },
     { name = "numpy" },
@@ -1658,6 +1672,7 @@ requires-dist = [
     { name = "jinja2", specifier = ">=3.1" },
     { name = "numpy", marker = "extra == 'eval'", specifier = ">=1.26" },
     { name = "numpy", marker = "extra == 'nets'", specifier = ">=1.26" },
+    { name = "oncocore-facts", marker = "extra == 'enrich'", editable = "oncocore-facts" },
     { name = "openpyxl", specifier = ">=3.1" },
     { name = "pyarrow", specifier = ">=17.0" },
     { name = "pydantic", specifier = ">=2.9" },
@@ -1670,7 +1685,7 @@ requires-dist = [
     { name = "typer", specifier = ">=0.12" },
     { name = "uvicorn", specifier = ">=0.30" },
 ]
-provides-extras = ["nets", "eval"]
+provides-extras = ["nets", "eval", "enrich"]
 
 [package.metadata.requires-dev]
 dev = [

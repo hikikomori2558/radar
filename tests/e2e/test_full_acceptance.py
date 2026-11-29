@@ -132,7 +132,6 @@ def test_computed_block_is_explicit_without_snapshot(run: dict[str, Path]) -> No
     dossiers = _payload(run["out"], "dossier")["dossiers"]
     enrich = _payload(run["out"], "enrich")
     assert enrich["stage"] == "real" and enrich["snapshot"]["status"] == "missing"
-    assert not enrich["plugins"]  # в чистом окружении плагин oncocore-facts не установлен
     for pk, d in dossiers.items():
         doc = Dossier.model_validate(d)
         assert not doc.computed_facts  # снапшота нет — фактов нет, честно

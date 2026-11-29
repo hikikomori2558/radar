@@ -20,7 +20,7 @@ jobs:
           python-version: "3.12"
           enable-cache: true
       - name: Sync environment
-        run: uv sync --frozen --all-groups
+        run: uv sync --frozen --all-groups --extra enrich
       - name: PR size guard (рукописный дифф ≤ 450 строк, МП §17.1)
         if: github.event_name == 'pull_request'
         run: uv run --no-sync python scripts/pr_size_guard.py "origin/$GITHUB_BASE_REF"
