@@ -159,13 +159,18 @@ def test_cache_depends_on_snapshot_content_not_name(snapshots: Path, tmp_path: P
 
 
 def test_price_change_invalidates_only_calc_branch(snapshots: Path, tmp_path: Path) -> None:
-    """C7/F7.2: смена цены НЕ пересчитывает ingest/normalize/resolve, но меняет calc→decide."""
+    """C7/F7.2: смена цены НЕ пересчитывает ingest/normalize/resolve, но меняет calc→decide.
+
+    Фикстурный справочник обязателен: без него все программы not_defined
+    (ADR-0018) и цена ничего не меняет — нечестный PASS.
+    """
     cfg = Path("config/calc_defaults.yml").resolve()
     cfg.parent / "decide_rules.yml"
     base = run_pipeline(
         snapshots / SNAPSHOT_A,
         snapshots / SNAPSHOT_B,
         assumptions_path=cfg,
+        reference_dir="data/fixtures/reference",
         out_dir=tmp_path / "base",
         chain=HashChain(tmp_path / "c1.jsonl"),
         run_id="price-1",
@@ -185,6 +190,7 @@ def test_price_change_invalidates_only_calc_branch(snapshots: Path, tmp_path: Pa
         snapshots / SNAPSHOT_A,
         snapshots / SNAPSHOT_B,
         assumptions_path=alt_cfg,
+        reference_dir="data/fixtures/reference",
         out_dir=tmp_path / "alt",
         chain=HashChain(tmp_path / "c2.jsonl"),
         run_id="price-2",

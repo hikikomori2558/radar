@@ -80,13 +80,20 @@ def test_run_reports_enrich_status(tmp_path: Path) -> None:
 
 
 def test_recalc_reruns_pipeline(tmp_path: Path) -> None:
-    """F1: recalc = полный rerun; меняются calc/decide, не ingest/normalize/resolve."""
+    """F1/D-08: recalc = rerun с НАСЛЕДОВАННЫМИ справочниками; calc/decide меняются, ingest-ветка нет."""
     a, b = _snapshots(tmp_path)
     run_dir = tmp_path / "run"
-    assert runner.invoke(app, ["run", "--from", a, "--to", b, "--out", str(run_dir)]).exit_code == 0
+    assert (
+        runner.invoke(
+            app, ["run", "--from", a, "--to", b, "--out", str(run_dir), "--reference", "data/fixtures/reference"]
+        ).exit_code
+        == 0
+    )
     result = runner.invoke(app, ["recalc", "--run", str(run_dir), "price_per_pack=50000"])
     assert result.exit_code == 0, result.output
     assert "пересчитано:" in result.output
     recalculated = result.output.split("пересчитано:")[1].splitlines()[0]
-    assert "calc" in recalculated and "decide" in recalculated
-    assert "ingest" not in recalculated
+    assert "calc" in recalculated and "decide" in recalculated  # цена влияет только на sized
+    assert "ingest" not in recalculated and "normalize" not in recalculated
+    for step in ("cohort", "competitors", "enrich"):  # D-08: справочники унаследованы
+        assert step not in recalculated

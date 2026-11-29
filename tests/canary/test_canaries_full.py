@@ -184,8 +184,25 @@ def test_c9_unnamed_records_do_not_inflate_programs(tmp_path: Path) -> None:
 
 
 def test_c10_launch_year_changes_horizon_and_action(tmp_path: Path) -> None:
-    """C10: год запуска за горизонтом обнуляет revenue_horizon_total и МЕНЯЕТ действие."""
+    """C10: год запуска за горизонтом обнуляет revenue_horizon_total и МЕНЯЕТ действие.
+
+    Канарейка обязана жить на SIZED-программе БЕЗ негатива (ADR-0018: not_defined
+    программы честно watch и от года не зависят) — инжектим запись ZX-1099 в
+    когорту mHSPC (численность из cohort_sizes.csv).
+    """
     import yaml
+
+    records = snapshot_b()[1]
+    fresh = next(r.model_copy(deep=True) for r in records if r.record_id == "T7")
+    fresh.record_id = "T1z"
+    fresh.payload = {
+        **fresh.payload,
+        "NCTId": "NCT-ZX1099-01",
+        "Title": "ZX-1099 in mCRPC",
+        "Interventions": [{"type": "DRUG", "name": "ZX-1099"}],  # своя молекула, не клон
+        "EligibilityCriteria": "mCRPC",  # features = {mcrpc} → численность из cohort_sizes
+    }
+    snaps = _write(tmp_path / "b", [*records, fresh])
 
     cfg = tmp_path / "config"
     cfg.mkdir()
@@ -197,11 +214,11 @@ def test_c10_launch_year_changes_horizon_and_action(tmp_path: Path) -> None:
         target = cfg / config_file.name
         if not target.exists():
             target.write_text(config_file.read_text(encoding="utf-8"), encoding="utf-8")
-    snaps = _write(tmp_path / "b", snapshot_b()[1])
     base = _run(snaps, tmp_path / "base", "c10-base", reference_dir=REFERENCE)
     alt = _run(snaps, tmp_path / "alt", "c10-alt", reference_dir=REFERENCE, assumptions_path=cfg / "calc_defaults.yml")
-    changed = [pk for pk in base.decisions if base.decisions[pk]["action"] != alt.decisions[pk]["action"]]
-    assert changed, "год запуска за горизонтом обязан менять действие"
+    sized = {pk for pk, d in base.step_outputs["calc"]["demands"].items() if d["eligible_source"] != "missing"}
+    changed = [pk for pk in sized & set(base.decisions) if base.decisions[pk]["action"] != alt.decisions[pk]["action"]]
+    assert changed, "год запуска за горизонтом обязан менять действие sized-программы"
     from decimal import Decimal
 
     for pk in changed:

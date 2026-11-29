@@ -454,6 +454,8 @@ def run_pipeline(
         "run_id": rid,
         "snapshot_ids": snapshot_ids,
         "snapshot_dirs": [str(from_dir), str(to_dir)],
+        "reference_dir": str(ref_dir),  # recalc наследует справочники базы (D-02/D-08)
+        "assumptions_path": str(assumptions),
         "artifacts": dict(sorted(run.artifacts.items())),
         "recomputed": sorted(run.recomputed),
         "stub_steps": stub_steps,

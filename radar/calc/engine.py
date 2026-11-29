@@ -266,6 +266,7 @@ def compute(  # noqa: PLR0917 — сигнатура расчёта: входы/
     config: dict[str, Any] | None = None,
     eligible_override: int | None = None,
     eligible_is_upper_bound: bool = False,
+    cohort_size_missing: bool = False,
 ) -> CalcResult:
     """Полный расчёт по одному сценарию и представлению. Чистая функция.
 
@@ -299,6 +300,37 @@ def compute(  # noqa: PLR0917 — сигнатура расчёта: входы/
             view_note="",
         )
         return CalcResult(result=res, derived={})
+
+    # ADR-0018 (D-01, МП §S4): численность когорты НЕИЗВЕСТНА (алгебра листьев
+    # вернула missing) → «не определено», а НЕ учебный eligible из конфига.
+    # Учебное значение легально только там, где вызывающий ОСОЗНАННО считает по
+    # допущению (synthetic-прогон) и помечает eligible_source="assumption".
+    if cohort_size_missing:
+        launch_year_now = int(_dec(scenario, "launch_year", values))
+        horizon_now = cfg.horizon
+        res = DemandResult(
+            cohort_key=cohort_key,
+            scenario=scenario,
+            view=view,
+            eligible=0,
+            access_share=value_for(values["access_share"], scenario),
+            prescribing_share=value_for(values["prescribing_share"], scenario),
+            treated=0,
+            patient_months=ZERO,
+            packs=ZERO,
+            net_price_per_pack=ZERO,
+            revenue=ZERO,
+            assumption_keys=sorted(values.keys()),
+            not_defined=True,
+            missing_inputs=["eligible"],
+            launch_year=launch_year_now,
+            horizon_start=horizon_now.start,
+            horizon_end=horizon_now.end,
+            revenue_by_year={},
+            revenue_horizon_total=ZERO,
+            view_note="нет численности когорты (источник отсутствует) — расчёт не определён (ADR-0018)",
+        )
+        return CalcResult(result=res, derived={"eligible_source": "missing"})
 
     eligible, access, prescribing, treated = funnel(values, scenario)
     eligible_source = "assumption"

@@ -70,13 +70,16 @@ def run(
     from_snapshot: str = typer.Option(..., "--from", help="snapshot_id начала периода"),
     to_snapshot: str = typer.Option(..., "--to", help="snapshot_id конца периода"),
     out: str = typer.Option("", "--out", help="каталог прогона (по умолчанию data/run/<run_id>)"),
+    reference: str = typer.Option("", "--reference", help="каталог справочников (иначе data/reference)"),
 ) -> None:
     """Прогон пайплайна по паре снимков: реальные шаги DAG + честные stub-статусы."""
     from radar.pipeline import PipelineError, run_pipeline
 
     typer.echo(f"run {from_snapshot} -> {to_snapshot}")
     try:
-        res = run_pipeline(from_snapshot, to_snapshot, out_dir=out or None)
+        res = run_pipeline(
+            from_snapshot, to_snapshot, out_dir=out or None, reference_dir=Path(reference) if reference else None
+        )
     except PipelineError as e:
         typer.echo(f"ошибка: {e}", err=True)
         raise typer.Exit(code=1) from e
@@ -195,8 +198,14 @@ def recalc(
         if not target.exists():
             target.write_text(config_file.read_text(encoding="utf-8"), encoding="utf-8")
     try:
+        # D-02/D-08: справочники НАСЛЕДУЮТСЯ у базового прогона — иначе recalc
+        # молча терял их и пересчитывал cohort/competitors
         res = run_pipeline(
-            snapshot_specs[0], snapshot_specs[1], assumptions_path=cfg_dir / "calc_defaults.yml", out_dir=out
+            snapshot_specs[0],
+            snapshot_specs[1],
+            assumptions_path=cfg_dir / "calc_defaults.yml",
+            reference_dir=prev_result.get("reference_dir") or None,
+            out_dir=out,
         )
     except PipelineError as e:
         typer.echo(f"ошибка: {e}", err=True)
