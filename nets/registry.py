@@ -8,7 +8,7 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from contracts.enums import MetricStatus
@@ -35,6 +35,13 @@ class ModelRecord:
     train_data_hash: str
     trained_at: str
     code_version: str
+    # Волна 6 (МП §14:544): происхождение обучения — seed, версии библиотек,
+    # max_length по p99 реальных текстов; PLUMBING_ONLY — прогон на синтетике
+    # (инфраструктура без «настоящего» обучения): в сервис не выходит
+    seed: int | None = None
+    lib_versions: dict[str, str] = field(default_factory=dict)
+    max_length_p99: int | None = None
+    plumbing_only: bool = False
 
 
 def validate_record(rec: ModelRecord) -> None:
@@ -62,11 +69,13 @@ def register_model(rec: ModelRecord, registry_path: Path = REGISTRY_PATH) -> Non
 
 
 def served_model(name: str, registry_path: Path = REGISTRY_PATH) -> ModelRecord | None:
-    """Сервисная модель = последняя запись, прошедшая гейт П5."""
+    """Сервисная модель = последняя запись, прошедшая гейт П5; PLUMBING_ONLY не отдаётся."""
     if not registry_path.exists():
         return None
     registry = json.loads(registry_path.read_text(encoding="utf-8"))
     for entry in reversed(registry.get(name, [])):
+        if entry.get("plumbing_only"):
+            continue
         metrics = [MetricRecord.model_validate(m) for m in entry["metrics"]]
         if metrics and all(m.gate_allowed for m in metrics):
             rec = dict(entry)
