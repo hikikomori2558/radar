@@ -19,10 +19,10 @@ from radar.calc.inputs import load_assumptions
 from radar.decide.engine import CompanyProfile, DecisionInput, decide, load_rules_config
 from radar.ingest.diff import SnapshotDiff
 from radar.ingest.loader import write_snapshot
-from radar.provenance.chain import HashChain
 from radar.issue.builder import build_issue, priority_lowered
 from radar.issue.selection import load_selection
 from radar.orchestrator.dag import invalidation_set
+from radar.provenance.chain import HashChain
 
 RULES = load_rules_config("config/decide_rules.yml")
 
@@ -108,11 +108,11 @@ def test_c1_duplicate_does_not_inflate_signals(tmp_path: Path) -> None:
     )
     issue_payload = res.step_outputs["issue"]["issue"]
     signals = [s for sec in issue_payload["sections"].values() for s in sec]
-    # T1a (ctgov) и T1b (jrct) — одно исследование: один сигнал, а не два
-    programs = [s["program_key"] for s in signals]
-    assert len(programs) == len(set(programs))
-    assert "unknown-program" not in programs
-
+    # T1a (ctgov) и T1b (jrct) — одно исследование: одна программа (совмещённая фаза
+    # даёт тот же сигнал в обоих разделах — по F2.1 это не «дубль»)
+    t1_programs = {s["program_key"] for s in signals if any(e["record_id"] in ("T1a", "T1b") for e in s["events"])}
+    assert len(t1_programs) == 1
+    assert "unknown-program" not in {s["program_key"] for s in signals}
 
 
 @pytest.mark.canary

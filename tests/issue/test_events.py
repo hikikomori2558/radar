@@ -26,7 +26,9 @@ def test_event_kinds_slide10() -> None:
     """F2.2: типы по слайду 10 — детерминированно."""
     assert event_kind_for("trial", "phase1", is_new=True, was=None, now=None) == "phase1_new_protocol"
     assert event_kind_for("trial", "phase2", is_new=True, was=None, now=None) == "phase2_start_in_target_group"
-    assert event_kind_for("trial", "phase1", is_new=False, was="planned", now="recruiting") == "phase1_recruitment_start"
+    assert (
+        event_kind_for("trial", "phase1", is_new=False, was="planned", now="recruiting") == "phase1_recruitment_start"
+    )
     # статус-переход фазы 2 (например, в completed) → финальные результаты;
     # промежуточные результаты — отдельная ветка results_appeared в builder
     assert event_kind_for("trial", "phase2", is_new=False, was="active", now="completed") == "phase2_final_results"

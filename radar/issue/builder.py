@@ -11,11 +11,6 @@ from typing import Any
 
 from contracts.enums import RecommendationAction
 
-from radar.provenance.atomic import atomic_write_text, dumps_json
-
-CANDIDATE_LIMIT_MIN = 3
-CANDIDATE_LIMIT_MAX = 5
-
 from radar.issue.events import (  # noqa: F401 — ре-экспорт событий выпуска
     SECTION_PHASE1,
     SECTION_PHASE2,
@@ -25,10 +20,12 @@ from radar.issue.events import (  # noqa: F401 — ре-экспорт собы�
     classify_section,
     event_kind_for,
     load_previous_actions,
+    record_content,
 )
-from radar.issue.events import (
-    record_content as _record_content,
-)
+from radar.provenance.atomic import atomic_write_text, dumps_json
+
+CANDIDATE_LIMIT_MIN = 3
+CANDIDATE_LIMIT_MAX = 5
 
 
 @dataclass
@@ -106,7 +103,7 @@ def build_issue(  # noqa: PLR0912, PLR0915 — проход по типам со
     ) -> None:
         program = program_for(rid, mol_id)
         record = normalize_to.get(rid)
-        content = _record_content(record, mol_labels.get(mol_id or ""), mol_id)
+        content = record_content(record, mol_labels.get(mol_id or ""), mol_id)
         phase = content["phase"]
         event = {"event_kind": event_kind, "record_id": rid, "was": was, "now": now, **content}
         if program is None:

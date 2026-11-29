@@ -59,9 +59,7 @@ def record_content(record: dict[str, Any] | None, mol_label: str | None, mol_id:
     source_id = (record or {}).get("source_id") or prov.get("source_id", "")
     return {
         "molecule": {"label": mol_label, "mol_id": mol_id},
-        "indication": (fields.get("conditions") or [None])[0]
-        if fields.get("conditions")
-        else fields.get("indication"),
+        "indication": (fields.get("conditions") or [None])[0] if fields.get("conditions") else fields.get("indication"),
         "region": REGION_BY_SOURCE.get(source_id, ""),
         "phase": fields.get("phase"),
         "source_ids": [{"source_id": source_id, "record_locator": prov.get("record_locator", "")}],

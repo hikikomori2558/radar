@@ -17,7 +17,7 @@ from radar.issue.builder import build_issue
 from radar.issue.grounding import assert_grounded, ground_numbers
 from radar.issue.selection import load_selection
 from radar.pipeline_steps import STEPS as _STEPS
-from radar.pipeline_steps import StepContext as _SC
+from radar.pipeline_steps import StepContext
 
 
 def _diff() -> SnapshotDiff:
@@ -70,7 +70,7 @@ def _decision(program_key: str, action: RecommendationAction) -> Decision:
 
 _tmp_root = Path(_tempfile.mkdtemp())
 _ws(_tmp_root / "B", *_snap_b())
-_CTX = _SC(
+_CTX = StepContext(
     from_dir=str(_tmp_root / "B"),
     to_dir=str(_tmp_root / "B"),
     assumptions_path=str(Path("config/calc_defaults.yml").resolve()),
@@ -96,7 +96,6 @@ def _diff_payload() -> dict:
 
 def _build(**kw: object) -> object:
     import tempfile
-
 
     log = str(Path(tempfile.mkdtemp()) / "cands.jsonl")
     return build_issue(
@@ -184,5 +183,3 @@ def test_grounding_rejects_ungrounded_numbers() -> None:
     bad_text = ok_text + " Срок запуска: 2031 год."
     with pytest.raises(ValueError, match="неграндированные"):
         assert_grounded(bad_text, facts)
-
-
