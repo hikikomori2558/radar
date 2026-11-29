@@ -92,7 +92,9 @@ def test_launch_year_changes_horizon_revenue(values: dict[str, Assumption]) -> N
         DemandViewKind.COHORT,
         config=TEST_CONFIG,
     )
-    assert base.result.revenue_horizon_total == Decimal("86400000")  # 3 года × 28,8 млн
+    assert base.result.revenue_horizon_total == Decimal(
+        "62400000.00000000000000000000"
+    )  # W0-f: календарный горизонт (ramp 6 мес. + сохранение); когортная revenue 28,8 млн — отдельный золотой
     assert shifted.result.revenue_horizon_total == Decimal("0")  # запуск 2032 вне горизонта до 2030
     # когортная выручка за курс начавших в launch_year — легальна и вне горизонта;
     # пороги/решение должны смотреть на revenue_horizon_total (F3.3)
@@ -231,8 +233,8 @@ def test_recalc_launch_year_crosses_threshold(values: dict[str, Assumption]) -> 
     )
     assert "launch_year: 2028 → 2032" in out.explanation
     assert out.after.result.revenue_horizon_total == Decimal("0")
-    # пороги пересекаются по horizon_total (F3.3): 86,4 млн → 0 — ниже revenue_watch (10 млн)
-    assert out.before.derived["revenue_horizon_total"] == Decimal("86400000")
+    # пороги пересекаются по horizon_total (F3.3): 62,4 млн (календарный, W0-f) → 0 — ниже revenue_watch (10 млн)
+    assert out.before.derived["revenue_horizon_total"] == Decimal("62400000.00000000000000000000")
     # пороги считаются по «текущей» revenue (когортной) — в F5-C facts переходят на horizon_total
 
 

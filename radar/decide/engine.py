@@ -241,8 +241,15 @@ def _priority_block(inp: DecisionInput, buf: _Basis) -> RecommendationAction | N
     return None
 
 
-def _revisit_lines(facts: DecisionFacts, buf: _Basis) -> None:
-    """Конкретные числа пересмотра из решателя (F5.16); W0-c: формат без Decimal-шума."""
+def _revisit_lines(facts: DecisionFacts, buf: _Basis, floors: str) -> None:
+    """Конкретные числа пересмотра из решателя (F5.16); W0-c: формат без Decimal-шума.
+
+    W0-f (D-11): текст связен с состоянием — пороги УЖЕ пройдены (floors=met)
+    не обещают «порог достигается при цена ≥ …» (ниже текущей).
+    """
+    if floors == "met":
+        buf.revisit.append("пересмотр при новых клинических данных/событиях или смене прав (recalc: было → стало)")
+        return
     if facts.break_even_price is None and facts.break_even_share is None and facts.break_even_launch_year is None:
         buf.revisit.append("пересмотр при росте когорты/цены или появлении данных (recalc)")
         return
@@ -296,7 +303,7 @@ def decide(inp: DecisionInput, rules: dict[str, Any]) -> Decision:
             buf.risk.append("профиль возможностей компании неизвестен — действие не выше WATCH")
 
     facts = _build_facts(inp, demand, rules)
-    _revisit_lines(facts, buf)
+    _revisit_lines(facts, buf, pred.floors)
 
     return _assemble(inp, action, facts, pred, buf)
 

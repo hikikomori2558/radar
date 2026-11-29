@@ -343,18 +343,19 @@ def compute(  # noqa: PLR0917 — сигнатура расчёта: входы/
     horizon = cfg.horizon
     revenue_by_year: dict[int, Decimal] = {}
     for year in range(horizon.start, horizon.end + 1):
-        if view is DemandViewKind.COHORT:
-            packs_year = packs_cohort_view(treated, values, scenario) if year >= launch_year else ZERO
-        else:
-            packs_year = packs_calendar_view(
-                treated,
-                values,
-                scenario,
-                months_in_year=MONTHS_IN_YEAR,
-                ramp_months=cfg.ramp_months,
-                observation_year=year,
-                survival_kind=cfg.survival_kind,
-            )
+        # W0-f (D-10, модель F3.3): горизонт — ПОТРЕБЛЕНИЕ по годам (календарное
+        # представление) — ramp и кривая сохранения видимы; когортное «полный
+        # курс начавших в году» остаётся для ТЕКУЩЕЙ выручки (ниже), там годы
+        # плоские по определению представления
+        packs_year = packs_calendar_view(
+            treated,
+            values,
+            scenario,
+            months_in_year=MONTHS_IN_YEAR,
+            ramp_months=cfg.ramp_months,
+            observation_year=year,
+            survival_kind=cfg.survival_kind,
+        )
         revenue_by_year[year] = revenue(packs_year, values, scenario)
     revenue_horizon_total = sum(revenue_by_year.values(), ZERO)
 
