@@ -3,11 +3,11 @@
 PY ?= uv run
 
 install:        ## поставить uv-окружение и pre-commit-хуки репозитория
-	uv sync --all-groups
+	uv sync --all-groups --extra enrich
 	uv run --no-sync python -m ruff --version >/dev/null
 
 sync:           ## синхронизировать окружение с lock-файлом
-	uv sync --frozen --all-groups
+	uv sync --frozen --all-groups --extra enrich
 
 lint:
 	uv run --no-sync python -m ruff check radar contracts eval nets tests scripts

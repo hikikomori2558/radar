@@ -35,6 +35,17 @@ eval = [
     "scipy>=1.13",
     "numpy>=1.26",
 ]
+# Enricher-плагины (МП §8): сейчас только oncocore-facts — офлайн-факты мишеней
+# из снапшота знаний OncoCore (ADR-0012/0014). Ядро работает без него (no-op).
+enrich = [
+    "oncocore-facts>=1.0",
+]
+
+[tool.uv.sources]
+oncocore-facts = { workspace = true }
+
+[tool.uv.workspace]
+members = ["oncocore-facts"]
 
 [dependency-groups]
 dev = [
@@ -104,7 +115,7 @@ module = ["uvicorn.*", "fastapi.*", "duckdb.*", "openpyxl.*", "jinja2.*", "yaml.
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests", "oncocore-facts/tests"]
 addopts = "-q --strict-markers"
 markers = [
     "canary: канареечные тесты C1–C7 (RED-TEAM, обязаны срабатывать каждый прогон CI)",

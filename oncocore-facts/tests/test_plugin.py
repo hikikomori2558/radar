@@ -28,6 +28,17 @@ sys.path.insert(0, str(PKG_ROOT / "src"))
 from oncocore_facts import OncoCoreEnricher, SnapshotError  # noqa: E402
 from oncocore_facts.snapshot import load_snapshot  # noqa: E402
 
+
+# W7-3: duck-typed доступ — в radar-env факты возвращаются pydantic-моделями
+# EnrichmentFact, в автономном режиме — словарями той же формы
+def _key(f):
+    return f.key if hasattr(f, "key") else f["key"]
+
+
+def _mol_id(f):
+    return f.mol_id if hasattr(f, "mol_id") else f["mol_id"]
+
+
 FIXTURE = {
     "schema_version": "1.0",
     "snapshot_id": "a" * 64,
@@ -96,11 +107,10 @@ def test_enrich_maps_facts_with_provenance(snapshot_path):
     e = OncoCoreEnricher(snapshot_path=snapshot_path)
     assert e.applicable(mol()) is True
     facts = e.enrich(mol())
-    assert {f["mol_id"] for f in facts} == {"MOL-1"} if not WITH_RADAR else \
-        {f.mol_id for f in facts} == {"MOL-1"}
-    keys = [f["key"] for f in facts]
+    assert {_mol_id(f) for f in facts} == {"MOL-1"}
+    keys = [_key(f) for f in facts]
     assert "EGFR.target.role" in keys and "EGFR.target.resistance.rules" in keys
-    role = next(f for f in facts if f["key"] == "EGFR.target.role")
+    role = next(f for f in facts if _key(f) == "EGFR.target.role")
     if WITH_RADAR:
         assert role.kind == "COMPUTED" and role.provenance[0].snapshot_id == "a" * 64
         assert role.computed_at.isoformat().startswith("2026-11-29T12:00:00")
@@ -111,7 +121,7 @@ def test_enrich_maps_facts_with_provenance(snapshot_path):
 def test_multi_target_molecule(snapshot_path):
     e = OncoCoreEnricher(snapshot_path=snapshot_path)
     facts = e.enrich(mol(targets=("EGFR", "TP53")))
-    genes = {f["key"].split(".")[0] for f in facts}
+    genes = {_key(f).split(".")[0] for f in facts}
     assert genes == {"EGFR", "TP53"}
 
 
@@ -119,7 +129,7 @@ def test_c8_canary_fact_without_provenance_never_passes(snapshot_path):
     """C8: факт без provenance не попадает в выход ни в каком виде."""
     e = OncoCoreEnricher(snapshot_path=snapshot_path)
     facts = e.enrich(mol(targets=("TP53",)))
-    keys = [f["key"] for f in facts]
+    keys = [_key(f) for f in facts]
     assert "TP53.target.role" not in keys, "факт без provenance не проходит"
     assert keys == ["TP53.target.length.aa"], "валидный факт того же таргета проходит"
     assert any("TP53.target.role" in d for d in e.dropped)
