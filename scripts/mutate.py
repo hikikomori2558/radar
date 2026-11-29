@@ -86,9 +86,9 @@ MUTATIONS: dict[str, Mutation] = {
         Mutation(
             mutation_id="f2-classifier",
             issue="F2.1/C8 (классификатор разделов: новая I-фазная запись → «I фаза»)",
-            file="radar/issue/builder.py",
-            old="if phase in PHASE1_CODES or phase in COMBINED_CODES:\n        sections.append(SECTION_PHASE1)",
-            new="sections.append(SECTION_PHASE1)",
+            file="radar/issue/events.py",
+            old="if phase in PHASE1_CODES:\n        sections.append(SECTION_PHASE1)",
+            new="sections.append(SECTION_PHASE2)",
             test="tests/canary/test_c8_new_phase1.py::test_c8_new_phase1_lands_in_section",
             wave=4,
         ),
