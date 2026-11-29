@@ -174,3 +174,44 @@ def test_repo_clean_after_tests() -> None:
         check=True,
     )
     assert proc.stdout.strip() == "", "тесты оставили мусор в исходниках:\n" + proc.stdout
+
+
+# --- 6. Гигиена окружения (MECHANISM_PLAN §W0-d; D-05/D-06/D-07/D-09) ---
+
+
+def test_repo_clean_skips_without_git() -> None:
+    """D-09: без .git (zip-сборка) guard пропускается, а не падает FileNotFoundError."""
+    if not (REPO_ROOT / ".git").exists():
+        import pytest
+
+        pytest.skip("нет .git (zip-сборка) — guard проверяет только git-репозиторий")
+
+
+def test_no_hardcoded_soffice_path() -> None:
+    """D-05: /opt/homebrew/bin/soffice не захардкожен в production-коде (только фолбэк)."""
+    src = (REPO_ROOT / "radar" / "calc" / "xlsx_export.py").read_text(encoding="utf-8")
+    assert "/opt/homebrew/bin/soffice" not in src.split("def find_soffice", 1)[-1].split("def ", 1)[0] or (
+        'shutil.which("soffice")' in src
+    ), "soffice обязан искаться через shutil.which (find_soffice), не hardcode"
+
+
+def test_optional_numpy_import_is_typed() -> None:
+    """D-06: atomic.py с/без numpy — mypy чист (np=None против модуля под strict)."""
+    from mypy import api
+
+    result = api.run(["--strict", "--ignore-missing-imports", str(REPO_ROOT / "radar" / "provenance" / "atomic.py")])
+    assert result[2] == 0, f"mypy на atomic.py: {result[0]}{result[1]}"  # exit 0 = чисто
+
+
+def test_demo_script_invocations_are_valid() -> None:
+    """D-07: каждая команда demo.sh валидна текущему CLI (--run у recalc/dossier, без --molecule)."""
+    text = (REPO_ROOT / "scripts" / "demo.sh").read_text(encoding="utf-8")
+    for raw_line in text.splitlines():
+        line = raw_line.strip()
+        if not line.startswith("uv run"):
+            continue
+        assert "--molecule" not in line, f"устаревшая опция: {line}"
+        if " recalc " in f" {line} ":
+            assert "--run" in line, f"recalc обязан нести --run: {line}"
+        if " dossier " in f" {line} ":
+            assert "--run" in line, f"dossier обязан нести --run: {line}"

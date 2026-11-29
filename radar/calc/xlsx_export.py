@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 from decimal import Decimal
 from pathlib import Path
@@ -68,6 +69,12 @@ def build_model_xlsx(values: dict[str, Decimal], out_path: str | Path) -> Path:
     return target
 
 
+def find_soffice() -> str | None:
+    """D-05: LibreOffice ищется в PATH (homebrew-путь — фолбэк, не hardcode)."""
+    fallback = "/opt/homebrew/bin/soffice"
+    return shutil.which("soffice") or (fallback if Path(fallback).exists() else None)
+
+
 def recalc_with_libreoffice(xlsx_path: Path, workdir: Path) -> dict[str, str]:
     """Пересчёт формул LibreOffice headless: xlsx → csv (первый лист = Model).
 
@@ -76,7 +83,9 @@ def recalc_with_libreoffice(xlsx_path: Path, workdir: Path) -> dict[str, str]:
     """
 
     workdir.mkdir(parents=True, exist_ok=True)
-    soffice = "/opt/homebrew/bin/soffice"
+    soffice = find_soffice()
+    if soffice is None:
+        raise FileNotFoundError("LibreOffice (soffice) не найден — пересчёт формул невозможен (D-05)")
     cmd = [
         soffice,
         "--headless",

@@ -1,20 +1,29 @@
 #!/usr/bin/env bash
 # Сценарий защиты (КС слайд 13, МП §16-Ф7): 3 шага одной командой, синтетика, без сети.
+# W0-d (D-07): команды актуальны CLI; валидируется тестом test_demo_script_invocations_are_valid.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+echo "== Шаг 0: фикстуры (синтетика) =="
+uv run --no-sync python -m radar.cli fixtures
+
+echo
 echo "== Шаг 1: Запуск поиска (выпуск по паре снимков A→B) =="
-uv run --no-sync python -m radar.cli run --from 2026-09-30 --to 2026-10-31
+uv run --no-sync python -m radar.cli demo
 
 echo
-echo "== Шаг 2: Досье (2 кандидата + расчёт по России) =="
-uv run --no-sync python -m radar.cli dossier demo-1 --molecule ZX-1042
-uv run --no-sync python -m radar.cli dossier demo-2 --molecule ZX-1041
+echo "== Шаг 2: Досье первого кандидата (из артефакта прогона demo) =="
+DOSSIER_PK="$(uv run --no-sync python -c "
+import json
+from pathlib import Path
+dossiers = json.loads(Path('data/run/demo/steps/dossier.json').read_text())['dossiers']
+print(next(iter(sorted(dossiers))))
+")"
+uv run --no-sync python -m radar.cli dossier "$DOSSIER_PK" --run demo
 
 echo
-echo "== Шаг 3: Проверить пересчёт (цена/доля/год → вывод меняется обоснованно) =="
-uv run --no-sync python -m radar.cli recalc price_per_pack=50000 prescribing_share=0.3
-uv run --no-sync python -m radar.cli recalc price_per_pack=20000 prescribing_share=0.05
+echo "== Шаг 3: Проверить пересчёт (цена → вывод меняется обоснованно) =="
+uv run --no-sync python -m radar.cli recalc --run demo price_per_pack=50000
 
 echo
 echo "== Верификация цепи и статуса =="
