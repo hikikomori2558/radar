@@ -282,6 +282,24 @@ def _write_unknown_vocabulary(out: Path, normalize_payload: dict[str, Any]) -> N
     atomic_write_text(out / "unknown_vocabulary.jsonl", "\n".join(lines) + ("\n" if lines else ""))
 
 
+def _materialize_run_files(out: Path, outputs: dict[str, dict[str, Any]], assumptions_path: str) -> None:
+    """Файлы прогона из артефактов — КАЖДЫЙ прогон (кэш-hit не выполняет функцию шага).
+
+    Шаги чистые: лог кандидатов и досье лежат В артефактах, файлы json/md/xlsx —
+    их детерминированные производные; материализация байт-идентична (П9).
+    """
+    log_text = outputs.get("issue", {}).get("candidates_log", "")
+    if log_text:
+        atomic_write_text(out / "radar_candidates_log.jsonl", log_text)
+    dossier_payload = outputs.get("dossier", {})
+    if dossier_payload.get("stage") == "real" and dossier_payload.get("dossiers"):
+        from radar.issue.dossier import materialize_dossiers
+
+        materialize_dossiers(
+            dossier_payload["dossiers"], outputs["calc"]["demands"], str(out / "dossiers"), assumptions_path
+        )
+
+
 def run_pipeline(
     snapshot_from: str | Path,
     snapshot_to: str | Path,
@@ -337,6 +355,7 @@ def run_pipeline(
         f"snapshot:{to_dir.name}": snapshot_content_hash(to_dir),
     }
     run = _execute_steps(ctx, source_inputs, step_config, code_version, out)
+    _materialize_run_files(out, run.outputs, str(assumptions))
 
     # W4-1: решение на КАЖДУЮ программу-кандидата
     decisions = {str(pk): dec for pk, dec in sorted(run.outputs["decide"]["decisions"].items())}

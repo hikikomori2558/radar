@@ -49,6 +49,7 @@ class RadarIssue:
     unresolved_signals: list[dict[str, str]] = field(default_factory=list)
     selected_programs: list[str] = field(default_factory=list)
     priority_changes: list[dict[str, Any]] = field(default_factory=list)
+    log_text: str = ""  # F2.6: содержимое лога кандидатов (файл пишет пайплайн из артефакта)
 
     def to_payload(self) -> dict[str, Any]:
         return {
@@ -71,7 +72,7 @@ def build_issue(  # noqa: PLR0912, PLR0915 — проход по типам со
     normalize_to: dict[str, Any],
     *,
     previous_log_path: str | None = None,
-    log_path: str,
+    log_path: str | None = None,  # прямой вызов пишет файл; шаг — только log_text (пайплайн материализует)
     selection: dict[str, Any],
 ) -> RadarIssue:
     """F2.4: выпуск = группировка событий по ПРОГРАММАМ из resolve (не пустые словари)."""
@@ -219,7 +220,9 @@ def build_issue(  # noqa: PLR0912, PLR0915 — проход по типам со
                 }
             )
         )
-    atomic_write_text(Path(log_path), "\n".join(lines) + ("\n" if lines else ""))
+    issue.log_text = "\n".join(lines) + ("\n" if lines else "")
+    if log_path:
+        atomic_write_text(Path(log_path), issue.log_text)
     return issue
 
 

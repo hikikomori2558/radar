@@ -569,7 +569,6 @@ def step_issue(deps: dict[str, Any], ctx: StepContext) -> str:
     from radar.paths import data_dir
 
     previous_log = data_dir() / "artifacts" / "radar_candidates_log.jsonl"
-    log_path = ctx.out_dir / "radar_candidates_log.jsonl"
     selection = load_selection(ctx.config_path("issue_selection.yml"))
     issue = build_issue(
         diff_payload,
@@ -577,7 +576,6 @@ def step_issue(deps: dict[str, Any], ctx: StepContext) -> str:
         resolve_payload,
         normalize_to,
         previous_log_path=str(previous_log),
-        log_path=str(log_path),
         selection=selection or {},
     )
     return canonical_json(
@@ -585,14 +583,158 @@ def step_issue(deps: dict[str, Any], ctx: StepContext) -> str:
             "stage": "real",
             "issue": issue.to_payload(),
             "priority_changes": issue.priority_changes,
-            "candidates_log_path": str(log_path),
+            # лог кандидатов — В артефакте: шаг чистый, файл материализует пайплайн
+            # (кэш-hit не выполняет функцию шага, а файл нужен в каждом прогоне)
+            "candidates_log": issue.log_text,
         }
     )
 
 
-def step_dossier(_deps: dict[str, Any], _ctx: StepContext) -> str:
-    """S10: досье — Волна 4 (F2 + number-grounding). stub."""
-    return canonical_json({"stage": "stub", "reason": "F2 досье/grounding — Волна 4", "dossiers": {}})
+def step_dossier(deps: dict[str, Any], ctx: StepContext) -> str:
+    """S10 (W4-3): досье top-dossier_count кандидатов выпуска (контракт Dossier).
+
+    Шаг ЧИСТЫЙ: возвращает только структурные досье; файлы json/md/xlsx
+    материализует пайплайн из артефакта (кэш-hit не выполняет функцию шага).
+    """
+    from radar.evidence.rights import load_rights
+    from radar.issue.selection import load_selection
+
+    issue = deps["issue"]["issue"]
+    selection = load_selection(ctx.config_path("issue_selection.yml"))
+    dossier_count = int(str(selection["dossier_count"]))
+    rights = load_rights(ctx.reference_dir)
+    unavailable = [
+        {"source_id": source, "region": "RU", "status": "unavailable", "note": "источник недоступен на срезе"}
+        for source in deps["diff"].get("unavailable_sources", [])
+    ]
+    dossiers: dict[str, Any] = {}
+    for pk in issue["selected_programs"][:dossier_count]:
+        built = _dossier_for_program(pk, deps=deps, ctx=ctx, rights=rights, unavailable=unavailable)
+        if built is None:
+            continue
+        dossier_obj, _demand_obj = built
+        dossiers[pk] = json.loads(dossier_obj.model_dump_json())
+    return canonical_json({"stage": "real", "dossiers": dossiers})
+
+
+def _dossier_for_program(
+    pk: str,
+    *,
+    deps: dict[str, Any],
+    ctx: StepContext,
+    rights: Any,
+    unavailable: list[dict[str, str]],
+) -> tuple[Any, Any] | None:
+    """Досье ОДНОЙ программы: разделы контракта Dossier из артефактов прогона."""
+    from contracts.base import Field, FieldStatus
+    from contracts.calc import DemandResult
+    from contracts.cohort import Cohort
+    from contracts.decision import Decision
+    from contracts.dossier import (
+        CompetitorMap as CompetitorMapContract,
+    )
+    from contracts.dossier import (
+        Conflict,
+        Dossier,
+        EvidenceBlock,
+        Gap,
+        MarketPotential,
+        ProductHypothesis,
+        Regimen,
+        SourceGap,
+    )
+    from contracts.entities import RightsRecord
+    from contracts.enums import Region
+
+    decision = deps["decide"]["decisions"].get(pk)
+    if decision is None:
+        return None
+    cohort_payload = deps["cohort"]["cohorts"][pk]
+    cohort = Cohort.model_validate(cohort_payload["cohort"])
+    demand = DemandResult.model_validate(deps["calc"]["demands"][pk]["scenarios"]["base"])
+    resolve_payload = deps["resolve"]
+    deps["normalize"]["to"]
+    mol_id = sorted({resolve_payload["mol_id"][rid] for rid, p in resolve_payload["program_key"].items() if p == pk})[0]
+    mol_label = resolve_payload["mol_labels"].get(mol_id, mol_id)
+    as_of = str(deps["diff"]["to"])
+    evidence_payload = deps["evidence"]
+    competitor_payload = deps["competitors"]["competitors"]
+    rights_record = rights.records.get(mol_id) or RightsRecord(
+        molecule=mol_id,
+        status=Field(status=FieldStatus.UNKNOWN),
+        holder=Field(status=FieldStatus.UNKNOWN),
+        territory=Field(status=FieldStatus.UNKNOWN),
+        rospatent_numbers=Field(status=FieldStatus.UNKNOWN),
+        eapv_numbers=Field(status=FieldStatus.UNKNOWN),
+        expiry_date=Field(status=FieldStatus.UNKNOWN),
+        provenance=[],
+    )
+    dossier_obj = Dossier(
+        dossier_id=pk,
+        molecule=mol_label,
+        as_of=as_of,
+        cohort=cohort,
+        regimen=Regimen(
+            molecule=mol_id,
+            administration="схема — из инструкции/протокола (TODO_HUMAN)",
+            comparator_regimens=[],
+            provenance=[],
+        ),
+        evidence=EvidenceBlock(
+            trial_keys=list(cohort_payload["trial_keys"]),
+            comparable=str(evidence_payload["comparable"]),
+            comparability_reasons=[c["reason"] for c in evidence_payload.get("comparisons", []) if c.get("reason")],
+            grade=evidence_payload.get("grade"),
+            grade_basis=evidence_payload.get("grade_basis"),
+            source_refs=[],
+        ),
+        competitors=CompetitorMapContract(
+            cohort_key=str(cohort.cohort_key),
+            line_of_therapy=str(cohort.line_of_therapy.value or "unknown")
+            if cohort.line_of_therapy.status is not None and cohort.line_of_therapy.value
+            else "unknown",
+            rf_registered=[row.get("inn", "") for row in competitor_payload.get("rf_registered", [])],
+            rf_data_available=bool(competitor_payload.get("rf_data_available")),
+            rf_cost_per_course=competitor_payload.get("rf_cost_per_course"),
+            rf_financing=competitor_payload.get("rf_financing"),
+            world_programs=list(competitor_payload.get("world_programs", [])),
+            guidelines=[g.get("regimen", "") for g in competitor_payload.get("guidelines", [])],
+            source_refs=[],
+            gaps=[dict(g) for g in competitor_payload.get("gaps", [])],
+        ),
+        market_potential=MarketPotential(
+            rf_difference_vs_available="данных нет — TODO_HUMAN",
+            patent_protection=f"права: {rights_record.status.value or 'unknown'} (справочник прав)",
+            world_market="данных нет — TODO_HUMAN",
+            rf_market="данных нет — TODO_HUMAN",
+            source_ids=[],
+        ),
+        rights=rights_record,
+        ru_demand=demand,
+        decision=Decision.model_validate(decision),
+        product_hypothesis=ProductHypothesis(
+            statement=f"гипотеза по основанию решения: {decision['primary_basis'][:120]}",
+            next_step="проверка на реальных срезах (парсеры) — TODO_HUMAN",
+            revisit_condition=decision["revisit_condition"],
+            source_ids=[],
+        ),
+        gaps=[
+            Gap(
+                what=f"поле когорты не распознано: {name}",
+                affects="когорта",
+                how_to_close="правила/эксперт — TODO_HUMAN",
+            )
+            for name in cohort_payload["unknown_fields"]
+        ],
+        contradictions=[Conflict(field=name, values=[], source_refs=[]) for name in cohort_payload["conflict_fields"]],
+        unavailable=[
+            SourceGap(source_id=gap["source_id"], region=Region.RU, status=gap["status"], note=gap["note"])
+            for gap in unavailable
+        ],
+        assumption_keys=list(deps["calc"]["demands"][pk]["scenarios"]["base"].get("assumption_keys", [])),
+    )
+    _ = ctx
+    return dossier_obj, demand
 
 
 STEPS: dict[str, Any] = {

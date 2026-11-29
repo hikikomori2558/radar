@@ -95,10 +95,10 @@ STEPS: dict[str, StepSpec] = {
         note="S9: выпуск — классификация событий, отбор 3–5 (F2)",
     ),
     "dossier": StepSpec(
-        deps=("decide",),
+        deps=("decide", "issue", "diff", "resolve", "normalize", "cohort", "evidence", "competitors", "calc"),
         requires=("cpu",),
-        input_classes=frozenset({"assumptions", "reference"}),
-        note="S10: досье (Волна 4; справочники — разделы рынка/прав)",
+        input_classes=frozenset({"assumptions", "reference", "config:issue_selection.yml"}),
+        note="S10: досье top-кандидатов (W4-3) — все артефакты программы + справочники",
     ),
     "verify_chain": StepSpec(
         deps=("ingest",),

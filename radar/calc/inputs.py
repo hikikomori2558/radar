@@ -64,6 +64,11 @@ def value_for(assumption: Assumption, scenario: ScenarioKind) -> Decimal:
     return assumption.high if assumption.favorable == "up" else assumption.low
 
 
+def scenario_values(path: str | Path, scenario: ScenarioKind) -> dict[str, Decimal]:
+    """values-словарь входов модели (build_model_xlsx): значение каждого допущения сцены."""
+    return {key: value_for(assumption, scenario) for key, assumption in load_assumptions(path).items()}
+
+
 def _scenario_column(scenario: ScenarioKind, favorable: str) -> str:
     """Какая колонка диапазона соответствует сценарию исхода для данного допущения."""
     if scenario is ScenarioKind.BASE:
