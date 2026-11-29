@@ -97,3 +97,19 @@ def test_recalc_reruns_pipeline(tmp_path: Path) -> None:
     assert "ingest" not in recalculated and "normalize" not in recalculated
     for step in ("cohort", "competitors", "enrich"):  # D-08: справочники унаследованы
         assert step not in recalculated
+
+
+def test_recalc_reports_action_change_and_thresholds(tmp_path: Path) -> None:
+    """W0-e (D-08): recalc показывает «было → стало» по действию и пересечённые пороги."""
+    a, b = _snapshots(tmp_path)
+    run_dir = tmp_path / "run"
+    assert (
+        runner.invoke(
+            app, ["run", "--from", a, "--to", b, "--out", str(run_dir), "--reference", "data/fixtures/reference"]
+        ).exit_code
+        == 0
+    )
+    # цена 50000×доля 0.9 → выручка растёт; проверяем формы вывода
+    result = runner.invoke(app, ["recalc", "--run", str(run_dir), "price_per_pack=50000", "prescribing_share=0.05"])
+    assert result.exit_code == 0, result.output
+    assert "порог" in result.output

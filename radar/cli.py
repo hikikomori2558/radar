@@ -212,16 +212,47 @@ def recalc(
         raise typer.Exit(code=1) from e
 
     recomputed = [step for step, h in res.artifacts.items() if prev_artifacts.get(step) != h]
-    calc_payload = _step_payload(Path(res.out_dir), "calc")
-    # W4-1: demands по программам; показываем первому в сортировке (детерминированно)
-    pk = next(iter(sorted(calc_payload["demands"])))
-    base_demand = DemandResult.model_validate(calc_payload["demands"][pk]["scenarios"]["base"])
-    prev_calc = json.loads((previous / "steps" / "calc.json").read_text(encoding="utf-8"))
-    prev_pk = next(iter(sorted(prev_calc["demands"])))
-    prev_demand_payload = prev_calc["demands"][prev_pk]["scenarios"]["base"]
-    typer.echo(f"выручка: {prev_demand_payload['revenue']} → {base_demand.revenue} ₽ (реальный rerun, без LLM)")
+    _print_recalc_report(previous, Path(res.out_dir), prev_result, res.decisions)
     typer.echo(f"пересчитано: {', '.join(recomputed) or 'ничего'}")
     typer.echo(f"артефакты прогона: {res.out_dir}")
+
+
+def _print_recalc_report(
+    previous: Path, new_out: Path, prev_result: dict[str, Any], new_decisions: dict[str, Any]
+) -> None:
+    """W0-e (D-08): «было → стало» по каждой программе — сценарии/действие/пороги."""
+    from radar.format import format_money
+
+    prev_calc = json.loads((previous / "steps" / "calc.json").read_text(encoding="utf-8"))
+    calc_payload = _step_payload(new_out, "calc")
+    prev_decisions = prev_result.get("decisions", {})
+    for pk in sorted(calc_payload["demands"]):
+        if pk not in prev_calc["demands"]:
+            continue
+        demand = DemandResult.model_validate(calc_payload["demands"][pk]["scenarios"]["base"])
+        prev_demand = DemandResult.model_validate(prev_calc["demands"][pk]["scenarios"]["base"])
+        if demand.not_defined:
+            typer.echo(f"{pk}: расчёт не определён (нет численности когорты)")
+            continue
+        for scenario in ("pessimistic", "base", "optimistic"):
+            was = Decimal(prev_calc["demands"][pk]["scenarios"][scenario]["revenue"])
+            now = Decimal(calc_payload["demands"][pk]["scenarios"][scenario]["revenue"])
+            if was != now:
+                typer.echo(f"выручка {pk} [{scenario}]: {format_money(was)} → {format_money(now)} ₽")
+        was_action = prev_decisions.get(pk, {}).get("action")
+        now_action = new_decisions.get(pk, {}).get("action")
+        if was_action != now_action:
+            typer.echo(f"действие {pk}: {was_action} → {now_action}")
+        thresholds = prev_decisions.get(pk, {}).get("facts", {}).get("thresholds", {})
+        rev_watch = Decimal(str(thresholds.get("revenue_watch", "10000000")))
+        treated_watch = int(thresholds.get("treated_watch", 100))
+        if (prev_demand.revenue_horizon_total >= rev_watch) != (demand.revenue_horizon_total >= rev_watch):
+            typer.echo(
+                f"порог пересечён {pk} [revenue_watch]: "
+                f"{format_money(prev_demand.revenue_horizon_total)} → {format_money(demand.revenue_horizon_total)}"
+            )
+        if (prev_demand.treated >= treated_watch) != (demand.treated >= treated_watch):
+            typer.echo(f"порог пересечён {pk} [treated_watch]: {prev_demand.treated} → {demand.treated}")
 
 
 @app.command()
