@@ -1,0 +1,64 @@
+# Статусы плана механизма (docs/MECHANISM_PLAN.md) — правит АГЕНТ только свою строку в своём PR.
+# Таблицу §2 плана после слияния обновляет оркестратор. Формат: id / status(open|red|done) / pr / test.
+# test — красный тест, который обязан падать до фикса и зеленеть после (FIX §0).
+
+items:
+  # --- W0 ---
+  - {id: D-01,            status: open, pr: "", test: "tests/e2e/test_mechanism_honesty.py::test_missing_cohort_is_not_defined"}
+  - {id: D-02,            status: open, pr: "", test: "tests/e2e/test_mechanism_honesty.py::test_recalc_keeps_reference"}
+  - {id: D-03,            status: open, pr: "", test: "tests/e2e/test_mechanism_honesty.py::test_programs_differ"}
+  - {id: D-04,            status: open, pr: "", test: "tests/decide/test_engine.py::test_primary_basis_revenue_has_no_decimal_exponent"}
+  - {id: D-05,            status: open, pr: "", test: "tests/calc/test_xlsx.py::test_recalc_uses_discovered_soffice"}
+  - {id: D-06,            status: open, pr: "", test: "tests/guards/test_guards.py::test_optional_numpy_import_is_typed"}
+  - {id: D-07,            status: open, pr: "", test: "tests/e2e/test_cli.py::test_demo_script_invocations_are_valid"}
+  - {id: D-08,            status: open, pr: "", test: "tests/e2e/test_cli.py::test_recalc_reports_action_change"}
+  - {id: D-09,            status: open, pr: "", test: "tests/guards/test_guards.py::test_repo_clean_skips_without_git"}
+  - {id: D-10,            status: open, pr: "", test: "tests/calc/test_horizon_calendar.py::test_ramp_visible_in_horizon"}
+  - {id: D-11,            status: open, pr: "", test: "tests/decide/test_engine.py::test_revisit_coherent_when_floors_met"}
+  # --- ADR ---
+  - {id: ADR-0018,        status: open, pr: "", test: "tests/e2e/test_mechanism_honesty.py::test_missing_cohort_is_not_defined"}
+  - {id: ADR-0015,        status: open, pr: "", test: "tests/mechanism/test_decision_inputs.py::test_unverified_rule_caps_watch"}
+  - {id: ADR-0016,        status: open, pr: "", test: "tests/mechanism/test_snapshot_loader.py::test_no_oncocore_backend_import"}
+  - {id: ADR-0017,        status: open, pr: "", test: "tests/mechanism/test_snapshot_loader.py::test_v2_rule_index_keeps_match"}
+  # --- W1 ---
+  - {id: W1-backfilled,   status: open, pr: "", test: ""}
+  - {id: W1-v2-samples,   status: open, pr: "", test: "tests/ingest/test_mappings_v2.py::test_real_sample_normalizes"}
+  - {id: W1-sizes-validator, status: open, pr: "", test: "tests/cohort/test_sizes_validator.py::test_size_without_source_rejected"}
+  - {id: W1-build-molecules, status: open, pr: "", test: ""}
+  - {id: W1-acceptance,   status: open, pr: "", test: ""}
+  # --- W2 ---
+  - {id: W2-emitter-v2,   status: open, pr: "", test: "oncocore/tests/test_snapshot_v2.py::test_deterministic"}
+  - {id: W2-licenses,     status: open, pr: "", test: "tests/mechanism/test_snapshot_loader.py::test_no_unclear_license_assets"}
+  - {id: W2-loader,       status: open, pr: "", test: "tests/mechanism/test_snapshot_loader.py::test_indexes"}
+  - {id: W2-mechanism-step, status: open, pr: "", test: "tests/mechanism/test_mechanism_step.py::test_snapshot_change_invalidates_mechanism"}
+  - {id: W2-expert-review,  status: open, pr: "", test: "tests/mechanism/test_decision_inputs.py::test_unverified_rule_caps_watch"}
+  # --- W3 ---
+  - {id: M1-profile,      status: open, pr: "", test: "tests/mechanism/test_profile.py::test_role_pathway_domains"}
+  - {id: M2-biomarker-leaves, status: open, pr: "", test: "tests/mechanism/test_biomarker_leaves.py::test_prevalence_leaf_sizing"}
+  - {id: M2-vocab-single-source, status: open, pr: "", test: "tests/guards/test_guards.py::test_no_duplicated_biomarker_regex"}
+  - {id: M3-rf-practice,  status: open, pr: "", test: "tests/mechanism/test_rf_practice.py::test_cohorts_get_different_rules"}
+  - {id: M4-crowding,     status: open, pr: "", test: "tests/mechanism/test_crowding.py::test_by_program_key"}
+  - {id: M5-resistance,   status: open, pr: "", test: "tests/mechanism/test_resistance.py::test_unknown_when_no_coverage"}
+  - {id: M6-decide-inputs, status: open, pr: "", test: "tests/decide/test_engine.py::test_mechanism_predicates_reachable"}
+  - {id: M7-novelty,      status: open, pr: "", test: ""}
+  - {id: M8-reachable,    status: open, pr: "", test: "tests/e2e/test_mechanism.py::test_non_watch_candidate"}
+  # --- W4 ---
+  - {id: W4-dossier,      status: open, pr: "", test: ""}
+  - {id: W4-defense-demo, status: open, pr: "", test: "tests/e2e/test_cli.py::test_demo_script_invocations_are_valid"}
+  # --- W5 ---
+  - {id: C11-no-target,   status: open, pr: "", test: "tests/canary/test_canaries_mechanism.py::test_c11"}
+  - {id: C12-unverified,  status: open, pr: "", test: "tests/canary/test_canaries_mechanism.py::test_c12"}
+  - {id: C13-prevalence,  status: open, pr: "", test: "tests/canary/test_canaries_mechanism.py::test_c13"}
+  - {id: C14-dup-target,  status: open, pr: "", test: "tests/canary/test_canaries_mechanism.py::test_c14"}
+  - {id: C15-no-biomarker, status: open, pr: "", test: "tests/canary/test_canaries_mechanism.py::test_c15"}
+  - {id: C16-snapshot-cache, status: open, pr: "", test: "tests/canary/test_canaries_mechanism.py::test_c16"}
+  - {id: C17-honest-size, status: open, pr: "", test: "tests/canary/test_canaries_mechanism.py::test_c17"}
+  - {id: C18-target-join, status: open, pr: "", test: "tests/canary/test_canaries_mechanism.py::test_c18"}
+  - {id: D-15-remote,     status: open, pr: "", test: ""}
+  # --- мутации W5 ---
+  - {id: m-verified,      status: open, pr: "", test: "C12"}
+  - {id: m-crowding-records, status: open, pr: "", test: "C14"}
+  - {id: m-eligible-default, status: open, pr: "", test: "C17"}
+  - {id: m-skip-exclusion, status: open, pr: "", test: "extraction-exclusion"}
+  - {id: m-prevalence-source, status: open, pr: "", test: "C13"}
+  - {id: m-mechanism-cache, status: open, pr: "", test: "C16"}
