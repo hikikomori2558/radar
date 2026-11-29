@@ -84,6 +84,15 @@ MUTATIONS: dict[str, Mutation] = {
             wave=2,
         ),
         Mutation(
+            mutation_id="f2-classifier",
+            issue="F2.1/C8 (классификатор разделов: новая I-фазная запись → «I фаза»)",
+            file="radar/issue/builder.py",
+            old="if phase in PHASE1_CODES or phase in COMBINED_CODES:\n        sections.append(SECTION_PHASE1)",
+            new="sections.append(SECTION_PHASE1)",
+            test="tests/canary/test_c8_new_phase1.py::test_c8_new_phase1_lands_in_section",
+            wave=4,
+        ),
+        Mutation(
             mutation_id="f6-regex-merge",
             issue="F6.1 (стоп-лист: PSA-50/ASCO-2025 не молекулы)",
             file="radar/resolve/stoplist.py",

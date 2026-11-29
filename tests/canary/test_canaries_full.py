@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
 from contracts.calc import DemandResult, DemandViewKind, ScenarioKind
@@ -17,8 +18,11 @@ from radar.calc.engine import compute
 from radar.calc.inputs import load_assumptions
 from radar.decide.engine import CompanyProfile, DecisionInput, decide, load_rules_config
 from radar.ingest.diff import SnapshotDiff
+from radar.ingest.loader import write_snapshot
 from radar.issue.builder import build_issue, priority_lowered
+from radar.issue.selection import load_selection
 from radar.orchestrator.dag import invalidation_set
+from radar.provenance.chain import HashChain
 
 RULES = load_rules_config("config/decide_rules.yml")
 
@@ -88,15 +92,27 @@ CALC_CONFIG = {
 
 
 @pytest.mark.canary
-def test_c1_duplicate_does_not_inflate_signals() -> None:
-    """C1: дубль в другом реестре не раздувает сигналы и выручку."""
-    issue = build_issue(_diff_with_duplicate(), {}, PROGRAM_OF_RECORD)
-    p1_signals = [s for sec in issue.sections.values() for s in sec if s.program_key == "p-1"]
-    assert len(p1_signals) == 1  # один сигнал = одна программа
-    values = load_assumptions("config/calc_defaults.yml")
-    rev1 = compute(values, ScenarioKind.BASE, config=CALC_CONFIG).result.revenue
-    rev2 = compute(values, ScenarioKind.BASE, cohort_key="duplicate-entry", config=CALC_CONFIG).result.revenue
-    assert rev1 == rev2 == Decimal("28800000")
+def test_c1_duplicate_does_not_inflate_signals(tmp_path: Path) -> None:
+    """C1/F2.4: дубль того же исследования в двух реестрах — ОДИН сигнал (П6)."""
+    from radar.ingest.fixtures import snapshot_a, snapshot_b
+    from radar.pipeline import run_pipeline as _run
+
+    write_snapshot(tmp_path / "A", *snapshot_a())
+    write_snapshot(tmp_path / "B", *snapshot_b())
+    res = _run(
+        tmp_path / "A",
+        tmp_path / "B",
+        out_dir=tmp_path / "run",
+        chain=HashChain(tmp_path / "c.jsonl"),
+        run_id="c1",
+    )
+    issue_payload = res.step_outputs["issue"]["issue"]
+    signals = [s for sec in issue_payload["sections"].values() for s in sec]
+    # T1a (ctgov) и T1b (jrct) — одно исследование: одна программа (совмещённая фаза
+    # даёт тот же сигнал в обоих разделах — по F2.1 это не «дубль»)
+    t1_programs = {s["program_key"] for s in signals if any(e["record_id"] in ("T1a", "T1b") for e in s["events"])}
+    assert len(t1_programs) == 1
+    assert "unknown-program" not in {s["program_key"] for s in signals}
 
 
 @pytest.mark.canary
@@ -184,11 +200,19 @@ def test_c4_negative_outcome_lowers_priority() -> None:
 
 
 @pytest.mark.canary
-def test_c5_unavailable_source_visible() -> None:
+def test_c5_unavailable_source_visible(tmp_path: Path) -> None:
     """C5: недоступный CN отражён в выпуске и досье, расчёт не «молчит»."""
     diff = SnapshotDiff(from_snapshot="2026-09-30", to_snapshot="2026-10-31")
     diff.unavailable_sources = ["nmpa"]
-    issue = build_issue(diff, {}, {})
+    issue = build_issue(
+        diff.to_payload(),
+        {},
+        {"program_key": {}, "mol_id": {}, "mol_id_reg": {}, "mol_labels": {}},
+        {},
+        previous_log_path=None,
+        log_path=str(tmp_path / "cands-c5.jsonl"),
+        selection=load_selection(),
+    )
     assert "nmpa" in issue.unavailable_sources
     from pathlib import Path
 

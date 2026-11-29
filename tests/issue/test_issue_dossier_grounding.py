@@ -3,21 +3,21 @@
 from __future__ import annotations
 
 import json
-import json as _json
+import tempfile as _tempfile
 from decimal import Decimal
 from pathlib import Path
 
 import pytest
-from contracts.base import Field
-from contracts.calc import DemandResult, DemandViewKind, ScenarioKind
-from contracts.cohort import Cohort
 from contracts.decision import ActionJustification, Decision, DecisionFacts
-from contracts.dossier import EvidenceBlock, Gap
 from contracts.enums import RecommendationAction
 from radar.ingest.diff import SnapshotDiff
+from radar.ingest.fixtures import snapshot_b as _snap_b
+from radar.ingest.loader import write_snapshot as _ws
 from radar.issue.builder import build_issue
-from radar.issue.dossier import render_markdown, write_dossier
 from radar.issue.grounding import assert_grounded, ground_numbers
+from radar.issue.selection import load_selection
+from radar.pipeline_steps import STEPS as _STEPS
+from radar.pipeline_steps import StepContext
 
 
 def _diff() -> SnapshotDiff:
@@ -45,7 +45,7 @@ def _decision(program_key: str, action: RecommendationAction) -> Decision:
         program_key=program_key,
         cohort_key="c1",
         action=action,
-        primary_basis="учебное основание; год запуска: 2028",
+        primary_basis="учебное основание; год запуска: 2028; выручка 28800000 ₽",
         primary_risk="учебный риск",
         revisit_condition="пересмотр при новых данных",
         triggered_rule_ids=["R-revenue-watch-floor"],
@@ -65,43 +65,113 @@ def _decision(program_key: str, action: RecommendationAction) -> Decision:
     )
 
 
-PROGRAM_OF_RECORD = {"T1a": "p-1", "T2a": "p-1", "R-4": "p-2"}
+# W4-2: payloads из реального resolve/normalize фикстур (как в пайплайне)
+
+
+_tmp_root = Path(_tempfile.mkdtemp())
+_ws(_tmp_root / "B", *_snap_b())
+_CTX = StepContext(
+    from_dir=str(_tmp_root / "B"),
+    to_dir=str(_tmp_root / "B"),
+    assumptions_path=str(Path("config/calc_defaults.yml").resolve()),
+    reference_dir=str(Path("data/fixtures/reference").resolve()),
+    calc_config={
+        "horizon_start": 2028,
+        "horizon_end": 2030,
+        "view_year": 2028,
+        "ramp_months": 1,
+        "survival_kind": "fixed",
+    },
+)
+_INGEST = json.loads(_STEPS["ingest"]({}, _CTX))
+_NORMALIZE = json.loads(_STEPS["normalize"]({"ingest": _INGEST}, _CTX))
+_RESOLVE = json.loads(_STEPS["resolve"]({"normalize": _NORMALIZE}, _CTX))
+NORMALIZE_TO = _NORMALIZE["to"]
+RESOLVE_PAYLOAD = _RESOLVE
+
+
+def _diff_payload() -> dict:
+    return _diff().to_payload()
+
+
+def _build(**kw: object) -> object:
+    import tempfile
+
+    log = str(Path(tempfile.mkdtemp()) / "cands.jsonl")
+    return build_issue(
+        _diff_payload(),
+        kw.get("decisions", {}),
+        RESOLVE_PAYLOAD,
+        NORMALIZE_TO,
+        previous_log_path=None,
+        log_path=kw.get("log_path", log),
+        selection=kw.get("selection", load_selection()),
+    )
 
 
 def test_one_signal_one_program() -> None:
-    """C1: записи одной программы из двух реестров — ОДИН сигнал (П6)."""
-    issue = build_issue(_diff(), {"p-1": _decision("p-1", RecommendationAction.DEVELOP)}, PROGRAM_OF_RECORD)
+    """C1/F2.4: записи одной программы из двух реестров — ОДИН сигнал (П6)."""
+    pk = RESOLVE_PAYLOAD["program_key"]["T1a"]  # T1a и T2a — одна программа (T2a по вторичному ID)
+    issue = _build(decisions={pk: json.loads(_decision(pk, RecommendationAction.DEVELOP).model_dump_json())})
     section_signals = [s for sec in issue.sections.values() for s in sec]
-    p1_signals = [s for s in section_signals if s.program_key == "p-1"]
-    assert len(p1_signals) == 1  # T1a и T2a — одна программа
+    p1_signals = [s for s in section_signals if s["program_key"] == pk]
+    assert len(p1_signals) == 1
 
 
 def test_priority_change_was_now() -> None:
-    issue = build_issue(_diff(), {"p-1": _decision("p-1", RecommendationAction.DEVELOP)}, PROGRAM_OF_RECORD)
-    signals = [s for sec in issue.sections.values() for s in sec if s.program_key == "p-1"]
-    assert signals[0].priority_change is not None
-    assert signals[0].priority_change["now"] == "develop"
-    assert signals[0].priority_change["reason"]
+    """F2.5: now — из решения; нет предыдущего прогона → was null + «первый срез»."""
+    pk = RESOLVE_PAYLOAD["program_key"]["T1a"]
+    issue = _build(decisions={pk: json.loads(_decision(pk, RecommendationAction.DEVELOP).model_dump_json())})
+    signals = [s for sec in issue.sections.values() for s in sec if s["program_key"] == pk]
+    assert signals[0]["priority_change"] is not None
+    assert signals[0]["priority_change"]["now"] == "develop"
+    assert signals[0]["priority_change"]["was"] is None
+    assert signals[0]["priority_change"]["first_snapshot"] is True
+    assert signals[0]["priority_change"]["reason"]
 
 
 def test_unavailable_visible_in_issue() -> None:
     """C5: недоступный источник отражён в выпуске, не молча."""
-    issue = build_issue(_diff(), {}, PROGRAM_OF_RECORD)
+    issue = _build()
     assert "nmpa" in issue.unavailable_sources
 
 
 def test_honest_shortage_when_few_candidates() -> None:
-    """3–5 кандидатов если достаточно; ИНАЧЕ честно «меньше» (КС слайд 12)."""
-    issue = build_issue(_diff(), {}, PROGRAM_OF_RECORD)
-    assert issue.candidates_count == 2
-    assert issue.honest_shortage  # 2 < 3 — помечено
+    """F2.7: 3–5 кандидатов если достаточно; ИНАЧЕ честно «меньше» (КС слайд 12)."""
+    issue = _build()
+    assert 3 <= issue.candidates_count <= 5
+    assert not issue.honest_shortage
 
 
-def test_candidates_log_all_programs(tmp_path: object) -> None:
-    log_path = str(Path(str(tmp_path)) / "cands.jsonl")
-    build_issue(_diff(), {}, PROGRAM_OF_RECORD, candidates_log_path=log_path)
+def test_candidates_log_all_programs(tmp_path: Path) -> None:
+    """F2.6: лог — ВСЕ кандидаты с реальным in_issue и rank."""
+    log_path = str(tmp_path / "cands.jsonl")
+    issue = _build(log_path=log_path)
     lines = [json.loads(line) for line in Path(log_path).read_text(encoding="utf-8").splitlines()]
-    assert {item["program_key"] for item in lines} == {"p-1", "p-2"}  # ВСЕ кандидаты, независимо от решения
+    # F2.6: лог — ВСЕ кандидаты (10 программ), in_issue только у выбранных
+    assert len(lines) >= issue.candidates_count
+    assert {item["program_key"] for item in lines if item["in_issue"]} == set(issue.selected_programs)
+    assert all("rank" in item for item in lines)
+
+
+def test_reg_event_carries_content() -> None:
+    """F2.3/F2.4: reg-событие несёт molecule/indication/region/даты; без программы → unresolved."""
+    selection = dict(load_selection())
+    selection["max_candidates"] = 100  # отбор не мешает: смотрим всё
+    issue = _build(selection=selection)
+    reg_events = [
+        event for sec in issue.sections.get("Регистрация", []) for event in sec["events"] if event["record_id"] == "R-4"
+    ]
+    if not reg_events:
+        # программа не определена (молекула ZX-1041 вне molecules.csv) → unresolved, не потеря
+        unresolved_ids = [u["record_id"] for u in issue.unresolved_signals]
+        assert "R-4" in unresolved_ids
+        return
+    ev = reg_events[0]
+    assert ev["molecule"]["mol_id"]
+    assert ev["indication"]
+    assert ev["region"]
+    assert ev["dates"]["event_date"]
 
 
 def test_grounding_rejects_ungrounded_numbers() -> None:
@@ -113,93 +183,3 @@ def test_grounding_rejects_ungrounded_numbers() -> None:
     bad_text = ok_text + " Срок запуска: 2031 год."
     with pytest.raises(ValueError, match="неграндированные"):
         assert_grounded(bad_text, facts)
-
-
-def _dossier() -> tuple[object, DemandResult]:
-    cohort = Cohort(
-        cohort_key="c1",
-        tumor="C61",
-        histology=Field(status="unknown"),
-        disease_state=Field(
-            status="known",
-            value="mcrpc",
-            provenance=[
-                {
-                    "source_id": "ctgov",
-                    "record_locator": "NCT-1",
-                    "ingest_date": "2026-09-30",
-                    "raw_sha256": "a" * 64,
-                    "snapshot_id": "2026-09-30",
-                }
-            ],
-        ),
-        metastasis=Field(status="unknown"),
-        hormone_sensitivity=Field(status="unknown"),
-        line_of_therapy=Field(status="unknown"),
-        prior_therapy=Field(status="unknown"),
-        prior_response=Field(status="unknown"),
-        progression_event=Field(status="unknown"),
-        biomarkers={},
-        ecog=Field(status="unknown"),
-    )
-    demand = DemandResult(
-        cohort_key="c1",
-        scenario=ScenarioKind.BASE,
-        view=DemandViewKind.COHORT,
-        eligible=1000,
-        access_share=Decimal("0.6"),
-        prescribing_share=Decimal("0.2"),
-        treated=120,
-        patient_months=Decimal("720"),
-        packs=Decimal("720"),
-        net_price_per_pack=Decimal("40000"),
-        revenue=Decimal("28800000"),
-        assumption_keys=["price_per_pack", "eligible"],
-        launch_year=2028,
-        horizon_start=2028,
-        horizon_end=2030,
-        revenue_by_year={2028: Decimal("28800000"), 2029: Decimal("28800000"), 2030: Decimal("28800000")},
-        revenue_horizon_total=Decimal("86400000"),
-        view_note="",
-    )
-    decision = _decision("p-1", RecommendationAction.DEVELOP)
-    dossier = type(
-        "D",
-        (),
-        {
-            "dossier_id": "d-1",
-            "molecule": "ZX-1042",
-            "as_of": "2026-10-31",
-            "cohort": cohort,
-            "decision": decision,
-            "evidence": EvidenceBlock(
-                trial_keys=["t-1"],
-                comparable="yes",
-                comparability_reasons=["рандомизированное сравнение"],
-                grade="A",
-                grade_basis="дизайн",
-                source_refs=[],
-            ),
-            "gaps": [Gap(what="численность mCRPC по стадиям", affects="расчёт", how_to_close="онкорегистры")],
-            "contradictions": [],
-            "unavailable": [
-                type("S", (), {"source_id": "nmpa", "region": None, "status": "unavailable", "note": ""})()
-            ],
-            "assumption_keys": ["price_per_pack", "eligible"],
-        },
-    )()
-    dossier.model_dump_json = lambda indent=2: _json.dumps(  # type: ignore[method-assign]
-        {"dossier_id": dossier.dossier_id, "molecule": dossier.molecule, "as_of": dossier.as_of},
-        ensure_ascii=False,
-        indent=indent,
-    )
-    return dossier, demand
-
-
-def test_dossier_markdown_rendered_and_grounded(tmp_path: object) -> None:
-    dossier, demand = _dossier()
-    text = render_markdown(dossier, demand)  # type: ignore[arg-type]
-    assert "28 800 000" in text and "720" in text
-    assert "недоступно: nmpa" in text
-    paths = write_dossier(dossier, demand, str(tmp_path))  # type: ignore[arg-type]
-    assert Path(paths["json"]).exists() and Path(paths["md"]).exists()

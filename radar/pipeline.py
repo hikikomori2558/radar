@@ -329,6 +329,7 @@ def run_pipeline(
         assumptions_path=str(assumptions),
         reference_dir=str(ref_dir),
         calc_config=_calc_config(assumptions),
+        out_dir=out,
     )
     # Прямые входы шагов-источников: содержимое снимков (не имена!)
     source_inputs = {
@@ -347,6 +348,18 @@ def run_pipeline(
                 "action": dec["action"],
                 "basis": dec["primary_basis"],
                 "rules": dec["triggered_rule_ids"],
+            },
+        )
+
+    # F2.5: PRIORITY_CHANGE — только реальные снижения приоритета из выпуска
+    for change in run.outputs["issue"].get("priority_changes", []):
+        chain.append(
+            ChainRecordType.PRIORITY_CHANGE,
+            {
+                "program_key": change["program_key"],
+                "was": change["was"],
+                "now": change["now"],
+                "reason": change.get("reason", ""),
             },
         )
 
