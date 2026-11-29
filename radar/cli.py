@@ -160,10 +160,12 @@ def recalc(
 
     recomputed = [step for step, h in res.artifacts.items() if prev_artifacts.get(step) != h]
     calc_payload = _step_payload(Path(res.out_dir), "calc")
-    base_demand = DemandResult.model_validate(calc_payload["scenarios"]["base"])
-    prev_demand_payload = json.loads((previous / "steps" / "calc.json").read_text(encoding="utf-8"))["scenarios"][
-        "base"
-    ]
+    # W4-1: demands по программам; показываем первому в сортировке (детерминированно)
+    pk = next(iter(sorted(calc_payload["demands"])))
+    base_demand = DemandResult.model_validate(calc_payload["demands"][pk]["scenarios"]["base"])
+    prev_calc = json.loads((previous / "steps" / "calc.json").read_text(encoding="utf-8"))
+    prev_pk = next(iter(sorted(prev_calc["demands"])))
+    prev_demand_payload = prev_calc["demands"][prev_pk]["scenarios"]["base"]
     typer.echo(f"выручка: {prev_demand_payload['revenue']} → {base_demand.revenue} ₽ (реальный rerun, без LLM)")
     typer.echo(f"пересчитано: {', '.join(recomputed) or 'ничего'}")
     typer.echo(f"артефакты прогона: {res.out_dir}")

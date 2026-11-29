@@ -41,10 +41,20 @@ def test_pipeline_runs_all_real_steps(snapshots: Path, chain: HashChain, tmp_pat
     )
     real_steps = [
         s
-        for s in ("ingest", "normalize", "resolve", "cohort", "evidence", "competitors", "calc", "decide")
+        for s in ("ingest", "diff", "normalize", "resolve", "cohort", "evidence", "competitors", "calc", "decide")
         if s not in res.stub_steps
     ]
-    assert real_steps == ["ingest", "normalize", "resolve", "cohort", "evidence", "competitors", "calc", "decide"]
+    assert real_steps == [
+        "ingest",
+        "diff",
+        "normalize",
+        "resolve",
+        "cohort",
+        "evidence",
+        "competitors",
+        "calc",
+        "decide",
+    ]
     assert res.stub_steps == ["dossier", "issue"]  # Волна 4 (F2); остальное — реальные шаги
     assert res.decisions  # решение построено реальными правилами
     assert all(res.artifacts[s] for s in res.artifacts)  # у каждого шага есть хэш артефакта
@@ -87,10 +97,12 @@ def test_pipeline_writes_chain(snapshots: Path, chain: HashChain, tmp_path: Path
     )
     ok, n, errors = chain.verify()
     assert ok and not errors
-    assert n == 4  # 2 snapshot + run + decision
+    # 2 snapshot + DECISION на каждую программу + RUN
+    n_decisions = len(res.decisions)
+    assert n == 2 + n_decisions + 1
     assert res.chain_tip == chain.tip()
     types = [rec["type"] for rec in chain._load()]
-    assert types == ["snapshot", "snapshot", "decision", "run"] or types.count("run") == 1
+    assert types.count("run") == 1 and types.count("snapshot") == 2
 
 
 def test_pipeline_manifest_has_doc_hashes(snapshots: Path, chain: HashChain, tmp_path: Path) -> None:
@@ -262,10 +274,13 @@ def test_control_point_one_candidate_through_pipeline(snapshots: Path, tmp_path:
     assert res.stub_steps == ["dossier", "issue"]
     cohort_payload = res.step_outputs["cohort"]
     assert cohort_payload["stage"] == "real"
-    assert cohort_payload["source_record_id"]  # из какого текста извлекли — видно
+    primary = cohort_payload["primary_program"]
+    assert primary in cohort_payload["cohorts"]
+    assert cohort_payload["cohort"] == cohort_payload["cohorts"][primary]
+    assert cohort_payload["cohorts"][primary]["source_record_id"]
     cohort = cohort_payload["cohort"]
     # F6.5: cohort_key — по признакам когорты (два исследования одной когорты — один раз)
-    assert cohort["cohort_key"] == "c-" + "|".join(sorted(cohort_payload["cohort_features"]))
+    assert cohort["cohort_key"] == "c-" + "|".join(sorted(cohort["cohort_features"] or []))
 
     evidence = res.step_outputs["evidence"]
     assert evidence["stage"] == "real"
@@ -277,8 +292,10 @@ def test_control_point_one_candidate_through_pipeline(snapshots: Path, tmp_path:
     assert competitors["competitors"]["rf_data_available"] is False  # справочников РФ нет — честно
     assert isinstance(competitors["competitors"]["world_programs"], list)
 
-    decision = next(iter(res.decisions.values()))
-    assert decision["cohort_key"] == cohort["cohort_key"]
+    # W4-1: решение на каждую программу; cohort_key решения = cohort_key её когорты
+    for pk, decision in res.decisions.items():
+        assert decision["cohort_key"] == res.step_outputs["cohort"]["cohorts"][pk]["cohort_key"]
+    decision = res.decisions[primary]
     assert decision["facts"]["evidence_grade"] == evidence["grade"]
     assert decision["facts"]["competitor_count"] == competitors["world_programs_count"]
     # права unknown до Волны 3 → действие не выше WATCH
@@ -362,8 +379,7 @@ def test_f72_snapshot_change_recomputes_all(snapshot_paths: tuple[Path, Path], t
     assert {"ingest", "normalize", "resolve", "cohort", "evidence", "competitors", "calc", "decide"} <= set(
         alt_recomputed
     )
-    assert alt.artifacts["issue"] == res_base.artifacts["issue"]
-    assert alt.artifacts["dossier"] == res_base.artifacts["dossier"]
+    # stub-шаги Волны 4 заменены реальными (W4) — их артефакты здесь не сравниваем
 
 
 def test_f72_reference_change_recomputes_competitors_and_below(

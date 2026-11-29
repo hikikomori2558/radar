@@ -40,6 +40,12 @@ STEPS: dict[str, StepSpec] = {
         input_classes=frozenset({"snapshots"}),
         note="S0: чтение снимков + point-in-time (ADR-0010)",
     ),
+    "diff": StepSpec(
+        deps=("ingest",),
+        requires=("cpu",),
+        input_classes=frozenset({"snapshots"}),
+        note="S0.5: SnapshotDiff двух снимков (для выпуска F2)",
+    ),
     "normalize": StepSpec(
         deps=("ingest",),
         requires=("cpu", "io"),

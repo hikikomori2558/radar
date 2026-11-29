@@ -117,6 +117,7 @@ def step_resolve(deps: dict[str, Any], ctx: StepContext) -> str:
         "mol_id": res.mol_id,
         "unresolved": res.unresolved,
         "share_unresolved": round(len(res.unresolved) / trials_total, 4),
+        "mol_labels": res.mol_labels,
         "trial_key_history": res.trial_key_history,
         "review_queue": [{"a": i.a, "b": i.b, "reason": i.reason} for i in res.review_queue],
         "edges": [{"a": e.a, "b": e.b, "rule_id": e.rule_id} for e in res.edges],
@@ -132,98 +133,137 @@ def step_resolve(deps: dict[str, Any], ctx: StepContext) -> str:
 
 
 def step_calc(deps: dict[str, Any], ctx: StepContext) -> str:
-    """S7: расчёт по трём сценариям (реальный engine v2); eligible — из листьев (F3.8)."""
+    """S7 (W4-1): расчёт по трём сценариям для КАЖДОЙ программы (F3.8/F2.4)."""
     from contracts.calc import DemandViewKind, ScenarioKind
 
     from radar.calc.engine import compute
     from radar.calc.inputs import load_assumptions
 
     values = load_assumptions(ctx.assumptions_path)
-    cohort = deps["cohort"]
-    eligible: int | None = cohort["eligible"]
-    upper = cohort["eligible_source"] == "leaves-upper"
-    out: dict[str, Any] = {
-        "scenarios": {},
-        "eligible_source": cohort["eligible_source"],
-        "stage": "real",
-    }
-    for scenario in (ScenarioKind.PESSIMISTIC, ScenarioKind.BASE, ScenarioKind.OPTIMISTIC):
-        res = compute(
-            values,
-            scenario,
-            DemandViewKind.COHORT,
-            config=ctx.calc_config,
-            eligible_override=eligible,
-            eligible_is_upper_bound=upper,
-        )
-        out["scenarios"][scenario.value] = json.loads(res.result.model_dump_json())
-        out["eligible_source"] = res.derived.get("eligible_source", out["eligible_source"])
-    return canonical_json(out)
+    cohorts = deps["cohort"]["cohorts"]
+    demands: dict[str, Any] = {}
+    for program in sorted(cohorts):
+        payload = cohorts[program]
+        eligible: int | None = payload["eligible"]
+        upper = payload["eligible_source"] == "leaves-upper"
+        scenarios: dict[str, Any] = {}
+        for scenario in (ScenarioKind.PESSIMISTIC, ScenarioKind.BASE, ScenarioKind.OPTIMISTIC):
+            res = compute(
+                values,
+                scenario,
+                DemandViewKind.COHORT,
+                cohort_key=program,
+                config=ctx.calc_config,
+                eligible_override=eligible,
+                eligible_is_upper_bound=upper,
+            )
+            scenarios[scenario.value] = json.loads(res.result.model_dump_json())
+        demands[program] = {
+            "scenarios": scenarios,
+            "eligible": eligible,
+            "eligible_source": payload["eligible_source"],
+        }
+    return canonical_json({"stage": "real", "demands": demands})
 
 
 def step_decide(deps: dict[str, Any], ctx: StepContext) -> str:
-    """S8: решение реальными правилами; числа facts — из calc, ключ — из resolve.
+    """S8 (W4-1): решение для КАЖДОЙ программы-кандидата (F2.4).
 
-    До F5-C (Волна 2) решение строится для ОДНОЙ программы — основной по числу
-    записей (детерминированный выбор); список всех программ сохраняется в артефакте,
-    чтобы выпуск Волны 4 (F2) строил решения по кандидатам, а не по этой заглушке.
+    Числа facts — из calc программы, права/владелец — по mol_id программы
+    (справочник патентов, W3-5), профиль — из записи открытия (W2-4).
     """
-    from collections import Counter
     from decimal import Decimal
 
     from contracts.calc import DemandResult
+    from contracts.calc import ScenarioKind as _Scenario
     from contracts.entities import RightsStatus
     from contracts.enums import Comparable
 
+    from radar.calc.inputs import load_assumptions, value_for
     from radar.decide.engine import DecisionInput, decide, load_company_profile, load_rules_config
 
     calc = deps["calc"]
     resolve_payload = deps["resolve"]
-    program_map: dict[str, str] = resolve_payload["program_key"]  # record_id → program_key
-    counts = Counter(program_map.values())
-    primary_program = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))[0][0]
-    # молекула основной программы + права по справочнику (F5.13/W3-5)
-    mol_ids = {resolve_payload["mol_id"][rid] for rid, pk in program_map.items() if pk == primary_program}
-    primary_mol = sorted(mol_ids)[0] if mol_ids else None
-    rights_status = RightsStatus(str(resolve_payload["rights_status"].get(primary_mol, "unknown")))
-    owner_available = resolve_payload["rights_owner_available"].get(primary_mol)
-
-    demand = DemandResult.model_validate(calc["scenarios"]["base"])
-    revenues = {
-        name: Decimal(str(calc["scenarios"][name]["revenue"])) for name in ("pessimistic", "base", "optimistic")
-    }
-    evidence = deps["evidence"]
-    competitors = deps["competitors"]
-    cohort_payload = deps["cohort"]
-    cohort_key = str(cohort_payload["cohort"]["cohort_key"])
-    # База решателя (F5.16) — base-значения допущений; профиль — из записи открытия (W2-4)
-    from contracts.calc import ScenarioKind as _Scenario
-
-    from radar.calc.inputs import load_assumptions, value_for
-
+    cohorts = deps["cohort"]["cohorts"]
+    demands: dict[str, dict[str, Any]] = calc["demands"]
     values = load_assumptions(ctx.assumptions_path)
-    inp = DecisionInput(
-        program_key=primary_program,
-        cohort_key=cohort_key,
-        demand=demand,
-        evidence_comparable=Comparable(str(evidence["comparable"])),
-        evidence_grade=evidence["grade"],
-        rights_status=rights_status,
-        rights_owner_available=owner_available,
-        scenario_revenues=revenues,
-        competitor_count=int(competitors["world_programs_count"]),
-        company_profile=load_company_profile(),
-        price_per_pack_base=value_for(values["price_per_pack"], _Scenario.BASE),
-        prescribing_share_base=value_for(values["prescribing_share"], _Scenario.BASE),
-    )
-    decision = decide(inp, load_rules_config(ctx.config_path("decide_rules.yml")))
+    rules = load_rules_config(ctx.config_path("decide_rules.yml"))
+    profile = load_company_profile()
+    price_base = value_for(values["price_per_pack"], _Scenario.BASE)
+    share_base = value_for(values["prescribing_share"], _Scenario.BASE)
+
+    decisions: dict[str, Any] = {}
+    for program in sorted(demands):
+        demand = DemandResult.model_validate(demands[program]["scenarios"]["base"])
+        revenues = {
+            name: Decimal(str(demands[program]["scenarios"][name]["revenue"]))
+            for name in ("pessimistic", "base", "optimistic")
+        }
+        mol_ids = sorted(
+            {resolve_payload["mol_id"][rid] for rid, pk in resolve_payload["program_key"].items() if pk == program}
+        )
+        primary_mol = mol_ids[0] if mol_ids else None
+        inp = DecisionInput(
+            program_key=program,
+            cohort_key=str(cohorts[program]["cohort_key"]),
+            demand=demand,
+            evidence_comparable=Comparable(str(deps["evidence"]["comparable"])),
+            evidence_grade=deps["evidence"]["grade"],
+            rights_status=RightsStatus(str(resolve_payload["rights_status"].get(primary_mol, "unknown"))),
+            rights_owner_available=resolve_payload["rights_owner_available"].get(primary_mol),
+            scenario_revenues=revenues,
+            competitor_count=int(deps["competitors"]["world_programs_count"]),
+            company_profile=profile,
+            price_per_pack_base=price_base,
+            prescribing_share_base=share_base,
+        )
+        decision = decide(inp, rules)
+        decisions[program] = json.loads(decision.model_dump_json())
     return canonical_json(
         {
-            "decision": json.loads(decision.model_dump_json()),
-            "program_keys": dict(sorted(counts.items())),
+            "decisions": dict(sorted(decisions.items())),
+            "program_keys": dict(sorted(Counter(resolve_payload["program_key"].values()).items())),
             "stage": "real",
         }
     )
+
+
+def step_diff(deps: dict[str, Any], _ctx: StepContext) -> str:
+    """S0.5 (W4-1): SnapshotDiff двух снимков из артефакта ingest (для выпуска F2)."""
+    from contracts.snapshot import SnapshotManifest
+
+    from radar.ingest.diff import diff_mapped
+    from radar.ingest.loader import MappedSnapshot
+
+    ingest = deps["ingest"]
+
+    def to_mapped(side: dict[str, Any]) -> MappedSnapshot:
+        manifest = SnapshotManifest.model_validate(
+            {
+                "schema_version": "2.0",
+                "snapshot_id": side["snapshot_id"],
+                "created_at": side["as_of"] + "T00:00:00+00:00",
+                "as_of_date": side["as_of"],
+                "sources": [
+                    {
+                        "source_id": source,
+                        "coverage_from": None,
+                        "coverage_to": None,
+                        "status": "ok",
+                        "record_count": len(side["records"]),
+                        "file_sha256": "0" * 64,
+                        "how_obtained": "артефакт ingest прогона",
+                        "tool_version": "pipeline",
+                    }
+                    for source in sorted({payload["source_id"] for payload in side["records"].values()})
+                ],
+                "backfilled": False,
+            }
+        )
+        return MappedSnapshot(manifest=manifest, mapped=dict(side["records"]))
+
+    diff = diff_mapped(to_mapped(ingest["from"]), to_mapped(ingest["to"]))
+    return canonical_json(diff.to_payload())
 
 
 # --- S3..S6: реальные шаги Волны 2 --------------------------------------
@@ -247,19 +287,39 @@ def _program_trials(
 
 
 def step_cohort(deps: dict[str, Any], ctx: StepContext) -> str:
-    """S3: rule-LF извлечение когорты основной программы (F4).
+    """S3 (F4, W4-1): rule-LF когорты для КАЖДОЙ программы-кандидата.
 
     Текст критериев — самый длинный eligibility среди исследований программы
     (детерминированно; какой record_id выбран — пишется в артефакт). Пустой текст —
     честные UNKNOWN, а не догадка.
     """
+    resolve_payload = deps["resolve"]
+    primary = _primary_program(resolve_payload)
+    programs = sorted(set(resolve_payload["program_key"].values()))
+    cohorts = {pk: _cohort_payload_for(pk, deps, ctx) for pk in programs}
+    return canonical_json(
+        {
+            "stage": "real",
+            "primary_program": primary,
+            "cohorts": cohorts,
+            # совместимость с потребителями (evidence/competitors/decide читают primary)
+            "cohort": cohorts[primary],
+            "cohort_doc": cohorts[primary]["cohort"],
+            "trial_keys": cohorts[primary]["trial_keys"],
+            "eligible": cohorts[primary]["eligible"],
+            "eligible_source": cohorts[primary]["eligible_source"],
+        }
+    )
+
+
+def _cohort_payload_for(program: str, deps: dict[str, Any], ctx: StepContext) -> dict[str, Any]:
+    """Когорта ОДНОЙ программы: извлечение + алгебра листьев + eligible (F4/F6.5)."""
     from contracts.base import Provenance
 
     from radar.cohort.extractor import extract_cohort
     from radar.evidence.competitors import ReferenceUnavailableError
 
     resolve_payload = deps["resolve"]
-    program = _primary_program(resolve_payload)
     trials = _program_trials(deps["normalize"], resolve_payload, program)
     if not trials:
         raise ValueError(f"у программы {program} нет trial-записей — когорта не извлекается")
@@ -272,6 +332,7 @@ def step_cohort(deps: dict[str, Any], ctx: StepContext) -> str:
         provenance=provenance,
         cohort_key_seed=program,
     )
+
     # F6.5/F3.8: листья когорты + численности из справочника; cohort_key — по ПРИЗНАКАМ
     # (два исследования одной когорты считаются один раз)
     from radar.cohort.algebra import CohortNode, SubgroupDecl, disjoint_leaves, eligible_from_leaves
@@ -310,9 +371,10 @@ def step_cohort(deps: dict[str, Any], ctx: StepContext) -> str:
     eligible_value, eligible_source = eligible_from_leaves(parent, subgroup_nodes, declarations)
     cohort_doc = json.loads(ex.cohort.model_dump_json())
     cohort_doc["cohort_key"] = "c-" + feature_key(features) if features else f"c-{program}"
-    payload = {
+    return {
         "stage": "real",
         "primary_program": program,
+        "cohort_key": cohort_doc["cohort_key"],
         "source_record_id": rid,
         "trial_keys": [resolve_payload["trial_key"].get(r, r) for r, _p in trials],
         "cohort": cohort_doc,
@@ -330,7 +392,6 @@ def step_cohort(deps: dict[str, Any], ctx: StepContext) -> str:
         "conflict_fields": ex.conflict_fields,
         "sections_found": ex.sections_found,
     }
-    return canonical_json(payload)
 
 
 def _endpoint_type(fields: dict[str, Any]) -> str | None:
@@ -377,7 +438,7 @@ def step_evidence(deps: dict[str, Any], ctx: StepContext) -> str:
 
     rules = load_evidence_rules(ctx.config_path("evidence_rules.yml"))
     cohort_payload = deps["cohort"]
-    cohort = cohort_payload["cohort"]
+    cohort = cohort_payload["cohort_doc"]
     program = cohort_payload["primary_program"]
     trials = _program_trials(deps["normalize"], deps["resolve"], program)
 
@@ -458,7 +519,7 @@ def step_competitors(deps: dict[str, Any], ctx: StepContext) -> str:
     """S6: карта конкурентов по когорте (F5-B): ГРЛС РФ + мировые программы."""
     from radar.evidence.competitors import build_competitor_map
 
-    cohort = deps["cohort"]["cohort"]
+    cohort = deps["cohort"]["cohort_doc"]
     features = frozenset(
         str(field["value"])
         for field in (cohort.get("disease_state"), cohort.get("metastasis"), cohort.get("hormone_sensitivity"))
@@ -506,6 +567,7 @@ def step_dossier(_deps: dict[str, Any], _ctx: StepContext) -> str:
 
 STEPS: dict[str, Any] = {
     "ingest": step_ingest,
+    "diff": step_diff,
     "normalize": step_normalize,
     "resolve": step_resolve,
     "cohort": step_cohort,

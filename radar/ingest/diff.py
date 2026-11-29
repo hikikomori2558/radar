@@ -60,6 +60,30 @@ class SnapshotDiff:
     eligibility_amended: list[str] = field(default_factory=list)  # ELIGIBILITY_AMENDED: правка критериев
     unavailable_sources: list[str] = field(default_factory=list)  # снимок B: недоступные источники
 
+    def to_payload(self) -> dict[str, Any]:
+        """Тот же payload, что to_json(), но как dict (для артефакта шага diff)."""
+        payload: dict[str, Any] = {
+            "from": self.from_snapshot,
+            "to": self.to_snapshot,
+            "new": sorted(self.new, key=lambda x: (x["kind"], x["record_id"])),
+            "disappeared": sorted(self.disappeared, key=lambda x: (x["kind"], x["record_id"])),
+            "changed": [
+                {
+                    "record_id": c.record_id,
+                    "source_id": c.source_id,
+                    "kind": c.kind,
+                    "fields": {k: c.changed_fields[k] for k in sorted(c.changed_fields)},
+                }
+                for c in sorted(self.changed, key=lambda c: c.record_id)
+            ],
+            "status_transitions": sorted(self.status_transitions, key=lambda x: x["record_id"]),
+            "reg_events": sorted(self.reg_events, key=lambda x: x["record_id"]),
+            "results_appeared": sorted(self.results_appeared),
+            "eligibility_amended": sorted(self.eligibility_amended),
+            "unavailable_sources": sorted(self.unavailable_sources),
+        }
+        return payload
+
     def to_json(self) -> str:
         payload = {
             "from": self.from_snapshot,
