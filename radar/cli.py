@@ -134,8 +134,10 @@ def demo() -> None:
                 text=True,
             )
     typer.echo(f"снапшот знаний: {knowledge}{' (есть)' if knowledge.exists() else ' (нет — rule-only)'}")
+    # справочники-фикстуры — ЧАСТЬ ИСХОДНИКОВ (git-tracked), а не состояния
+    fixtures_reference = source_root() / "data" / "fixtures" / "reference"
     try:
-        res = run_pipeline(SNAPSHOT_A, SNAPSHOT_B, run_id="demo", reference_dir=data_dir() / "fixtures" / "reference")
+        res = run_pipeline(SNAPSHOT_A, SNAPSHOT_B, run_id="demo", reference_dir=fixtures_reference)
     except PipelineError as e:
         typer.echo(f"ошибка: {e}", err=True)
         raise typer.Exit(code=1) from e
