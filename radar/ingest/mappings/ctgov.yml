@@ -46,6 +46,9 @@ fields:
     many: true
   allocation:
     paths: [protocolSection.designModule.designInfo.allocation, Allocation]
+  intervention_model:
+    # W0-g/D-17: SINGLE_GROUP → однорукавное (single_arm), PARALLEL → есть контроль
+    paths: [protocolSection.designModule.designInfo.interventionModel, InterventionModel]
   masking:
     paths: [protocolSection.designModule.designInfo.maskingInfo.masking, Masking]
   arm_labels:

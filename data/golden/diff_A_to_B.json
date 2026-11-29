@@ -95,6 +95,21 @@
       "kind": "trial",
       "record_id": "T10",
       "source_id": "ctgov"
+    },
+    {
+      "kind": "trial",
+      "record_id": "T11",
+      "source_id": "ctgov"
+    },
+    {
+      "kind": "trial",
+      "record_id": "T12",
+      "source_id": "ctgov"
+    },
+    {
+      "kind": "trial",
+      "record_id": "T13",
+      "source_id": "ctgov"
     }
   ],
   "reg_events": [

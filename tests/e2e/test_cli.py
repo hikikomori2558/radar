@@ -76,7 +76,7 @@ def test_run_reports_enrich_status(tmp_path: Path) -> None:
     a, b = _snapshots(tmp_path)
     result = runner.invoke(app, ["run", "--from", a, "--to", b, "--out", str(tmp_path / "run")])
     assert result.exit_code == 0, result.output
-    assert "COMPUTED-факты (плагины): no_snapshot: 10" in result.output
+    assert "COMPUTED-факты (плагины): no_snapshot: 13" in result.output
 
 
 def test_recalc_reruns_pipeline(tmp_path: Path) -> None:
