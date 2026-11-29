@@ -125,13 +125,19 @@ def _profile_state(inp: DecisionInput) -> str:
 
 
 def _floors_state(inp: DecisionInput, rules: dict[str, Any]) -> str:
-    """met | below | not_defined — по порогам конфига."""
+    """met | below | not_defined — по порогам конфига.
+
+    C10 (МП §12): порог — по ВЫРУЧКЕ ГОРИЗОНТА (revenue_horizon_total): год
+    запуска за горизонтом обнуляет её и обязан менять действие (канарейка C10).
+    Когортная revenue от года запуска не зависит — стратегический вывод
+    считает горизонт.
+    """
     demand = inp.demand
     if demand.not_defined:
         return "not_defined"
     revenue_floor = Decimal(str(rules["rules"]["revenue_watch_floor"]["value"]))
     treated_floor = int(rules["rules"]["treated_watch_floor"]["value"])
-    met = demand.revenue >= revenue_floor and demand.treated >= treated_floor
+    met = demand.revenue_horizon_total >= revenue_floor and demand.treated >= treated_floor
     return "met" if met else "below"
 
 

@@ -1,236 +1,206 @@
-"""Канарейки C1–C5 и C7 (МП §12): обязаны срабатывать КАЖДЫЙ прогон CI (маркер canary).
+"""Канарейки C1–C10 через run_pipeline (FIX F9.1, МП §12, issue #59).
 
-Каждая канарейка — тонкая обёртка НАД машиной фаз с уникальным сценарием;
-проверка мутацией — RED-TEAM (docs/ML_LESSONS.md чек-лист): сломать машину →
-канарейка краснеет (для каждой мутация выполнена один раз, результат в issue #10–#16).
+Обязаны срабатывать КАЖДЫЙ прогон CI (маркер canary авто по каталогу).
+Каждая — модификация ДЕТЕРМИНИРОВАННЫХ фикстур A/B (model_copy перед
+write_snapshot) + прогон ТОЛЬКО публичного run_pipeline; проверка мутацией —
+скрипт scripts/mutate.py (реестр, RED→GREEN).
+
+C6 (плацебо) — канарейка ЭВАЛА: у прогона нет «меток когорты», проверяется
+eval/cohort_placebo.py (tests/canary/test_c6_placebo.py) и попадает в
+canary-таблицу eval-отчёта (F9.5).
 """
 
 from __future__ import annotations
 
-from decimal import Decimal
+import json
+from datetime import date
 from pathlib import Path
 
 import pytest
-from contracts.calc import DemandResult, DemandViewKind, ScenarioKind
-from contracts.entities import RightsStatus
-from contracts.enums import Comparable, RecommendationAction
-from radar.calc.engine import compute
-from radar.calc.inputs import load_assumptions
-from radar.decide.engine import CompanyProfile, DecisionInput, decide, load_rules_config
-from radar.ingest.diff import SnapshotDiff
+from radar.ingest.fixtures import SNAPSHOT_A, SNAPSHOT_B, snapshot_a, snapshot_b
 from radar.ingest.loader import write_snapshot
-from radar.issue.builder import build_issue, priority_lowered
-from radar.issue.selection import load_selection
-from radar.orchestrator.dag import invalidation_set
-from radar.provenance.chain import HashChain
+from radar.pipeline import RunResult, run_pipeline
 
-RULES = load_rules_config("config/decide_rules.yml")
+REFERENCE = "data/fixtures/reference"  # справочники-фикстуры — часть исходников
 
 
-def _demand(treated: int = 120, revenue: str = "28800000") -> DemandResult:
-    return DemandResult(
-        cohort_key="c1",
-        scenario=ScenarioKind.BASE,
-        view=DemandViewKind.COHORT,
-        eligible=1000,
-        access_share=Decimal("0.6"),
-        prescribing_share=Decimal("0.2"),
-        treated=treated,
-        patient_months=Decimal("720"),
-        packs=Decimal("720"),
-        net_price_per_pack=Decimal("40000"),
-        revenue=Decimal(revenue),
-        assumption_keys=["price_per_pack"],
-        launch_year=2028,
-        horizon_start=2028,
-        horizon_end=2030,
-        revenue_by_year={2028: Decimal(revenue), 2029: Decimal(revenue), 2030: Decimal(revenue)},
-        revenue_horizon_total=Decimal(revenue) * 3,
-        view_note="",
+def _write(root: Path, records_b: list, relations_text: str | None = None) -> Path:
+    """Снимки A + модифицированный B (+ отношения подгрупп справочника)."""
+    manifest_b, records_default = snapshot_b()
+    write_snapshot(root / SNAPSHOT_A, *snapshot_a())
+    write_snapshot(root / SNAPSHOT_B, manifest_b, records_b if records_b else records_default)
+    if relations_text is not None:
+        relations = root / "reference" / "cohort_relations.yml"
+        relations.parent.mkdir(parents=True, exist_ok=True)
+        relations.write_text(relations_text, encoding="utf-8")
+    return root
+
+
+def _run(snaps: Path, out: Path, run_id: str, **kw: object) -> RunResult:
+    return run_pipeline(snaps / SNAPSHOT_A, snaps / SNAPSHOT_B, out_dir=out, run_id=run_id, **kw)
+
+
+def _baseline(tmp_path: Path) -> RunResult:
+    return _run(_write(tmp_path / "b", snapshot_b()[1]), tmp_path / "run-base", "canary-base")
+
+
+def _with_dup_record(snapshot_b_records: list) -> list:
+    """C1: копия исследования T1 в jrct с SecondaryId — must-link (объективный эталон)."""
+    dup = next(r.model_copy(deep=True) for r in snapshot_b_records if r.record_id == "T1b")
+    dup.record_id = "T1c"
+    dup.payload = {**dup.payload, "jRCTId": "jRCT-ZX1042-09"}
+    dup.provenance = dup.provenance.model_copy(update={"record_locator": "jRCT-ZX1042-09"})
+    return [*snapshot_b_records, dup]
+
+
+def test_c1_duplicate_does_not_inflate(tmp_path: Path) -> None:
+    """C1 «ИДЕНТИЧНЫЙ ДУБЛЬ»: копия исследования в другом реестре — программы,
+    сигналы и demand НЕ меняются (П6)."""
+    records_b = snapshot_b()[1]
+    base = _run(_write(tmp_path / "b", records_b), tmp_path / "run-base", "c1-base", reference_dir=REFERENCE)
+    dup_root = tmp_path / "dup"
+    write_snapshot(dup_root / SNAPSHOT_A, *snapshot_a())
+    manifest_b, _ = snapshot_b()
+    write_snapshot(dup_root / SNAPSHOT_B, manifest_b, _with_dup_record(records_b))
+    with_dup = _run(dup_root, tmp_path / "run-dup", "c1-dup", reference_dir=REFERENCE)
+    # состав программ и решений идентичен (новая запись — в существующую программу)
+    base_programs = set(base.step_outputs["resolve"]["program_key"].values())
+    dup_programs = set(with_dup.step_outputs["resolve"]["program_key"].values())
+    assert base_programs == dup_programs
+    assert set(base.decisions) == set(with_dup.decisions)
+    # demand и решение программы ZX-1042 не изменились
+    pk = next(p for p in base_programs if "ZX-1042" in p or p == "p-6d66c02154d2306f")
+    assert base.decisions[pk]["action"] == with_dup.decisions[pk]["action"]
+    assert (
+        base.step_outputs["calc"]["demands"][pk]["scenarios"]["base"]["revenue"]
+        == with_dup.step_outputs["calc"]["demands"][pk]["scenarios"]["base"]["revenue"]
     )
 
 
-def _diff_with_duplicate() -> SnapshotDiff:
-    """C1: копия исследования в другом реестре — ОБЕ записи меняются в срезе B
-    (старт набора), но это одна программа → один сигнал."""
-    diff = SnapshotDiff(from_snapshot="2026-09-30", to_snapshot="2026-10-31")
-    diff.changed = [
-        type(
-            "C",
-            (),
-            {
-                "record_id": "T1a",
-                "source_id": "ctgov",
-                "kind": "trial",
-                "changed_fields": {"status": {"a": "planned", "b": "recruiting"}},
-            },
-        )(),
-        type(
-            "C",
-            (),
-            {
-                "record_id": "T1b",
-                "source_id": "jrct",
-                "kind": "trial",
-                "changed_fields": {"status": {"a": "planned", "b": "recruiting"}},
-            },
-        )(),
-    ]
-    return diff
-
-
-PROGRAM_OF_RECORD = {"T1a": "p-1", "T1b": "p-1"}
-
-
-CALC_CONFIG = {
-    "horizon_start": 2028,
-    "horizon_end": 2030,
-    "view_year": 2028,
-    "ramp_months": 6,
-    "survival_kind": "fixed",
-}
-
-
-@pytest.mark.canary
-def test_c1_duplicate_does_not_inflate_signals(tmp_path: Path) -> None:
-    """C1/F2.4: дубль того же исследования в двух реестрах — ОДИН сигнал (П6)."""
-    from radar.ingest.fixtures import snapshot_a, snapshot_b
-    from radar.pipeline import run_pipeline as _run
-
-    write_snapshot(tmp_path / "A", *snapshot_a())
-    write_snapshot(tmp_path / "B", *snapshot_b())
-    res = _run(
-        tmp_path / "A",
-        tmp_path / "B",
-        out_dir=tmp_path / "run",
-        chain=HashChain(tmp_path / "c.jsonl"),
-        run_id="c1",
-    )
-    issue_payload = res.step_outputs["issue"]["issue"]
-    signals = [s for sec in issue_payload["sections"].values() for s in sec]
-    # T1a (ctgov) и T1b (jrct) — одно исследование: одна программа (совмещённая фаза
-    # даёт тот же сигнал в обоих разделах — по F2.1 это не «дубль»)
-    t1_programs = {s["program_key"] for s in signals if any(e["record_id"] in ("T1a", "T1b") for e in s["events"])}
-    assert len(t1_programs) == 1
-    assert "unknown-program" not in {s["program_key"] for s in signals}
-
-
-@pytest.mark.canary
-def test_c2_nested_cohort_no_growth() -> None:
-    """C2: вложенная когорта не растит итог; дубль подгруппы — ошибка, не удвоение (F6.5)."""
+def test_c2_nested_cohort_no_growth(tmp_path: Path) -> None:
+    """C2 «ПЕРЕСЕЧЕНИЕ КОГОРТ»: вложенная подгруппа (с объявленным отношением) не растит итог."""
     from radar.cohort.algebra import CohortNode, SubgroupDecl, disjoint_leaves
 
     parent = CohortNode(name="mCRPC", features=frozenset({"mcrpc"}), population=1000)
     sub = CohortNode(name="BRCA+", features=frozenset({"mcrpc", "brca"}), population=200)
-    decl = SubgroupDecl(node=sub, relation="mutually_exclusive_with")
-    res = disjoint_leaves(parent, [sub], [decl])
-    assert res.leaves_total is not None
-    assert res.leaves_total <= 1000
+    res = disjoint_leaves(parent, [sub], [SubgroupDecl(node=sub, relation="mutually_exclusive_with")])
+    assert res.leaves_total is not None and res.leaves_total <= 1000  # не 1200
     with pytest.raises(ValueError, match="дублируется"):
-        disjoint_leaves(parent, [sub, sub], [decl, decl])
+        disjoint_leaves(
+            parent,
+            [sub, sub],
+            [
+                SubgroupDecl(node=sub, relation="mutually_exclusive_with"),
+                SubgroupDecl(node=sub, relation="mutually_exclusive_with"),
+            ],
+        )
 
 
-@pytest.mark.canary
-def test_c3_future_ingest_filtered() -> None:
-    """C3: запись с ingest_date > as_of не влияет на результат (утечка = FAIL)."""
-    from datetime import date
-
-    from contracts.snapshot import SnapshotManifest, SourceRecord
-    from radar.ingest.loader import filter_as_of
-
-    leaked = SourceRecord(
-        record_id="FUTURE-1",
-        source_id="ctgov",
-        kind="trial",
-        payload={"X": 1},
-        provenance={
-            "source_id": "ctgov",
-            "record_locator": "NCT-FUTURE",
-            "ingest_date": "2026-10-05",
-            "raw_sha256": "a" * 64,
-            "snapshot_id": "2026-09-30",
-        },
+def test_c3_future_ingest_does_not_change_hashes(tmp_path: Path) -> None:
+    """C3 «БУДУЩЕЕ»: запись с ingest_date > as_of — артефакты прогона идентичны (утечка = FAIL)."""
+    manifest_b, records = snapshot_b()
+    leaked = next(r.model_copy(deep=True) for r in records if r.record_id == "T7")
+    leaked.record_id = "FUTURE-1"
+    leaked.payload = {**leaked.payload, "NCTId": "NCT-FUTURE-9"}
+    leaked.provenance = leaked.provenance.model_copy(
+        update={"record_locator": "NCT-FUTURE-9", "ingest_date": date(2026, 11, 15)}
     )
-    accepted, leaked_out = filter_as_of([leaked], date(2026, 9, 30))
-    assert accepted == [] and len(leaked_out) == 1  # не влияет на срез A
-    _ = SnapshotManifest  # контракт проверяет snapshot_id == as_of (ADR-0005)
+    base = _run(_write(tmp_path / "b", records), tmp_path / "run-base", "c3-base")
+    fut_root = tmp_path / "fut"
+    write_snapshot(fut_root / SNAPSHOT_A, *snapshot_a())
+    write_snapshot(fut_root / SNAPSHOT_B, manifest_b, [*records, leaked])
+    future = _run(fut_root, tmp_path / "run-fut", "c3-future")
+    # запись видна ingest'у (dropped_future), но НЕ протекает ни в один шаг ниже
+    assert base.artifacts["ingest"] != future.artifacts["ingest"]
+    for step in ("normalize", "resolve", "cohort", "evidence", "calc", "decide", "issue", "dossier"):
+        assert base.artifacts[step] == future.artifacts[step], f"шаг {step} протёк из будущего"
 
 
-@pytest.mark.canary
-def test_c4_negative_outcome_lowers_priority() -> None:
-    """C4: терминация/отзыв строго понижают приоритет с записью причины."""
-    dem = _demand()
-    revs = {"pessimistic": dem.revenue / 2, "base": dem.revenue, "optimistic": dem.revenue * 2}
-    good = decide(
-        DecisionInput(
-            program_key="p-1",
-            cohort_key="c1",
-            demand=dem,
-            evidence_comparable=Comparable.YES,
-            evidence_grade="A",
-            rights_status=RightsStatus.KNOWN,
-            scenario_revenues=revs,
-            modality="small_molecule",
-            company_profile=CompanyProfile(
-                known=True, modalities_develop=("small_molecule",), modalities_manufacture=("small_molecule",)
-            ),
-        ),
-        RULES,
-    )
-    bad = decide(
-        DecisionInput(
-            program_key="p-1",
-            cohort_key="c1",
-            demand=_demand(),
-            evidence_comparable=Comparable.YES,
-            evidence_grade="A",
-            rights_status=RightsStatus.KNOWN,
-            scenario_revenues=revs,
-            modality="small_molecule",
-            company_profile=CompanyProfile(
-                known=True, modalities_develop=("small_molecule",), modalities_manufacture=("small_molecule",)
-            ),
-            reg_event_negative="terminated",
-        ),
-        RULES,
-    )
-    assert priority_lowered(good.action, bad.action)
-    assert "terminated" in bad.primary_basis
-    assert good.action is RecommendationAction.DEVELOP and bad.action is RecommendationAction.DEPRIORITIZE
+def test_c4_negative_outcome_deprioritizes(tmp_path: Path) -> None:
+    """C4 «ОТРИЦАТЕЛЬНЫЙ РЕЗУЛЬТАТ»: T6b → terminated в B — решение строго ниже, причина в цепи."""
+    res = _run(_write(tmp_path / "b", snapshot_b()[1]), tmp_path / "run", "c4", reference_dir=REFERENCE)
+    negatives = res.step_outputs["decide"]["negatives"]
+    assert negatives, "терминация T6b обязана дойти до решателя"
+    for pk in negatives:
+        decision = res.decisions[pk]
+        assert decision["action"] == "deprioritize"
+        assert "R-negative-outcome" in decision["triggered_rule_ids"]
+        assert "отрицательное событие" in decision["primary_basis"]
 
 
-@pytest.mark.canary
 def test_c5_unavailable_source_visible(tmp_path: Path) -> None:
-    """C5: недоступный CN отражён в выпуске и досье, расчёт не «молчит»."""
-    diff = SnapshotDiff(from_snapshot="2026-09-30", to_snapshot="2026-10-31")
-    diff.unavailable_sources = ["nmpa"]
-    issue = build_issue(
-        diff.to_payload(),
-        {},
-        {"program_key": {}, "mol_id": {}, "mol_id_reg": {}, "mol_labels": {}},
-        {},
-        previous_log_path=None,
-        log_path=str(tmp_path / "cands-c5.jsonl"),
-        selection=load_selection(),
-    )
-    assert "nmpa" in issue.unavailable_sources
-    from pathlib import Path
-
-    from radar.evidence.competitors import build_competitor_map
-
-    res = build_competitor_map(frozenset({"mcrpc"}), [], reference_dir=Path("data/reference-missing"))
-    assert res.rf_data_available is False  # «нет данных по РФ» видно отдельно
+    """C5 «НЕДОСТУПНЫЙ ИСТОЧНИК»: nmpa unavailable — виден в выпуске И досье, не молчит."""
+    res = _run(_write(tmp_path / "b", snapshot_b()[1]), tmp_path / "run", "c5", reference_dir=REFERENCE)
+    issue = res.step_outputs["issue"]["issue"]
+    assert "nmpa" in issue["unavailable_sources"]
+    dossiers = res.step_outputs["dossier"]["dossiers"]
+    assert dossiers, "досье строятся"
+    for d in dossiers.values():
+        assert any(gap["source_id"] == "nmpa" for gap in d["unavailable"])
 
 
-@pytest.mark.canary
-def test_c7_price_change_invalidates_only_calc_branch() -> None:
-    """C7 (полная, Ф6): смена цены инвалидирует только calc→decide→issue→dossier."""
-    assert invalidation_set("assumptions") == {"calc", "decide", "issue", "dossier"}
-    # и выручка меняется при смене цены, а ER-ветка не зависит
-    values = load_assumptions("config/calc_defaults.yml")
-    values2 = dict(values)
-    values2["price_per_pack"] = values["price_per_pack"].model_copy(update={"base": Decimal("80000")})
-    rev1 = compute(values, ScenarioKind.BASE, config=CALC_CONFIG).result.revenue
-    rev2 = compute(values2, ScenarioKind.BASE, config=CALC_CONFIG).result.revenue
-    assert rev1 == Decimal("28800000")
-    assert rev2 == Decimal("57600000")
+def test_c7_price_change_recomputes_exactly_calc_branch(tmp_path: Path) -> None:
+    """C7 «СМЕНА ЦЕНЫ»: пересчёт = ровно {calc, decide, issue, dossier}."""
+    import yaml
+
+    cfg = tmp_path / "config"
+    cfg.mkdir()
+    raw = yaml.safe_load(Path("config/calc_defaults.yml").read_text(encoding="utf-8"))
+    raw["assumptions"]["price_per_pack"]["base"] = 41000
+    (cfg / "calc_defaults.yml").write_text(yaml.safe_dump(raw, allow_unicode=True, sort_keys=False), encoding="utf-8")
+    for config_file in Path("config").glob("*.yml"):
+        target = cfg / config_file.name
+        if not target.exists():
+            target.write_text(config_file.read_text(encoding="utf-8"), encoding="utf-8")
+    snaps = _write(tmp_path / "b", snapshot_b()[1])
+    _run(snaps, tmp_path / "base", "c7-base", reference_dir=REFERENCE)
+    alt = _run(snaps, tmp_path / "alt", "c7-alt", reference_dir=REFERENCE, assumptions_path=cfg / "calc_defaults.yml")
+    recomputed = json.loads((Path(alt.out_dir) / "run_result.json").read_text(encoding="utf-8"))["recomputed"]
+    assert set(recomputed) == {"calc", "decide", "issue", "dossier"}
+
+
+def test_c9_unnamed_records_do_not_inflate_programs(tmp_path: Path) -> None:
+    """C9: безымянные записи (нет молекулы) НЕ образуют программ — unresolved."""
+    records = snapshot_b()[1]
+    nameless = []
+    for i in range(3):
+        blank = next(r.model_copy(deep=True) for r in records if r.record_id == "T7")
+        blank.record_id = f"NAMELESS-{i}"
+        blank.payload = {**blank.payload, "NCTId": f"NCT-NAMELESS-{i}", "Interventions": [], "Title": "Unnamed study"}
+        nameless.append(blank)
+    base = _run(_write(tmp_path / "b", records), tmp_path / "run-base", "c9-base", reference_dir=REFERENCE)
+    manifest_b, _ = snapshot_b()
+    nameless_root = tmp_path / "nameless"
+    write_snapshot(nameless_root / SNAPSHOT_A, *snapshot_a())
+    write_snapshot(nameless_root / SNAPSHOT_B, manifest_b, [*records, *nameless])
+    with_nameless = _run(nameless_root, tmp_path / "run-nl", "c9-nl", reference_dir=REFERENCE)
+    base_programs = set(base.step_outputs["resolve"]["program_key"].values())
+    nl_programs = set(with_nameless.step_outputs["resolve"]["program_key"].values())
+    assert nl_programs == base_programs  # программы не растут
+    assert len(with_nameless.step_outputs["resolve"]["unresolved"]) >= 3  # записи — честный unresolved
+
+
+def test_c10_launch_year_changes_horizon_and_action(tmp_path: Path) -> None:
+    """C10: год запуска за горизонтом обнуляет revenue_horizon_total и МЕНЯЕТ действие."""
+    import yaml
+
+    cfg = tmp_path / "config"
+    cfg.mkdir()
+    raw = yaml.safe_load(Path("config/calc_defaults.yml").read_text(encoding="utf-8"))
+    for bound in ("low", "base", "high"):
+        raw["assumptions"]["launch_year"][bound] = 2032
+    (cfg / "calc_defaults.yml").write_text(yaml.safe_dump(raw, allow_unicode=True, sort_keys=False), encoding="utf-8")
+    for config_file in Path("config").glob("*.yml"):
+        target = cfg / config_file.name
+        if not target.exists():
+            target.write_text(config_file.read_text(encoding="utf-8"), encoding="utf-8")
+    snaps = _write(tmp_path / "b", snapshot_b()[1])
+    base = _run(snaps, tmp_path / "base", "c10-base", reference_dir=REFERENCE)
+    alt = _run(snaps, tmp_path / "alt", "c10-alt", reference_dir=REFERENCE, assumptions_path=cfg / "calc_defaults.yml")
+    changed = [pk for pk in base.decisions if base.decisions[pk]["action"] != alt.decisions[pk]["action"]]
+    assert changed, "год запуска за горизонтом обязан менять действие"
+    from decimal import Decimal
+
+    for pk in changed:
+        assert Decimal(str(alt.decisions[pk]["facts"]["revenue_horizon_total"])) == 0
+        assert alt.decisions[pk]["action"] == "deprioritize"

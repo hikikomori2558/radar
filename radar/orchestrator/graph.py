@@ -89,10 +89,10 @@ STEPS: dict[str, StepSpec] = {
         note="S7: расчёт спроса/выручки",
     ),
     "decide": StepSpec(
-        deps=("calc", "resolve", "evidence", "cohort", "competitors"),
+        deps=("calc", "resolve", "evidence", "cohort", "competitors", "diff", "normalize"),
         requires=("cpu",),
         input_classes=frozenset({"assumptions", "config:decide_rules.yml", "config:company_profile.yml"}),
-        note="S8: решение по таблице правил + профилю компании",
+        note="S8: решение по таблице правил + профилю компании + негативным событиям (C4)",
     ),
     "issue": StepSpec(
         deps=("decide", "diff", "resolve", "normalize"),

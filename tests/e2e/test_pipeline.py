@@ -327,9 +327,13 @@ def test_control_point_one_candidate_through_pipeline(snapshots: Path, tmp_path:
     decision = res.decisions[primary]
     assert decision["facts"]["evidence_grade"] == evidence["grade"]
     assert decision["facts"]["competitor_count"] == competitors["world_programs_count"]
-    # права unknown до Волны 3 → действие не выше WATCH
-    assert decision["action"] == "watch"
-    assert "R-rights-unknown" in decision["triggered_rule_ids"]
+    # C4 (Волна 5): у primary есть негативное событие (T6b → terminated в B) —
+    # приоритетный блок строго DEPRIORITIZE, перекрывает и unknown-права
+    assert decision["action"] == "deprioritize"
+    assert "R-negative-outcome" in decision["triggered_rule_ids"]
+    assert "отрицательное событие" in decision["primary_basis"]
+    negative = res.step_outputs["decide"]["negatives"]
+    assert negative[primary] == "terminated"
 
 
 @pytest.fixture(scope="module")
