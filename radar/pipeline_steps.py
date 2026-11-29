@@ -278,6 +278,32 @@ def step_decide(deps: dict[str, Any], ctx: StepContext) -> str:
     share_base = value_for(values["prescribing_share"], _Scenario.BASE)
 
     decisions: dict[str, Any] = {}
+    # C4-канарейка: негативные события (МП §12) — reg refusal/withdrawal и переход
+    # trial в terminated/withdrawn — обязательный вход решателя (R-negative-outcome)
+    program_of_record = resolve_payload["program_key"]
+    mol_of_record = dict(resolve_payload["mol_id"])
+    mol_program: dict[str, str] = {}  # mol_id → программа (для reg-записей), детерминированно
+    for rid in sorted(program_of_record):
+        mol_program.setdefault(mol_of_record.get(rid, ""), program_of_record[rid])
+    negative: dict[str, str] = {}
+    for item in deps["diff"].get("reg_events", []):
+        rid = item["record_id"]
+        action = str((deps["normalize"]["to"].get(rid) or {}).get("fields", {}).get("action") or "")
+        if action not in ("refusal", "withdrawal"):
+            continue
+        program = program_of_record.get(rid) or mol_program.get(resolve_payload.get("mol_id_reg", {}).get(rid, ""), "")
+        if program and program not in negative:
+            negative[program] = action
+    for change in deps["diff"].get("changed", []):
+        if change.get("kind") != "trial":
+            continue
+        status = change.get("fields", {}).get("status") or {}
+        new_status = str(status.get("b") or "").lower()
+        if new_status not in ("terminated", "withdrawn"):
+            continue
+        program = program_of_record.get(change["record_id"], "")
+        if program and program not in negative:
+            negative[program] = new_status
     for program in sorted(demands):
         demand = DemandResult.model_validate(demands[program]["scenarios"]["base"])
         revenues = {
@@ -301,6 +327,7 @@ def step_decide(deps: dict[str, Any], ctx: StepContext) -> str:
             company_profile=profile,
             price_per_pack_base=price_base,
             prescribing_share_base=share_base,
+            reg_event_negative=negative.get(program),
         )
         decision = decide(inp, rules)
         decisions[program] = json.loads(decision.model_dump_json())
@@ -308,6 +335,7 @@ def step_decide(deps: dict[str, Any], ctx: StepContext) -> str:
         {
             "decisions": dict(sorted(decisions.items())),
             "program_keys": dict(sorted(Counter(resolve_payload["program_key"].values()).items())),
+            "negatives": dict(sorted(negative.items())),  # C4: какой негатив у какой программы
             "stage": "real",
         }
     )
@@ -323,6 +351,8 @@ def step_diff(deps: dict[str, Any], _ctx: StepContext) -> str:
     ingest = deps["ingest"]
 
     def to_mapped(side: dict[str, Any]) -> MappedSnapshot:
+        # C5-канарейка: статусы источников — ИЗ артефакта ingest (манифест снимка),
+        # не «все ok»: недоступный источник обязан дойти до выпуска/досье
         manifest = SnapshotManifest.model_validate(
             {
                 "schema_version": "2.0",
@@ -334,18 +364,23 @@ def step_diff(deps: dict[str, Any], _ctx: StepContext) -> str:
                         "source_id": source,
                         "coverage_from": None,
                         "coverage_to": None,
-                        "status": "ok",
-                        "record_count": len(side["records"]),
+                        "status": "unavailable" if source in side["unavailable_sources"] else "ok",
+                        "record_count": 0 if source in side["unavailable_sources"] else len(side["records"]),
                         "file_sha256": "0" * 64,
                         "how_obtained": "артефакт ingest прогона",
                         "tool_version": "pipeline",
                     }
-                    for source in sorted({payload["source_id"] for payload in side["records"].values()})
+                    for source in sorted(
+                        {payload["source_id"] for payload in side["records"].values()}
+                        | set(side["unavailable_sources"])
+                    )
                 ],
                 "backfilled": False,
             }
         )
-        return MappedSnapshot(manifest=manifest, mapped=dict(side["records"]))
+        return MappedSnapshot(
+            manifest=manifest, mapped=dict(side["records"]), unavailable_sources=list(side["unavailable_sources"])
+        )
 
     diff = diff_mapped(to_mapped(ingest["from"]), to_mapped(ingest["to"]))
     return canonical_json(diff.to_payload())

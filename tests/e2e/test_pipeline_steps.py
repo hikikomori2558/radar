@@ -77,6 +77,7 @@ def test_decide_uses_resolve_and_calc(ctx: StepContext) -> None:
     cohort = json.loads(STEPS["cohort"]({"resolve": resolve, "normalize": normalize}, ctx))
     evidence = json.loads(STEPS["evidence"]({"cohort": cohort, "normalize": normalize, "resolve": resolve}, ctx))
     competitors = json.loads(STEPS["competitors"]({"cohort": cohort, "normalize": normalize, "resolve": resolve}, ctx))
+    diff = json.loads(STEPS["diff"]({"ingest": ingest}, ctx))
 
     decide = json.loads(
         STEPS["decide"](
@@ -86,6 +87,8 @@ def test_decide_uses_resolve_and_calc(ctx: StepContext) -> None:
                 "evidence": evidence,
                 "cohort": cohort,
                 "competitors": competitors,
+                "diff": diff,
+                "normalize": normalize,
             },
             ctx,
         )
@@ -111,12 +114,21 @@ def test_stub_steps_are_explicit(ctx: StepContext) -> None:
     calc = json.loads(STEPS["calc"]({"cohort": cohort}, ctx))
     evidence = json.loads(STEPS["evidence"]({"cohort": cohort, "normalize": normalize, "resolve": resolve}, ctx))
     competitors = json.loads(STEPS["competitors"]({"cohort": cohort, "normalize": normalize, "resolve": resolve}, ctx))
+    diff = json.loads(STEPS["diff"]({"ingest": ingest}, ctx))
     decide = json.loads(
         STEPS["decide"](
-            {"calc": calc, "resolve": resolve, "evidence": evidence, "cohort": cohort, "competitors": competitors}, ctx
+            {
+                "calc": calc,
+                "resolve": resolve,
+                "evidence": evidence,
+                "cohort": cohort,
+                "competitors": competitors,
+                "diff": diff,
+                "normalize": normalize,
+            },
+            ctx,
         )
     )
-    diff = json.loads(STEPS["diff"]({"ingest": ingest}, ctx))
     issue = json.loads(
         STEPS["issue"]({"diff": diff, "decide": decide, "resolve": resolve, "normalize": normalize}, ctx)
     )
@@ -132,7 +144,7 @@ def test_stub_steps_are_explicit(ctx: StepContext) -> None:
                 "evidence": evidence,
                 "competitors": competitors,
                 "calc": calc,
-                "enrich": enrich,
+                "enrich": {"stage": "real", "programs": {}},
             },
             ctx,
         )
