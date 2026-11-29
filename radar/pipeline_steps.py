@@ -118,6 +118,7 @@ def step_resolve(deps: dict[str, Any], ctx: StepContext) -> str:
         "unresolved": res.unresolved,
         "share_unresolved": round(len(res.unresolved) / trials_total, 4),
         "mol_labels": res.mol_labels,
+        "mol_id_reg": res.mol_id_reg,
         "trial_key_history": res.trial_key_history,
         "review_queue": [{"a": i.a, "b": i.b, "reason": i.reason} for i in res.review_queue],
         "edges": [{"a": e.a, "b": e.b, "rule_id": e.rule_id} for e in res.edges],

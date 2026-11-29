@@ -18,6 +18,7 @@ from radar.ingest.loader import MappedSnapshot
 TRACKED_FIELDS = (
     "phase",
     "status",
+    "action",  # F2.8: смена статуса reg-события (submission → approval) — событие
     "status_reason",
     "enrollment",
     "sponsor",
