@@ -16,6 +16,7 @@ from contracts.calc import DemandResult
 from contracts.dossier import ComputedFactsBlock, Dossier
 from contracts.enums import RecommendationAction
 
+from radar.format import format_money, format_share
 from radar.issue.grounding import assert_grounded
 from radar.provenance.atomic import atomic_write_text
 
@@ -48,16 +49,20 @@ def _grounding_facts(dossier: Dossier, demand: DemandResult) -> list[str]:
         "3",
         "4",
         "5",  # нумерация разделов
-        # решение (F5.15): три выручки, пороги, год, конкуренты, break-even
-        str(int(facts.revenue_pessimistic)),
-        str(int(facts.revenue_base)),
-        str(int(facts.revenue_optimistic)),
-        *(str(int(v)) for v in facts.thresholds.values()),
-        *(str(int(facts.break_even_price)) if facts.break_even_price else []),
-        *(str(facts.break_even_share) if facts.break_even_share else []),
-        *(str(facts.break_even_launch_year) if facts.break_even_launch_year else []),
-        *(str(facts.competitor_count) if facts.competitor_count is not None else []),
-        *(str(facts.launch_year) if facts.launch_year else []),
+        # решение (F5.15): три выручки, пороги, год, конкуренты, break-even.
+        # W0-c: факты форматируются ТЕМИ ЖЕ функциями, что и текст решателя
+        # (П7: «28 800 000» в тексте ↔ format_money в фактах)
+        format_money(facts.revenue_pessimistic),
+        format_money(facts.revenue_base),
+        format_money(facts.revenue_optimistic),
+        *(format_money(v) for v in facts.thresholds.values()),
+        # НЕТ `*(str if cond else [])`: звёздочка по СТРОКЕ даёт ПОСИМВОЛЬНЫЙ
+        # разбив («13 889» → '1','3',' ','8'…) — только списки!
+        *([format_money(facts.break_even_price)] if facts.break_even_price else []),
+        *([format_share(facts.break_even_share)] if facts.break_even_share else []),
+        *([str(facts.break_even_launch_year)] if facts.break_even_launch_year else []),
+        *([str(facts.competitor_count)] if facts.competitor_count is not None else []),
+        *([str(facts.launch_year)] if facts.launch_year else []),
         # строки-числа из текстов основания/пересмотра/риска (F5.15 — числа разрешены)
         *[
             token
@@ -68,6 +73,14 @@ def _grounding_facts(dossier: Dossier, demand: DemandResult) -> list[str]:
         ],
         # когорта: known значения полей (числа в строках-статусах отсутствуют, но ECOG может быть числом)
         *(str(v) for v in (dossier.cohort.ecog.value or set()) if dossier.cohort.ecog.status is not None),
+        # regimen (W0-c): схема — тоже источник чисел текста (дозы «200 мг»)
+        *[
+            token
+            for token in f"{dossier.regimen.administration} {' '.join(dossier.regimen.comparator_regimens)}".split()
+            if any(ch.isdigit() for ch in token)
+        ],
+        # trial_keys рендерятся в разделе 3 — их хэш-цифры тоже «текст» (П7)
+        *list(dossier.evidence.trial_keys),
         # численности листьев алгебры (F6.5), если рендерится
     ]
     # COMPUTED-факты (W7-2): блок рендерит те же строки, что кладёт в whitelist —
@@ -77,6 +90,37 @@ def _grounding_facts(dossier: Dossier, demand: DemandResult) -> list[str]:
             numbers.extend((fact["key"], fact["value"], fact["unit"], fact["method"]))
             numbers.extend((block.plugin_name, block.plugin_version, fact["tool_version"]))
     return numbers
+
+
+def _cohort_lines(cohort: Any) -> list[str]:
+    """Биомаркеры/анамнез когорты — только KNOWN поля; всё unknown — честный пробел."""
+    lines: list[str] = []
+    biomarkers = {
+        key: field_.value
+        for key, field_ in (cohort.biomarkers or {}).items()
+        if field_.status is not None and field_.value is not None
+    }
+    if biomarkers:
+        lines.append("Биомаркеры: " + "; ".join(f"{key}={value}" for key, value in sorted(biomarkers.items())) + ".")
+    prior = cohort.prior_therapy
+    if prior.status is not None and prior.value:
+        lines.append("Предшествующая терапия: " + ", ".join(str(v) for v in prior.value) + ".")
+    if cohort.line_of_therapy.status is not None and cohort.line_of_therapy.value:
+        lines.append(f"Линия терапии: {cohort.line_of_therapy.value}.")
+    if not lines:
+        lines.append("Детали когорты (биомаркеры/анамнез) не распознаны — см. JSON (поля Field со статусами).")
+    return lines
+
+
+def _regimen_lines(regimen: Any) -> list[str]:
+    """Схема применения — реальный факт или честный TODO_HUMAN, не стаб."""
+    if regimen.administration:
+        comparators = ", ".join(regimen.comparator_regimens) if regimen.comparator_regimens else ""
+        line = f"Схема: {regimen.administration}."
+        if comparators:
+            line += f" Сравнение: {comparators}."
+        return [line]
+    return ["Схема не определена — нужен источник (инструкция/протокол, TODO_HUMAN)."]
 
 
 def _computed_lines(blocks: list[ComputedFactsBlock]) -> list[str]:
@@ -113,15 +157,19 @@ def render_markdown(dossier: Dossier, demand: DemandResult) -> str:
         f"> {DISCLAIMER}",
         "",
         "## 1. Когорта пациентов",
-        f"Состояние болезни: {ds_text}. Биомаркеры и анамнез — см. JSON (поля Field со статусами).",
+        f"Состояние болезни: {ds_text}.",
+        # W0-c (D-04): биомаркеры/анамнез — из полей Field, не стаб «см. JSON»
+        *_cohort_lines(dossier.cohort),
         "Разметка когорты — правила и авторская разметка команды, НЕ клиническая валидация (ADR про rule-only когорт).",
         "",
         "## 2. Препарат и схема",
-        "Как применяют в этой когорте и с какой альтернативой сравнивают — раздел regimen JSON.",
+        *_regimen_lines(dossier.regimen),
         "",
         "## 3. Клинические доказательства",
         f"Сопоставимость: {dossier.evidence.comparable}.",
+        f"Грейд: {dossier.evidence.grade or 'не определён'} — {dossier.evidence.grade_basis or 'оснований нет'}.",
         *(f"- {r}" for r in dossier.evidence.comparability_reasons),
+        *(f"- исследование: {k}" for k in dossier.evidence.trial_keys),
         "",
         "## 4. Годовая потребность РФ",
         "",

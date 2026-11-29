@@ -3,21 +3,149 @@
 from __future__ import annotations
 
 import json
+import re
 import tempfile as _tempfile
 from decimal import Decimal
 from pathlib import Path
 
 import pytest
+from contracts.base import Field, FieldStatus
+from contracts.calc import DemandResult
+from contracts.cohort import Cohort
 from contracts.decision import ActionJustification, Decision, DecisionFacts
-from contracts.enums import RecommendationAction
+from contracts.dossier import (
+    CompetitorMap,
+    Dossier,
+    EvidenceBlock,
+    Gap,
+    MarketPotential,
+    ProductHypothesis,
+    Regimen,
+    SourceGap,
+)
+from contracts.entities import RightsRecord
+from contracts.enums import RecommendationAction, Region
 from radar.ingest.diff import SnapshotDiff
 from radar.ingest.fixtures import snapshot_b as _snap_b
 from radar.ingest.loader import write_snapshot as _ws
 from radar.issue.builder import build_issue
+from radar.issue.dossier import render_markdown
 from radar.issue.grounding import assert_grounded, ground_numbers
 from radar.issue.selection import load_selection
 from radar.pipeline_steps import STEPS as _STEPS
 from radar.pipeline_steps import StepContext
+
+from tests.conftest import make_provenance
+
+
+def _sized_dossier() -> Dossier:
+    """Полное досье с реальными regimen/грейдом/биомаркерами (для тестов рендера)."""
+    demand = DemandResult.model_validate(
+        {
+            "cohort_key": "c1",
+            "scenario": "base",
+            "view": "cohort",
+            "eligible": 1000,
+            "access_share": "0.6",
+            "prescribing_share": "0.2",
+            "treated": 120,
+            "patient_months": "720",
+            "packs": "720",
+            "net_price_per_pack": "40000",
+            "revenue": "28800000",
+            "assumption_keys": ["price_per_pack"],
+            "launch_year": 2028,
+            "horizon_start": 2028,
+            "horizon_end": 2030,
+            "revenue_by_year": {"2028": "28800000", "2029": "28800000", "2030": "28800000"},
+            "revenue_horizon_total": "86400000",
+        }
+    )
+    decision = _decision("p-1", RecommendationAction.WATCH)
+    [make_provenance()]
+    cohort = Cohort.model_validate(
+        {
+            "cohort_key": "c-1",
+            "tumor": "C61",
+            "histology": {"status": "unknown"},
+            "disease_state": {
+                "status": "known",
+                "value": "mcrpc",
+                "provenance": [json.loads(make_provenance().model_dump_json())],
+            },
+            "metastasis": {"status": "unknown"},
+            "hormone_sensitivity": {"status": "unknown"},
+            "line_of_therapy": {
+                "status": "known",
+                "value": "2L",
+                "provenance": [json.loads(make_provenance().model_dump_json())],
+            },
+            "prior_therapy": {"status": "unknown"},
+            "prior_response": {"status": "unknown"},
+            "progression_event": {"status": "unknown"},
+            "biomarkers": {
+                "brca1_2": {
+                    "status": "known",
+                    "value": "required_positive",
+                    "provenance": [json.loads(make_provenance().model_dump_json())],
+                }
+            },
+            "ecog": {"status": "unknown"},
+        }
+    )
+    return Dossier(
+        dossier_id="p-1",
+        molecule="ZX-1042",
+        as_of="2026-10-31",
+        cohort=cohort,
+        regimen=Regimen(
+            molecule="mol-zx1042", administration="200 мг раз в сутки", comparator_regimens=["плацебо"], provenance=[]
+        ),
+        evidence=EvidenceBlock(
+            trial_keys=["t-abc"],
+            comparable="partial",
+            comparability_reasons=["разный дизайн"],
+            grade="A",
+            grade_basis="рандомизированное двойное слепое",
+            source_refs=[],
+        ),
+        competitors=CompetitorMap(
+            cohort_key="c-1",
+            line_of_therapy="2L",
+            rf_registered=[],
+            rf_data_available=False,
+            world_programs=[],
+            guidelines=[],
+            source_refs=[],
+            gaps=[],
+        ),
+        market_potential=MarketPotential(
+            rf_difference_vs_available="данных нет — TODO_HUMAN",
+            patent_protection="неизвестно",
+            world_market="данных нет — TODO_HUMAN",
+            rf_market="данных нет — TODO_HUMAN",
+            source_ids=[],
+        ),
+        rights=RightsRecord(
+            molecule="mol-zx1042",
+            status=Field(status=FieldStatus.UNKNOWN),
+            holder=Field(status=FieldStatus.UNKNOWN),
+            territory=Field(status=FieldStatus.UNKNOWN),
+            rospatent_numbers=Field(status=FieldStatus.UNKNOWN),
+            eapv_numbers=Field(status=FieldStatus.UNKNOWN),
+            expiry_date=Field(status=FieldStatus.UNKNOWN),
+            provenance=[],
+        ),
+        ru_demand=demand,
+        decision=decision,
+        product_hypothesis=ProductHypothesis(
+            statement="старт", next_step="шаг", revisit_condition="пересмотр", source_ids=[]
+        ),
+        gaps=[Gap(what="нет данных", affects="когорта", how_to_close="источник")],
+        contradictions=[],
+        unavailable=[SourceGap(source_id="nmpa", region=Region.RU, status="unavailable", note="нет")],
+        assumption_keys=["price_per_pack"],
+    )
 
 
 def _diff() -> SnapshotDiff:
@@ -183,3 +311,22 @@ def test_grounding_rejects_ungrounded_numbers() -> None:
     bad_text = ok_text + " Срок запуска: 2031 год."
     with pytest.raises(ValueError, match="неграндированные"):
         assert_grounded(bad_text, facts)
+
+
+def test_markdown_sections_render_real_facts() -> None:
+    """D-04 (MECHANISM_PLAN §W0-c): разделы 1–3 НЕ стабы — regimen/грейд рендерятся."""
+    dossier = _sized_dossier()
+    text = render_markdown(dossier, dossier.ru_demand)
+    assert "см. JSON" not in text
+    assert "раздел regimen JSON" not in text
+    assert "Схема: 200 мг раз в сутки" in text and "Сравнение: плацебо" in text
+    assert "Грейд: A" in text
+    assert "Биомаркеры: brca1_2=" in text
+
+
+def test_basis_has_no_decimal_noise() -> None:
+    """D-04: Decimal-шум («28800000.0», «1536000.000…») запрещён в текстах решателя."""
+    dossier = _sized_dossier()
+    text = render_markdown(dossier, dossier.ru_demand)
+    assert not re.search(r"\d+\.\d{3,}", text), "хвосты Decimal в тексте"
+    assert not re.search(r"\d+\.0\b", text), ".0-хвост в тексте"

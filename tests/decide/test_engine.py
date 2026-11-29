@@ -107,7 +107,7 @@ def test_develop_with_strong_evidence() -> None:
     assert d.includes_launch_year
     # F5.15: числа в основании; F5.16: revisit с числами решателя
     assert "2028" in d.primary_basis
-    for revenue in ("14400000", "28800000", "57600000"):  # pess/base/opt
+    for revenue in ("14 400 000", "28 800 000", "57 600 000"):  # pess/base/opt (формат денег W0-c)
         assert revenue in d.primary_basis
     assert d.facts.break_even_price is not None and "пересмотр" in d.revisit_condition
 
@@ -146,7 +146,7 @@ def test_rights_unknown_caps_action_at_watch() -> None:
     assert d.action is RecommendationAction.WATCH
     assert "R-rights-unknown" in d.triggered_rule_ids
     assert "2028" in d.primary_basis  # год не потерян
-    assert "28800000" in d.primary_basis  # выручка не потеряна
+    assert "28 800 000" in d.primary_basis  # выручка не потеряна (формат денег W0-c)
     assert d.includes_rights_limits
 
 

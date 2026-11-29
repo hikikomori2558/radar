@@ -17,6 +17,7 @@ from contracts.entities import RightsStatus
 from contracts.enums import Comparable, RecommendationAction
 
 from radar.decide.output import build_justification
+from radar.format import format_money, format_share
 
 SIGNED_SCENARIOS = ("pessimistic", "base", "optimistic")
 STRONG_GRADES = ("A", "B")
@@ -191,13 +192,18 @@ def _match_action(rules: dict[str, Any], pred: _Predicates) -> tuple[Recommendat
 
 
 def _thresholds_text(inp: DecisionInput, rules: dict[str, Any], buf: _Basis) -> None:
-    """Числа порогов в основании ВСЕГДА — и при unknown-правах тоже (дефект 3 аудита)."""
+    """Числа порогов в основании ВСЕГДА — и при unknown-правах тоже (дефект 3 аудита).
+
+    W0-c (D-04): формат — format_money/format_count, без Decimal-шума; те же
+    функции в _grounding_facts досье (П7: факт и текст совпадают).
+    """
     demand = inp.demand
     if not demand.not_defined:
         # F5.15: три значения выручки — числа основания (приёмка F5-C)
         buf.basis.append(
-            f"выручка по исходу: пессимистичный {inp.scenario_revenues['pessimistic']}, "
-            f"базовый {inp.scenario_revenues['base']}, оптимистичный {inp.scenario_revenues['optimistic']} ₽"
+            f"выручка по исходу: пессимистичный {format_money(inp.scenario_revenues['pessimistic'])}, "
+            f"базовый {format_money(inp.scenario_revenues['base'])}, "
+            f"оптимистичный {format_money(inp.scenario_revenues['optimistic'])} ₽"
         )
     revenue_floor = Decimal(str(rules["rules"]["revenue_watch_floor"]["value"]))
     treated_floor = int(rules["rules"]["treated_watch_floor"]["value"])
@@ -205,12 +211,14 @@ def _thresholds_text(inp: DecisionInput, rules: dict[str, Any], buf: _Basis) -> 
     if floors == "met":
         buf.triggered.extend(["R-revenue-watch-floor", "R-treated-watch-floor"])
         buf.basis.append(
-            f"пороги пройдены: выручка {demand.revenue} ≥ {revenue_floor}, когорта {demand.treated} ≥ {treated_floor}"
+            f"пороги пройдены: выручка {format_money(demand.revenue)} ≥ {format_money(revenue_floor)}, "
+            f"когорта {demand.treated} ≥ {treated_floor}"
         )
     elif floors == "below":
         buf.triggered.append("R-below-floors")
         buf.basis.append(
-            f"ниже порогов: выручка {demand.revenue} < {revenue_floor} или когорта {demand.treated} < {treated_floor}"
+            f"ниже порогов: выручка {format_money(demand.revenue)} < {format_money(revenue_floor)} "
+            f"или когорта {demand.treated} < {treated_floor}"
         )
     else:
         buf.basis.append("входы расчёта не определены (not_defined) — пороги не оцениваются")
@@ -234,13 +242,13 @@ def _priority_block(inp: DecisionInput, buf: _Basis) -> RecommendationAction | N
 
 
 def _revisit_lines(facts: DecisionFacts, buf: _Basis) -> None:
-    """Конкретные числа пересмотра из решателя (F5.16)."""
+    """Конкретные числа пересмотра из решателя (F5.16); W0-c: формат без Decimal-шума."""
     if facts.break_even_price is None and facts.break_even_share is None and facts.break_even_launch_year is None:
         buf.revisit.append("пересмотр при росте когорты/цены или появлении данных (recalc)")
         return
-    parts = [f"цена ≥ {facts.break_even_price} ₽"] if facts.break_even_price else []
+    parts = [f"цена ≥ {format_money(facts.break_even_price)} ₽"] if facts.break_even_price else []
     if facts.break_even_share:
-        parts.append(f"доля назначений ≥ {facts.break_even_share}")
+        parts.append(f"доля назначений ≥ {format_share(facts.break_even_share)}")
     launch = facts.break_even_launch_year
     tail = f", либо запуск не позже {launch}" if launch else ""
     head = "пересмотр: порог достигается при " if parts else f"пересмотр: запуск не позже {launch or '—'}"
