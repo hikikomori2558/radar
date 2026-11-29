@@ -36,6 +36,7 @@ from radar.provenance.manifest import RunManifest, config_hash_for, count_manual
 
 PIPELINE_STEPS = [
     "ingest",
+    "diff",
     "normalize",
     "resolve",
     "cohort",
@@ -336,17 +337,18 @@ def run_pipeline(
     }
     run = _execute_steps(ctx, source_inputs, step_config, code_version, out)
 
-    decision = run.outputs["decide"]["decision"]
-    decisions = {str(decision["program_key"]): decision}
-    chain.append(
-        ChainRecordType.DECISION,
-        {
-            "program_key": decision["program_key"],
-            "action": decision["action"],
-            "basis": decision["primary_basis"],
-            "rules": decision["triggered_rule_ids"],
-        },
-    )
+    # W4-1: решение на КАЖДУЮ программу-кандидата
+    decisions = {str(pk): dec for pk, dec in sorted(run.outputs["decide"]["decisions"].items())}
+    for pk, dec in decisions.items():
+        chain.append(
+            ChainRecordType.DECISION,
+            {
+                "program_key": pk,
+                "action": dec["action"],
+                "basis": dec["primary_basis"],
+                "rules": dec["triggered_rule_ids"],
+            },
+        )
 
     stub_steps = sorted(step for step, payload in run.outputs.items() if payload.get("stage") == "stub")
     run_inputs = dict(source_inputs)

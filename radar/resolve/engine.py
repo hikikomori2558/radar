@@ -60,6 +60,7 @@ class ResolutionResult:
     conflict_pairs: list[tuple[str, str, str]] = field(default_factory=list)  # ID-пары с расхождением → S3
     trial_key_history: list[dict[str, str]] = field(default_factory=list)  # F6.4: alias → canonical
     unresolved: list[dict[str, str]] = field(default_factory=list)  # F6.2: записи без молекулы
+    mol_labels: dict[str, str] = field(default_factory=dict)  # mol_id → первое имя интервенции
 
 
 REGISTRY_PRIORITY = ("ctgov", "jrct", "jprn", "cde", "chictr")
@@ -238,6 +239,11 @@ def resolve(  # noqa: PLR0912, PLR0915 — один проход правил; �
 
     # F6.2: записи без молекулы — НЕ программы; unresolved с причиной + покрытие
     unresolved: list[dict[str, str]] = []
+    mol_labels: dict[str, str] = {}
+    for r in trial_ids:
+        for name in _molecule_names(records[r]):
+            mol = mol_identity(name, index)
+            mol_labels.setdefault(mol, str(name))
     program_key: dict[str, str] = {}
     for rid in trial_ids:
         if rid not in mol_id:
@@ -272,6 +278,7 @@ def resolve(  # noqa: PLR0912, PLR0915 — один проход правил; �
         conflict_pairs=conflict_pairs,
         trial_key_history=sorted(trial_key_history, key=lambda h: (h["alias"], h["record_id"])),
         unresolved=sorted(unresolved, key=lambda u: u["record_id"]),
+        mol_labels=dict(sorted(mol_labels.items())),
     )
 
 
