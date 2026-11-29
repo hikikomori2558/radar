@@ -27,6 +27,96 @@ def _suspicious(m: MetricRecord) -> str | None:
 
 
 @dataclass
+class CanaryRow:
+    """Строка canary-таблицы отчёта (FIX F9.5): канарейка → тест → статус."""
+
+    canary_id: str  # C1..C10
+    what: str
+    test: str  # селектор pytest
+    level: str  # pipeline | eval  (через run_pipeline или канарейка эвала)
+    mutation: str | None = None  # mutation_id в реестре scripts/mutate.py
+
+    def render(self) -> str:
+        mut = f" · мутация `{self.mutation}`" if self.mutation else ""
+        return f"| {self.canary_id} | {self.what} | {self.level} | `{self.test}`{mut} |"
+
+
+# FIX F9.5: канарейки C1–C10 (issue #59) — таблица идёт в каждый отчёт;
+# статус «зелёная» — факт CI (make test), здесь — ЧТО и ГДЕ проверяется.
+CANARY_TABLE: list[CanaryRow] = [
+    CanaryRow(
+        "C1",
+        "идентичный дубль — программы/demand не меняются",
+        "tests/canary/test_canaries_full.py::test_c1_duplicate_does_not_inflate",
+        "pipeline",
+        "c1-merge",
+    ),
+    CanaryRow(
+        "C2",
+        "вложенная когорта не растит итог",
+        "tests/canary/test_canaries_full.py::test_c2_nested_cohort_no_growth",
+        "pipeline",
+        "c2-duplicate-cohort",
+    ),
+    CanaryRow(
+        "C3",
+        "будущее не протекает (шаги ниже ingest идентичны)",
+        "tests/canary/test_canaries_full.py::test_c3_future_ingest_does_not_change_hashes",
+        "pipeline",
+        "c3-future-filter",
+    ),
+    CanaryRow(
+        "C4",
+        "негатив → deprioritize + R-negative-outcome",
+        "tests/canary/test_canaries_full.py::test_c4_negative_outcome_deprioritizes",
+        "pipeline",
+        "c4-negative",
+    ),
+    CanaryRow(
+        "C5",
+        "недоступный источник виден в выпуске и досье",
+        "tests/canary/test_canaries_full.py::test_c5_unavailable_source_visible",
+        "pipeline",
+        "c5-unavailable",
+    ),
+    CanaryRow(
+        "C6",
+        "плацебо: шумовые метки дают baseline",
+        "tests/canary/test_c6_placebo.py::test_c6_placebo_noise_yields_no_known",
+        "eval",
+    ),
+    CanaryRow(
+        "C7",
+        "смена цены → ровно calc-ветка",
+        "tests/canary/test_canaries_full.py::test_c7_price_change_recomputes_exactly_calc_branch",
+        "pipeline",
+        "c7-price-branch",
+    ),
+    CanaryRow(
+        "C8",
+        "новая I-фаза попадает в раздел «I фаза»",
+        "tests/canary/test_c8_new_phase1.py::test_c8_new_phase1_lands_in_section",
+        "pipeline",
+        "f2-classifier",
+    ),
+    CanaryRow(
+        "C9",
+        "безымянные записи — unresolved, не программы",
+        "tests/canary/test_canaries_full.py::test_c9_unnamed_records_do_not_inflate_programs",
+        "pipeline",
+        "c9-unresolved",
+    ),
+    CanaryRow(
+        "C10",
+        "год запуска меняет horizon_total и действие",
+        "tests/canary/test_canaries_full.py::test_c10_launch_year_changes_horizon_and_action",
+        "pipeline",
+        "c10-launch-year",
+    ),
+]
+
+
+@dataclass
 class EvalReport:
     records: list[MetricRecord]
     gates: list[GateVerdictRecord]
@@ -51,6 +141,12 @@ class EvalReport:
             lines.append("")
             lines.append("## ⚠ Подозрительные метрики (П8)")
             lines.extend(f"- {s}" for s in self.suspicious)
+        lines.append("")
+        lines.append("## Канарейки C1–C10 (МП §12, issue #59)")
+        lines.append("")
+        lines.append("| id | что проверяет | уровень | тест · мутация |")
+        lines.append("|---|---|---|---|")
+        lines.extend(row.render() for row in CANARY_TABLE)
         lines.append("")
         lines.append("## Что делает система при FAIL")
         lines.extend(f"- {fp}" for fp in self.fail_paths)

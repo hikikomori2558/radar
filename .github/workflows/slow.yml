@@ -1,0 +1,30 @@
+name: slow
+
+# Мутационная проверка + трассировка (FIX F9.2/F9.4): НЕ на каждый PR —
+# ~30–40 минут (каждая мутация = RED + GREEN прогоны). По расписанию и вручную;
+# красный job = «мутация не ловится тестом» или битая трассировка матрицы.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 4 * * 1" # понедельник 04:00 UTC
+
+permissions:
+  contents: read
+
+jobs:
+  mutations-and-traceability:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - name: Sync environment
+        run: uv sync --frozen --all-groups --extra enrich
+      - name: Traceability check (F9.4: ✅ строка обязана указывать на существующий тест)
+        run: uv run --no-sync python scripts/check_traceability.py
+      - name: Mutations — каждая обязана валить ≥1 тест (RED) и зеленеть после отката
+        run: uv run --no-sync python scripts/mutate.py --all --max-wave 7
