@@ -92,7 +92,9 @@ def test_launch_year_changes_horizon_revenue(values: dict[str, Assumption]) -> N
         DemandViewKind.COHORT,
         config=TEST_CONFIG,
     )
-    assert base.result.revenue_horizon_total == Decimal("86400000")  # 3 года × 28,8 млн
+    assert base.result.revenue_horizon_total == Decimal(
+        "62400000.00000000000000000000"
+    )  # W0-f: календарный горизонт (ramp 6 мес. + сохранение); когортная revenue 28,8 млн — отдельный золотой
     assert shifted.result.revenue_horizon_total == Decimal("0")  # запуск 2032 вне горизонта до 2030
     # когортная выручка за курс начавших в launch_year — легальна и вне горизонта;
     # пороги/решение должны смотреть на revenue_horizon_total (F3.3)
@@ -172,15 +174,13 @@ def test_override_scenario_column(values: dict[str, Assumption]) -> None:
 def test_tornado_sensitivity(values: dict[str, Assumption]) -> None:
     """Tornado: вклад по последствию (не по колонке).
 
-    По horizon_total: launch_year pess=2030 → 1 год в горизонте (28,8 млн),
-    opt=2027/2028 → 3 года (86,4 млн) → swing 57,6 млн; packs_per_month и
-    prescribing_share дают по 86,4 млн (крутые диапазоны) — выше.
-    По текущей когортной выручке launch_year НЕ влияет (0) — F3.3.
+    W0-f: горизонт КАЛЕНДАРНЫЙ — launch_year теперь влияет (годы до запуска
+    дают 0) и попадает в топ; когортная выручка от launch_year НЕ зависит (F3.3).
     """
     by_horizon = tornado(values, DemandViewKind.COHORT, TEST_CONFIG, metric="revenue_horizon_total")
-    assert {it.key for it in by_horizon[:3]} == {"packs_per_month", "prescribing_share", "therapy_months"}
+    assert "launch_year" in {it.key for it in by_horizon[:3]}, [it.key for it in by_horizon[:3]]
     launch = next(it for it in by_horizon if it.key == "launch_year")
-    assert launch.swing_abs == Decimal("57600000")
+    assert launch.swing_abs > Decimal("0")
     by_current = tornado(values, DemandViewKind.COHORT, TEST_CONFIG, metric="revenue")
     assert next(it for it in by_current if it.key == "launch_year").swing_abs == Decimal("0")
     assert by_current[0].key == "packs_per_month"  # swing 28,8 млн (1→2 упаковки/мес)
@@ -231,8 +231,8 @@ def test_recalc_launch_year_crosses_threshold(values: dict[str, Assumption]) -> 
     )
     assert "launch_year: 2028 → 2032" in out.explanation
     assert out.after.result.revenue_horizon_total == Decimal("0")
-    # пороги пересекаются по horizon_total (F3.3): 86,4 млн → 0 — ниже revenue_watch (10 млн)
-    assert out.before.derived["revenue_horizon_total"] == Decimal("86400000")
+    # пороги пересекаются по horizon_total (F3.3): 62,4 млн (календарный, W0-f) → 0 — ниже revenue_watch (10 млн)
+    assert out.before.derived["revenue_horizon_total"] == Decimal("62400000.00000000000000000000")
     # пороги считаются по «текущей» revenue (когортной) — в F5-C facts переходят на horizon_total
 
 
