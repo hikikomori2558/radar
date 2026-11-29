@@ -186,15 +186,42 @@ def _imported_project_modules(step_name: str) -> list[str]:
     return sorted(modules)
 
 
-def step_code_hash(step_name: str, extra_module_files: dict[str, bytes] | None = None) -> str:
-    """Хэш кода шага: исходник функции + файлы импортируемых ею модулей (F7.2).
+def _same_file_helpers(step_name: str) -> bytes:
+    """Исходники top-level функций ТОГО ЖЕ файла, кроме всех функций-шагов.
 
-    extra_module_files — подмена содержимого модулей для тестов (правка модуля
-    шага обязана менять хэш и инвалидовать шаг + потомков).
+    step_code_hash хэширует исходник функции шага; но шаг делегирует helpers
+    того же модуля (_dossier_for_program, _cohort_payload_for, …) — их правка
+    тоже обязана инвалидовать шаг, иначе тёплый кэш отдаёт устаревший результат.
+    """
+    module = inspect.getmodule(STEPS[step_name])
+    assert module is not None
+    source = inspect.getsource(module)
+    tree = ast.parse(source)
+    step_names = {fn.__name__ for fn in STEPS.values()}
+    chunks = [
+        chunk
+        for node in tree.body
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        and node.name not in step_names
+        and (chunk := ast.get_source_segment(source, node)) is not None
+    ]
+    return "\n".join(sorted(chunks)).encode("utf-8")
+
+
+def step_code_hash(step_name: str, extra_module_files: dict[str, bytes] | None = None) -> str:
+    """Хэш кода шага: исходник функции + helpers того же файла + импортируемые модули (F7.2).
+
+    extra_module_files — подмена содержимого для тестов: ключ «module» — файл
+    импортируемого модуля, ключ «helpers:<module>» — блок helper'ов собственного
+    модуля шага. Правка того или другого обязана менять хэш (шаг + потомки).
     """
     digest = hashlib.sha256()
     digest.update(f"step:{step_name}\n".encode())
     digest.update(textwrap.dedent(inspect.getsource(STEPS[step_name])).encode())
+    digest.update(b"helpers\0")
+    step_module = STEPS[step_name].__module__
+    injected_helpers = (extra_module_files or {}).get(f"helpers:{step_module}")
+    digest.update(injected_helpers if injected_helpers is not None else _same_file_helpers(step_name))
     for module in _imported_project_modules(step_name):
         injected = (extra_module_files or {}).get(module)
         if injected is not None:

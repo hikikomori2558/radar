@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from contracts.calc import DemandResult
-from contracts.dossier import Dossier
+from contracts.dossier import ComputedFactsBlock, Dossier
 from contracts.enums import RecommendationAction
 
 from radar.issue.grounding import assert_grounded
@@ -70,7 +70,33 @@ def _grounding_facts(dossier: Dossier, demand: DemandResult) -> list[str]:
         *(str(v) for v in (dossier.cohort.ecog.value or set()) if dossier.cohort.ecog.status is not None),
         # численности листьев алгебры (F6.5), если рендерится
     ]
+    # COMPUTED-факты (W7-2): блок рендерит те же строки, что кладёт в whitelist —
+    # ключ/значение/единица/метод/имя и версия плагина (в них бывают цифры)
+    for block in dossier.computed_facts:
+        for fact in block.facts:
+            numbers.extend((fact["key"], fact["value"], fact["unit"], fact["method"]))
+            numbers.extend((block.plugin_name, block.plugin_version, fact["tool_version"]))
     return numbers
+
+
+def _computed_lines(blocks: list[ComputedFactsBlock]) -> list[str]:
+    """Строки блока COMPUTED — те же выражения кладутся в whitelist grounding'а (П7).
+
+    Блоки смешивать нельзя: у факта может быть несколько плагинов — каждый со
+    своим блоком; отсутствие фактов — явная причина, не тишина (МП §8).
+    """
+    if not blocks:
+        return ["COMPUTED-факты недоступны: enricher-плагины не дали данных для этой программы."]
+    lines: list[str] = []
+    for block in blocks:
+        lines.append(f"### Плагин {block.plugin_name} {block.plugin_version}")
+        lines.extend(
+            f"- {fact['key']}: {fact['value']}"
+            + (f" {fact['unit']}" if fact["unit"] else "")
+            + f" — {fact['method']} [{block.plugin_name} {fact['tool_version']}]"
+            for fact in block.facts
+        )
+    return lines
 
 
 def render_markdown(dossier: Dossier, demand: DemandResult) -> str:
@@ -110,6 +136,11 @@ def render_markdown(dossier: Dossier, demand: DemandResult) -> str:
         f"Основание: {dossier.decision.primary_basis}.",
         f"Риск: {dossier.decision.primary_risk}.",
         f"Условие пересмотра: {dossier.decision.revisit_condition}.",
+        "",
+        "## Возможности компании / технологическая осуществимость (COMPUTED)",
+        "> COMPUTED-факты поставлены внешним модулем (плагином), это НЕ клиническое доказательство",
+        "> и НЕ расчёт радара; на решение рекомендации они не влияют.",
+        *_computed_lines(dossier.computed_facts),
         "",
         "## Пробелы и противоречия",
         *(f"- пробел: {g.what} (влияет на: {g.affects})" for g in dossier.gaps),

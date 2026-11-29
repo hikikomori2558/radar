@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections import Counter
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -84,6 +85,9 @@ def run(
         typer.echo(f"  {step}: {artifact_hash[:12]}{mark}")
     for program_key, decision in res.decisions.items():
         typer.echo(f"решение {program_key}: {decision['action']} — {decision['primary_basis']}")
+    statuses = Counter(res.enrich_status.values())
+    summary = ", ".join(f"{name}: {count}" for name, count in sorted(statuses.items()))
+    typer.echo(f"COMPUTED-факты (плагины): {summary or 'программ нет'}")
     if res.stub_steps:
         typer.echo(f"не реализовано (честно): {', '.join(res.stub_steps)} — Волны 2–4")
     typer.echo(f"артефакты прогона: {res.out_dir}")
@@ -102,6 +106,44 @@ def fixtures_build(
     write_snapshot(target / SNAPSHOT_A, *snapshot_a())
     write_snapshot(target / SNAPSHOT_B, *snapshot_b())
     typer.echo(f"снимки: {target}/{SNAPSHOT_A}, {target}/{SNAPSHOT_B}")
+
+
+@app.command()
+def demo() -> None:
+    """Демонстрация без сети (F1.2): фикстуры → снапшот знаний → полный прогон → досье."""
+    from radar.ingest.fixtures import SNAPSHOT_A, SNAPSHOT_B, snapshot_a, snapshot_b
+    from radar.ingest.loader import write_snapshot
+    from radar.pipeline import PipelineError, run_pipeline
+
+    snap_dir = data_dir() / "fixtures" / "snapshots"
+    write_snapshot(snap_dir / SNAPSHOT_A, *snapshot_a())
+    write_snapshot(snap_dir / SNAPSHOT_B, *snapshot_b())
+    typer.echo(f"снимки-фикстуры: {snap_dir}")
+    knowledge = data_dir() / "artifacts" / "oncocore-snapshot-v1.json"
+    if not knowledge.exists():  # ADR-0012: эмиттер oncocore офлайн (stdlib)
+        emitter = source_root() / "oncocore" / "scripts" / "make_snapshot.py"
+        if emitter.exists():
+            import subprocess
+            import sys
+
+            knowledge.parent.mkdir(parents=True, exist_ok=True)
+            subprocess.run(  # noqa: S603
+                [sys.executable, str(emitter), "--now", f"{SNAPSHOT_B}T00:00:00+00:00", "--out", str(knowledge)],
+                check=False,
+                capture_output=True,
+                text=True,
+            )
+    typer.echo(f"снапшот знаний: {knowledge}{' (есть)' if knowledge.exists() else ' (нет — rule-only)'}")
+    try:
+        res = run_pipeline(SNAPSHOT_A, SNAPSHOT_B, run_id="demo", reference_dir=data_dir() / "fixtures" / "reference")
+    except PipelineError as e:
+        typer.echo(f"ошибка: {e}", err=True)
+        raise typer.Exit(code=1) from e
+    typer.echo(f"прогон: {res.out_dir} (шаги: {len(res.artifacts)}, заглушек: {len(res.stub_steps)})")
+    statuses = Counter(res.enrich_status.values())
+    summary = ", ".join(f"{name}: {count}" for name, count in sorted(statuses.items()))
+    typer.echo(f"COMPUTED-факты (плагины): {summary or 'программ нет'}")
+    typer.echo("пересчёт: uv run radar recalc --run demo price_per_pack=50000")
 
 
 @app.command()

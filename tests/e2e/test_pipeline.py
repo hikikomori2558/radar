@@ -6,6 +6,7 @@ run_pipeline — не внутренности с самодельными вх�
 
 from __future__ import annotations
 
+import inspect
 import json
 from pathlib import Path
 
@@ -256,6 +257,34 @@ def test_step_code_hash_distinguishes_steps() -> None:
     assert all(len(h) == 64 for h in hashes.values())
     # повторный вызов детерминирован
     assert step_code_hash("decide") == hashes["decide"]
+
+
+def test_step_code_hash_covers_same_file_helpers() -> None:
+    """W7-2: правка helper того же файла (_dossier_for_program) инвалидирует шаг досье.
+
+    Регрессия: step_code_hash хэшировал только исходник функции шага и импорты —
+    правка helper не меняла ключ кэша, тёплый кэш отдавал устаревшее досье.
+    """
+    import radar.pipeline_steps as steps_module
+    from radar.pipeline import step_code_hash
+
+    original = inspect.getsource(steps_module)
+    # содержательная правка helper: меняется текст, который попадает в досье
+    patched = original.replace(
+        'administration="схема — из инструкции/протокола (TODO_HUMAN)"',
+        'administration="схема — из инструкции/протокола (TODO_HUMAN!)"',
+        1,
+    )
+    assert patched != original
+    helpers = f"helpers:{steps_module.__name__}"
+    before = step_code_hash("dossier")
+    after = step_code_hash("dossier", extra_module_files={helpers: patched.encode("utf-8")})
+    assert after != before
+    # helpers — общий блок модуля: та же правка консервативно инвалидирует и соседний
+    # шаг модуля (ложный кэш-хит невозможен), повторный вызов детерминирован
+    assert step_code_hash("ingest", extra_module_files={helpers: patched.encode("utf-8")}) == step_code_hash(
+        "ingest", extra_module_files={helpers: patched.encode("utf-8")}
+    )
 
 
 def test_control_point_one_candidate_through_pipeline(snapshots: Path, tmp_path: Path) -> None:

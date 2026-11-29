@@ -717,6 +717,7 @@ def _dossier_for_program(
         CompetitorMap as CompetitorMapContract,
     )
     from contracts.dossier import (
+        ComputedFactsBlock,
         Conflict,
         Dossier,
         EvidenceBlock,
@@ -732,6 +733,10 @@ def _dossier_for_program(
     decision = deps["decide"]["decisions"].get(pk)
     if decision is None:
         return None
+    # COMPUTED-факты программы (W7-2): блоки из артефакта enrich — уже списком,
+    # пустые у программ без фактов (статус причины — в артефакте enrich)
+    enrich_program = deps["enrich"]["programs"].get(pk, {})
+    computed_blocks = enrich_program.get("blocks", [])
     cohort_payload = deps["cohort"]["cohorts"][pk]
     cohort = Cohort.model_validate(cohort_payload["cohort"])
     demand = DemandResult.model_validate(deps["calc"]["demands"][pk]["scenarios"]["base"])
@@ -815,6 +820,7 @@ def _dossier_for_program(
             for gap in unavailable
         ],
         assumption_keys=list(deps["calc"]["demands"][pk]["scenarios"]["base"].get("assumption_keys", [])),
+        computed_facts=[ComputedFactsBlock.model_validate(block) for block in computed_blocks],
     )
     _ = ctx
     return dossier_obj, demand
