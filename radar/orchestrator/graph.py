@@ -58,6 +58,12 @@ STEPS: dict[str, StepSpec] = {
         input_classes=frozenset({"snapshots"}),
         note="S2: entity resolution, rule-only",
     ),
+    "enrich": StepSpec(
+        deps=("resolve",),  # НЕ вход decide: плагин не меняет решение (МП §8)
+        requires=("cpu",),
+        input_classes=frozenset({"reference", "knowledge_snapshot", "plugins"}),
+        note="S15: COMPUTED-факты enricher-плагинов (мишени из справочника, снапшот знаний)",
+    ),
     "cohort": StepSpec(
         deps=("resolve", "normalize"),
         requires=("cpu",),
@@ -95,7 +101,7 @@ STEPS: dict[str, StepSpec] = {
         note="S9: выпуск — классификация событий, отбор 3–5 (F2)",
     ),
     "dossier": StepSpec(
-        deps=("decide", "issue", "diff", "resolve", "normalize", "cohort", "evidence", "competitors", "calc"),
+        deps=("decide", "issue", "diff", "resolve", "normalize", "cohort", "evidence", "competitors", "calc", "enrich"),
         requires=("cpu",),
         input_classes=frozenset({"assumptions", "reference", "config:issue_selection.yml"}),
         note="S10: досье top-кандидатов (W4-3) — все артефакты программы + справочники",

@@ -1,8 +1,8 @@
-name,kind,mol_id
-zx-1042,code,mol-zx1042
-zexenol,brand,mol-zx1042
-enzalutamide,inn,mol-zx1042
-zx-1043,code,mol-zx1043
-zx-1044,code,mol-zx1044
-zx-1046,code,mol-zx1046
-zx-1040,code,mol-zx1040
+name,kind,mol_id,targets
+zx-1042,code,mol-zx1042,AR
+zexenol,brand,mol-zx1042,
+enzalutamide,inn,mol-zx1042,
+zx-1043,code,mol-zx1043,ATM
+zx-1044,code,mol-zx1044,
+zx-1046,code,mol-zx1046,PIK3CA
+zx-1040,code,mol-zx1040,

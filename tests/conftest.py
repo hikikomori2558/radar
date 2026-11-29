@@ -35,6 +35,7 @@ def isolated_state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     root.mkdir()
     (root / "pyproject.toml").write_text("", encoding="utf-8")
     monkeypatch.setenv("RADAR_HOME", str(root))
+    monkeypatch.delenv("ONCOCORE_SNAPSHOT_PATH", raising=False)  # снапшот знаний — только явный вход (W7-1)
 
 
 def known_field(value: object) -> Field[object]:

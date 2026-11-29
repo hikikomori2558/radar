@@ -30,6 +30,7 @@ from radar.orchestrator.cache import ArtifactRef, cache_key, load_artifact, stor
 from radar.orchestrator.dag import DEPS, topological_order
 from radar.paths import data_dir, run_dir, source_root
 from radar.pipeline_steps import STEPS, StepContext
+from radar.plugins.loader import knowledge_snapshot_digest, plugins_digest
 from radar.provenance.atomic import atomic_write_json, atomic_write_text
 from radar.provenance.chain import HashChain, canonical_json, sha256_hex
 from radar.provenance.manifest import RunManifest, config_hash_for, count_manual_edits, document_hashes, git_sha
@@ -39,6 +40,7 @@ PIPELINE_STEPS = [
     "diff",
     "normalize",
     "resolve",
+    "enrich",
     "cohort",
     "evidence",
     "competitors",
@@ -63,6 +65,7 @@ class RunResult:
     chain_tip: str
     out_dir: str
     step_outputs: dict[str, dict[str, Any]] = field(default_factory=dict)
+    enrich_status: dict[str, str] = field(default_factory=dict)  # program_key → статус COMPUTED-фактов (W7-1)
 
 
 class PipelineError(RuntimeError):
@@ -145,6 +148,10 @@ def _step_config_hashes(assumptions: Path, rules: Path, ref_dir: Path, lexicon: 
         "assumptions": _hash_path(assumptions),
         "reference": _reference_hash(ref_dir),
         "lexicon": _hash_path(lexicon),
+        # W7-1 (ADR-0014): снапшот знаний и состав плагинов — входы шага enrich;
+        # их смена пересчитывает только enrich → dossier (семантика C7)
+        "knowledge_snapshot": knowledge_snapshot_digest(),
+        "plugins": plugins_digest(),
     }
     hashes: dict[str, str] = {}
     for step, step_spec in STEPS.items():
@@ -415,6 +422,7 @@ def run_pipeline(
         },
     )
 
+    enrich_status = {pk: entry["status"] for pk, entry in sorted(run.outputs["enrich"]["programs"].items())}
     result_payload = {
         "run_id": rid,
         "snapshot_ids": snapshot_ids,
@@ -424,13 +432,14 @@ def run_pipeline(
         "stub_steps": stub_steps,
         "chain_tip": chain.tip(),
         "decisions": decisions,
+        "enrich_status": enrich_status,
     }
     atomic_write_text(out / "run_result.json", canonical_json(result_payload))
 
     return RunResult(
         run_id=rid,
         issue=run.outputs["issue"]["issue"],
-        dossiers=run.outputs["dossier"]["dossiers"],  # Волна 4 наполнит; сейчас — честно пусто
+        dossiers=run.outputs["dossier"]["dossiers"],
         decisions=decisions,
         artifacts=run.artifacts,
         stub_steps=stub_steps,
@@ -438,4 +447,5 @@ def run_pipeline(
         chain_tip=chain.tip(),
         out_dir=str(out),
         step_outputs=run.outputs,
+        enrich_status=enrich_status,
     )

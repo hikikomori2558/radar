@@ -38,3 +38,17 @@ def test_every_step_has_input_classes() -> None:
     assert "config:decide_rules.yml" in STEPS["decide"].input_classes
     assert "reference" in STEPS["competitors"].input_classes
     assert "lexicon" in STEPS["cohort"].input_classes
+
+
+def test_enrich_is_not_an_input_of_decide() -> None:
+    """W7-1 (МП §8): enrich стоит после resolve и НЕ входит в deps decide — решение не трогает."""
+    from radar.orchestrator.graph import STEPS, invalidation_set
+
+    assert STEPS["enrich"].deps == ("resolve",)
+    assert "enrich" not in STEPS["decide"].deps
+    assert "enrich" in STEPS["dossier"].deps
+    assert STEPS["enrich"].input_classes == frozenset({"reference", "knowledge_snapshot", "plugins"})
+    # ADR-0012: пересборка снапшота / смена плагинов → только enrichment-ветка (C7)
+    assert invalidation_set("knowledge_snapshot") == {"enrich", "dossier"}
+    assert invalidation_set("plugins") == {"enrich", "dossier"}
+    assert invalidation_set("assumptions") == {"calc", "decide", "issue", "dossier"}
