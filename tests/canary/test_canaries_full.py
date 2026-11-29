@@ -54,8 +54,8 @@ def _with_dup_record(snapshot_b_records: list) -> list:
 
 
 def test_c1_duplicate_does_not_inflate(tmp_path: Path) -> None:
-    """C1 «ИДЕНТИЧНЫЙ ДУБЛЬ»: копия исследования в другом реестре — программы,
-    сигналы и demand НЕ меняются (П6)."""
+    """C1 «ИДЕНТИЧНЫЙ ДУБЛЬ»: копия исследования в другом реестре — то же ЧИСЛО
+    независимых исследований (trial_key), те же решения/demand (П6)."""
     records_b = snapshot_b()[1]
     base = _run(_write(tmp_path / "b", records_b), tmp_path / "run-base", "c1-base", reference_dir=REFERENCE)
     dup_root = tmp_path / "dup"
@@ -63,14 +63,17 @@ def test_c1_duplicate_does_not_inflate(tmp_path: Path) -> None:
     manifest_b, _ = snapshot_b()
     write_snapshot(dup_root / SNAPSHOT_B, manifest_b, _with_dup_record(records_b))
     with_dup = _run(dup_root, tmp_path / "run-dup", "c1-dup", reference_dir=REFERENCE)
-    # состав программ и решений идентичен (новая запись — в существующую программу)
-    base_programs = set(base.step_outputs["resolve"]["program_key"].values())
-    dup_programs = set(with_dup.step_outputs["resolve"]["program_key"].values())
-    assert base_programs == dup_programs
+    # ER-уровень: дубль обязан слиться в тот же trial_key (must-link вторичного ID)
+    base_keys = set(base.step_outputs["resolve"]["trial_key"].values())
+    dup_keys = set(with_dup.step_outputs["resolve"]["trial_key"].values())
+    assert len(dup_keys) == len(base_keys), "дубль исследования раздул число независимых"
+    t1c = with_dup.step_outputs["resolve"]["trial_key"]["T1c"]
+    assert with_dup.step_outputs["resolve"]["trial_key"]["T1a"] == t1c
+    # программы/решения/demand не меняются (новая запись — в существующую программу)
     assert set(base.decisions) == set(with_dup.decisions)
-    # demand и решение программы ZX-1042 не изменились
-    pk = next(p for p in base_programs if "ZX-1042" in p or p == "p-6d66c02154d2306f")
-    assert base.decisions[pk]["action"] == with_dup.decisions[pk]["action"]
+    for pk in base.decisions:
+        assert base.decisions[pk]["action"] == with_dup.decisions[pk]["action"]
+    pk = next(iter(sorted(base.decisions)))
     assert (
         base.step_outputs["calc"]["demands"][pk]["scenarios"]["base"]["revenue"]
         == with_dup.step_outputs["calc"]["demands"][pk]["scenarios"]["base"]["revenue"]
