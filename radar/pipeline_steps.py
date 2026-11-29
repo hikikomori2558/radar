@@ -134,6 +134,89 @@ def step_resolve(deps: dict[str, Any], ctx: StepContext) -> str:
     return canonical_json(payload)
 
 
+def step_enrich(deps: dict[str, Any], ctx: StepContext) -> str:
+    """S15 (W7-1, МП §8): COMPUTED-факты enricher-плагинов по программам resolve.
+
+    Шаг ЧИСТЫЙ и стоит ПОСЛЕ resolve, не являясь входом decide: плагин не может
+    изменить решение (структурно + тест). Статусы честные — нет снапшота знаний,
+    нет мишеней в справочнике, плагин не применим или упал: всё видно в артефакте,
+    пайплайн не валится (упавший плагин → unavailable).
+    """
+    from radar.plugins.loader import (
+        KNOWLEDGE_SNAPSHOT_RELPATH,
+        EnrichTarget,
+        NoOpEnricher,
+        broken_plugins_report,
+        knowledge_snapshot_digest,
+        knowledge_snapshot_path,
+        load_enrichers,
+        run_enrichers,
+        to_computed_blocks,
+    )
+    from radar.resolve.molecules import MoleculeIndex
+
+    resolve_payload = deps["resolve"]
+    snapshot_path = knowledge_snapshot_path()
+    snapshot_status = "ok" if snapshot_path.is_file() else "missing"
+    # путь передаётся ЯВНО: плагин не ищет снапшот по текущему каталогу
+    enrichers = load_enrichers(init={"snapshot_path": snapshot_path})
+    plugins = [enricher for enricher in enrichers if not isinstance(enricher, NoOpEnricher)]
+    targets_of = MoleculeIndex.load(ctx.reference_dir).targets_of
+    labels = resolve_payload.get("mol_labels", {})
+    mol_of_program: dict[str, str] = {}  # mol_id программы — детерминированно (первый rid в сортировке)
+    for rid in sorted(resolve_payload["program_key"]):
+        mol_of_program.setdefault(resolve_payload["program_key"][rid], resolve_payload["mol_id"].get(rid, ""))
+
+    programs: dict[str, Any] = {}
+    for pk in sorted(mol_of_program):
+        mol_id = mol_of_program[pk]
+        targets = targets_of(mol_id)
+        entry: dict[str, Any] = {
+            "mol_id": mol_id,
+            "molecule": labels.get(mol_id, mol_id),
+            "targets": targets,
+            "status": "",
+            "errors": [],
+            "blocks": [],
+            "facts_known": 0,
+            "facts_unavailable": 0,
+        }
+        if snapshot_status != "ok":
+            entry["status"] = "no_snapshot"
+        elif not targets:
+            entry["status"] = "no_targets"
+        elif not plugins:
+            entry["status"] = "no_plugins"
+        else:
+            results = run_enrichers(EnrichTarget(mol_id, tuple(targets)), enrichers=plugins)
+            entry["errors"] = [f"{res.plugin_name}: {res.error}" for res in results if res.error]
+            facts = [fact for res in results for fact in res.facts]
+            entry["facts_known"] = sum(1 for fact in facts if fact.value is not None)
+            entry["facts_unavailable"] = sum(1 for fact in facts if fact.value is None)
+            entry["blocks"] = [block.model_dump() for block in to_computed_blocks(results)]
+            if all(res.status != "ok" for res in results):  # results непусто: plugins непустой
+                entry["status"] = "unavailable"
+            elif not entry["facts_known"]:
+                entry["status"] = "not_applicable"
+            else:
+                entry["status"] = "ok"
+        programs[pk] = entry
+
+    return canonical_json(
+        {
+            "stage": "real",
+            "snapshot": {
+                "path": KNOWLEDGE_SNAPSHOT_RELPATH,
+                "sha256": knowledge_snapshot_digest(),
+                "status": snapshot_status,
+            },
+            "plugins": [{"name": enricher.name, "version": enricher.version} for enricher in plugins],
+            "broken_plugins": broken_plugins_report(),
+            "programs": programs,
+        }
+    )
+
+
 def step_calc(deps: dict[str, Any], ctx: StepContext) -> str:
     """S7 (W4-1): расчёт по трём сценариям для КАЖДОЙ программы (F3.8/F2.4)."""
     from contracts.calc import DemandViewKind, ScenarioKind
@@ -742,6 +825,7 @@ STEPS: dict[str, Any] = {
     "diff": step_diff,
     "normalize": step_normalize,
     "resolve": step_resolve,
+    "enrich": step_enrich,
     "cohort": step_cohort,
     "evidence": step_evidence,
     "competitors": step_competitors,

@@ -1,7 +1,9 @@
 """Справочник молекул (F6.1): MoleculeIndex — точное совпадение имён интервенций.
 
 data/reference/molecules.csv: name, kind[inn|code|brand|cas|unii|chembl], mol_id
-(+ .meta.yml: source, as_of). Реальный справочник — TODO_HUMAN (открытые источники
+(+ .meta.yml: source, as_of); необязательная колонка targets — гены-мишени через
+«;» (символы, например AR;BRCA1) — вход enricher-плагинов (МП §8).
+Реальный справочник — TODO_HUMAN (открытые источники
 с проверкой лицензий); фикстурный — data/fixtures/reference/molecules.csv.
 
 Правила:
@@ -18,7 +20,7 @@ from __future__ import annotations
 
 import csv
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 EMPTY: dict[str, str] = {}
@@ -33,10 +35,11 @@ def normalize_name(name: str) -> str:
 
 @dataclass
 class MoleculeIndex:
-    """Справочник имён молекул: точное совпадение → канонический mol_id."""
+    """Справочник молекул: точное совпадение имён → mol_id; необязательные мишени-гены."""
 
     names: dict[str, str]  # нормализованное имя → mol_id
     available: bool  # справочник прочитан (нет файла → все имена сами себе identity)
+    targets: dict[str, list[str]] = field(default_factory=dict)  # mol_id → гены-мишени (символы)
 
     @classmethod
     def load(cls, reference_dir: str | Path) -> MoleculeIndex:
@@ -44,17 +47,34 @@ class MoleculeIndex:
         if not path.exists():
             return MoleculeIndex(names=EMPTY, available=False)  # «данных нет» — не выдумываем
         names: dict[str, str] = {}
+        genes: dict[str, set[str]] = {}
         with path.open("r", encoding="utf-8") as fh:
             for row in csv.DictReader(fh):
                 name = normalize_name(row.get("name", ""))
                 mol = str(row.get("mol_id", "")).strip()
-                if name and mol:
-                    names[name] = mol
-        return MoleculeIndex(names=names, available=True)
+                if not (name and mol):
+                    continue
+                names[name] = mol
+                # колонка targets необязательна: нет колонки/значения → «данных нет», не выдумываем
+                genes.setdefault(mol, set()).update(
+                    gene
+                    for gene in (
+                        unicodedata.normalize("NFKC", token).strip().upper()
+                        for token in (row.get("targets") or "").split(";")
+                    )
+                    if gene
+                )
+        return MoleculeIndex(
+            names=names, available=True, targets={mol: sorted(found) for mol, found in genes.items() if found}
+        )
 
     def lookup(self, name: str) -> str | None:
         """Канонический mol_id по имени; None = имя не из справочника."""
         return self.names.get(normalize_name(name))
+
+    def targets_of(self, mol_id: str) -> list[str]:
+        """Гены-мишени молекулы (символы, верхний регистр, сортировка); [] = в справочнике их нет."""
+        return self.targets.get(mol_id, [])
 
 
 def mol_identity(name: str, index: MoleculeIndex) -> str:

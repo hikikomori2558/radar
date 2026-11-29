@@ -106,6 +106,7 @@ def test_stub_steps_are_explicit(ctx: StepContext) -> None:
     ingest = json.loads(STEPS["ingest"]({}, ctx))
     normalize = json.loads(STEPS["normalize"]({"ingest": ingest}, ctx))
     resolve = json.loads(STEPS["resolve"]({"normalize": normalize}, ctx))
+    enrich = json.loads(STEPS["enrich"]({"resolve": resolve}, ctx))
     cohort = json.loads(STEPS["cohort"]({"resolve": resolve, "normalize": normalize}, ctx))
     calc = json.loads(STEPS["calc"]({"cohort": cohort}, ctx))
     evidence = json.loads(STEPS["evidence"]({"cohort": cohort, "normalize": normalize, "resolve": resolve}, ctx))
@@ -131,9 +132,10 @@ def test_stub_steps_are_explicit(ctx: StepContext) -> None:
                 "evidence": evidence,
                 "competitors": competitors,
                 "calc": calc,
+                "enrich": enrich,
             },
             ctx,
         )
     )
-    assert issue["stage"] == "real" and dossier["stage"] == "real"
+    assert issue["stage"] == "real" and dossier["stage"] == "real" and enrich["stage"] == "real"
     assert dossier["dossiers"]

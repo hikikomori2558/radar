@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from pathlib import Path
 
+import pytest
 from contracts.base import Field, FieldStatus
 from contracts.entities import Molecule, NameVariant
 from contracts.plugins import EnrichmentFact
@@ -38,7 +38,7 @@ def test_load_enrichers_always_has_noop() -> None:
     assert "noop" in names
 
 
-def test_failing_plugin_isolated(tmp_path: Path) -> None:
+def test_failing_plugin_isolated(monkeypatch: pytest.MonkeyPatch) -> None:
     """Упавший плагин → status unavailable, пайплайн жив (МП §8)."""
 
     class Exploding:
@@ -51,15 +51,15 @@ def test_failing_plugin_isolated(tmp_path: Path) -> None:
         def enrich(self, mol: Molecule) -> list:
             raise RuntimeError("модель упала")
 
-    loader_module.load_enrichers = lambda: [Exploding()]  # type: ignore[assignment]
+    # подмена только на время теста: пайплайн зовёт load_enrichers с init= (W7-1)
+    monkeypatch.setattr(loader_module, "load_enrichers", lambda: [Exploding()])
     results2 = loader_module.run_enrichers(_mol())
     assert len(results2) == 1
     assert results2[0].status == "unavailable"
     assert results2[0].error is not None
-    del tmp_path
 
 
-def test_computed_blocks_only_when_facts() -> None:
+def test_computed_blocks_only_when_facts(monkeypatch: pytest.MonkeyPatch) -> None:
     class Good:
         name = "good"
         version = "1.0"
@@ -82,7 +82,7 @@ def test_computed_blocks_only_when_facts() -> None:
                 )
             ]
 
-    loader_module.load_enrichers = lambda: [Good()]  # type: ignore[assignment]
+    monkeypatch.setattr(loader_module, "load_enrichers", lambda: [Good()])
     blocks = to_computed_blocks(loader_module.run_enrichers(_mol()))
     assert len(blocks) == 1
     assert blocks[0].facts[0]["key"] == "structure.fold_confidence"
