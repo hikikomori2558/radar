@@ -4,19 +4,19 @@
 
 items:
   # --- W0 ---
-  - {id: D-01,            status: open, pr: "", test: "tests/e2e/test_mechanism_honesty.py::test_missing_cohort_is_not_defined"}
-  - {id: D-02,            status: open, pr: "", test: "tests/e2e/test_mechanism_honesty.py::test_recalc_keeps_reference"}
+  - {id: D-01,            status: red, pr: "w0a-honest-numbers", test: "tests/e2e/test_mechanism_honesty.py::test_missing_cohort_is_not_defined"}
+  - {id: D-02,            status: red, pr: "w0a-honest-numbers", test: "tests/e2e/test_mechanism_honesty.py::test_recalc_keeps_reference"}
   - {id: D-03,            status: open, pr: "", test: "tests/e2e/test_mechanism_honesty.py::test_programs_differ"}
   - {id: D-04,            status: open, pr: "", test: "tests/decide/test_engine.py::test_primary_basis_revenue_has_no_decimal_exponent"}
   - {id: D-05,            status: open, pr: "", test: "tests/calc/test_xlsx.py::test_recalc_uses_discovered_soffice"}
   - {id: D-06,            status: open, pr: "", test: "tests/guards/test_guards.py::test_optional_numpy_import_is_typed"}
   - {id: D-07,            status: open, pr: "", test: "tests/e2e/test_cli.py::test_demo_script_invocations_are_valid"}
-  - {id: D-08,            status: open, pr: "", test: "tests/e2e/test_cli.py::test_recalc_reports_action_change"}
+  - {id: D-08,            status: red, pr: "w0a-honest-numbers", test: "tests/e2e/test_cli.py::test_recalc_reports_action_change"}
   - {id: D-09,            status: open, pr: "", test: "tests/guards/test_guards.py::test_repo_clean_skips_without_git"}
   - {id: D-10,            status: open, pr: "", test: "tests/calc/test_horizon_calendar.py::test_ramp_visible_in_horizon"}
   - {id: D-11,            status: open, pr: "", test: "tests/decide/test_engine.py::test_revisit_coherent_when_floors_met"}
   # --- ADR ---
-  - {id: ADR-0018,        status: open, pr: "", test: "tests/e2e/test_mechanism_honesty.py::test_missing_cohort_is_not_defined"}
+  - {id: ADR-0018,        status: red, pr: "w0a-honest-numbers", test: "tests/e2e/test_mechanism_honesty.py::test_missing_cohort_is_not_defined"}
   - {id: ADR-0015,        status: open, pr: "", test: "tests/mechanism/test_decision_inputs.py::test_unverified_rule_caps_watch"}
   - {id: ADR-0016,        status: open, pr: "", test: "tests/mechanism/test_snapshot_loader.py::test_no_oncocore_backend_import"}
   - {id: ADR-0017,        status: open, pr: "", test: "tests/mechanism/test_snapshot_loader.py::test_v2_rule_index_keeps_match"}

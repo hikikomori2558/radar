@@ -25,7 +25,9 @@ def ctx(tmp_path: Path) -> StepContext:
         from_dir=str(tmp_path / SNAPSHOT_A),
         to_dir=str(tmp_path / SNAPSHOT_B),
         assumptions_path=str(cfg),
-        reference_dir=str(Path("data/reference").resolve()),
+        # фикстурные справочники — часть исходников; пустой data/reference —
+        # спец-случай, проверяется в tests/e2e/test_mechanism_honesty.py
+        reference_dir=str(Path("data/fixtures/reference").resolve()),
         calc_config={
             "horizon_start": 2028,
             "horizon_end": 2030,
@@ -48,9 +50,10 @@ def test_ingest_normalize_resolve_real(ctx: StepContext) -> None:
     resolve = json.loads(STEPS["resolve"]({"normalize": normalize}, ctx))
     assert resolve["stage"] == "real"
     assert resolve["trial_key"] and resolve["program_key"]
-    # F5.13/W3-5: права — dict mol_id → статус (в тесте справочника нет → все unknown)
-    assert set(resolve["rights_status"].values()) == {"unknown"}
-    assert resolve["rights_gaps"][0]["status"] == "missing"
+    assert resolve["reference_status"] == "ok"  # D-02: справочник есть — не молча
+    # F5.13/W3-5: права — dict mol_id → статус (из справочника патентов)
+    assert set(resolve["rights_status"].values()) <= {"known", "unknown", "blocked"}
+    assert resolve["rights_gaps"] == [] or all(g["status"] == "ok" for g in resolve["rights_gaps"])
 
 
 def test_calc_three_scenarios_distinct(ctx: StepContext) -> None:
@@ -60,8 +63,15 @@ def test_calc_three_scenarios_distinct(ctx: StepContext) -> None:
     cohort = json.loads(STEPS["cohort"]({"resolve": resolve, "normalize": normalize}, ctx))
     calc = json.loads(STEPS["calc"]({"cohort": cohort}, ctx))
     assert calc["stage"] == "real"
-    pk = next(iter(sorted(calc["demands"])))
-    calc["demands"][pk]["eligible_source"] == "leaves-upper" or "assumption"
+    # not_defined-программа (нет численности) — честные нули + missing_inputs (ADR-0018)
+    not_defined = [pk for pk, d in calc["demands"].items() if d["scenarios"]["base"]["not_defined"]]
+    for pk in not_defined:
+        assert calc["demands"][pk]["eligible_source"] == "missing"
+        assert set(calc["demands"][pk]["scenarios"]["base"]["missing_inputs"]) == {"eligible"}
+    # для sized-программ сценарии по исходу различны (Decimal, не копии)
+    sized = [pk for pk, d in calc["demands"].items() if not d["scenarios"]["base"]["not_defined"]]
+    assert sized, "когорты из cohort_sizes.csv обязаны считаться"
+    pk = next(iter(sized))
     revenues = {
         name: calc["demands"][pk]["scenarios"][name]["revenue"] for name in ("pessimistic", "base", "optimistic")
     }
@@ -93,7 +103,9 @@ def test_decide_uses_resolve_and_calc(ctx: StepContext) -> None:
             ctx,
         )
     )
-    pk = next(iter(sorted(decide["decisions"])))
+    # сценарии по исходу сравниваем на sized-программе (not_defined — нули, ADR-0018)
+    sized = [pk for pk, d in calc["demands"].items() if not d["scenarios"]["base"]["not_defined"]]
+    pk = next(iter(sized))
     decision = decide["decisions"][pk]
     assert decide["stage"] == "real"
     assert decision["program_key"] in decide["decisions"]

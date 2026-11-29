@@ -105,7 +105,8 @@ def step_resolve(deps: dict[str, Any], ctx: StepContext) -> str:
         )
         for rid, payload in sorted(deps["normalize"]["to"].items())
     }
-    res = resolve(normalized, molecule_index=MoleculeIndex.load(ctx.reference_dir))
+    molecule_index = MoleculeIndex.load(ctx.reference_dir)
+    res = resolve(normalized, molecule_index=molecule_index)
     from radar.evidence.rights import gaps as rights_gaps
     from radar.evidence.rights import load_rights
 
@@ -116,6 +117,8 @@ def step_resolve(deps: dict[str, Any], ctx: StepContext) -> str:
         "clusters": res.clusters,
         "program_key": res.program_key,
         "mol_id": res.mol_id,
+        # D-02: пустой справочник — явный статус, не молчаливые m-хэши
+        "reference_status": "ok" if molecule_index.available else "reference_missing",
         "unresolved": res.unresolved,
         "share_unresolved": round(len(res.unresolved) / trials_total, 4),
         "mol_labels": res.mol_labels,
@@ -231,6 +234,9 @@ def step_calc(deps: dict[str, Any], ctx: StepContext) -> str:
         payload = cohorts[program]
         eligible: int | None = payload["eligible"]
         upper = payload["eligible_source"] == "leaves-upper"
+        # ADR-0018/D-01: численности нет (алгебра: missing) → not_defined, БЕЗ
+        # подстановки учебного eligible из конфига
+        size_missing = eligible is None and payload["eligible_source"] == "missing"
         scenarios: dict[str, Any] = {}
         for scenario in (ScenarioKind.PESSIMISTIC, ScenarioKind.BASE, ScenarioKind.OPTIMISTIC):
             res = compute(
@@ -241,12 +247,13 @@ def step_calc(deps: dict[str, Any], ctx: StepContext) -> str:
                 config=ctx.calc_config,
                 eligible_override=eligible,
                 eligible_is_upper_bound=upper,
+                cohort_size_missing=size_missing,
             )
             scenarios[scenario.value] = json.loads(res.result.model_dump_json())
         demands[program] = {
             "scenarios": scenarios,
             "eligible": eligible,
-            "eligible_source": payload["eligible_source"],
+            "eligible_source": "missing" if size_missing else payload["eligible_source"],
         }
     return canonical_json({"stage": "real", "demands": demands})
 

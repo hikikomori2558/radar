@@ -125,11 +125,20 @@ def render_markdown(dossier: Dossier, demand: DemandResult) -> str:
         "",
         "## 4. Годовая потребность РФ",
         "",
-        f"- Подходящих пациентов: {demand.eligible}.",
-        f"- Получат препарат: {demand.treated}.",
-        f"- Упаковок за год (когортное представление): {int(demand.packs):,}.".replace(",", " "),
-        f"- Достижимая выручка компании: {int(demand.revenue):,} ₽ (сценарий {demand.scenario.value}).".replace(
-            ",", " "
+        *(
+            [
+                "Не определено: нет численности когорты (источник отсутствует) — расчёт невозможен.",
+                "Пороги выручки и когорты НЕ оценивались.",
+            ]
+            if demand.not_defined
+            else [
+                f"- Подходящих пациентов: {demand.eligible}.",
+                f"- Получат препарат: {demand.treated}.",
+                f"- Упаковок за год (когортное представление): {int(demand.packs):,}.".replace(",", " "),
+                f"- Достижимая выручка компании: {int(demand.revenue):,} ₽ (сценарий {demand.scenario.value}).".replace(
+                    ",", " "
+                ),
+            ]
         ),
         "",
         "## 5. Продуктовая гипотеза",
