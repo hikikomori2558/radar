@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-PY = str(PROJECT_ROOT / "venv" / "bin" / "python")
+PY = sys.executable  # интерпретатор текущего окружения (CI создаёт его без oncocore/venv)
 NOW = "2026-11-29T12:00:00+00:00"
 
 
