@@ -24,7 +24,7 @@ jobs:
           enable-cache: true
       - name: Sync environment
         run: uv sync --frozen --all-groups --extra enrich
-      - name: Traceability check (F9.4: ✅ строка обязана указывать на существующий тест)
+      - name: "Traceability check (F9.4): ✅ строка обязана указывать на существующий тест"
         run: uv run --no-sync python scripts/check_traceability.py
-      - name: Mutations — каждая обязана валить ≥1 тест (RED) и зеленеть после отката
+      - name: "Mutations: каждая обязана валить ≥1 тест (RED) и зеленеть после отката"
         run: uv run --no-sync python scripts/mutate.py --all --max-wave 7
