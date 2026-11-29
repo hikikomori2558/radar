@@ -63,6 +63,22 @@ def test_dossier_from_artifact(tmp_path: Path) -> None:
     assert miss.exit_code == 1
 
 
+def test_demo_end_to_end(tmp_path: Path) -> None:
+    """F1.2/W7-2: одна команда — фикстуры, снапшот знаний, полный прогон; без сети."""
+    result = runner.invoke(app, ["demo"])
+    assert result.exit_code == 0, result.output
+    assert "заглушек: 0" in result.output
+    assert "COMPUTED-факты" in result.output
+
+
+def test_run_reports_enrich_status(tmp_path: Path) -> None:
+    """W7-2: run печатает сводку статусов COMPUTED-фактов (без снапшота — no_snapshot)."""
+    a, b = _snapshots(tmp_path)
+    result = runner.invoke(app, ["run", "--from", a, "--to", b, "--out", str(tmp_path / "run")])
+    assert result.exit_code == 0, result.output
+    assert "COMPUTED-факты (плагины): no_snapshot: 10" in result.output
+
+
 def test_recalc_reruns_pipeline(tmp_path: Path) -> None:
     """F1: recalc = полный rerun; меняются calc/decide, не ingest/normalize/resolve."""
     a, b = _snapshots(tmp_path)

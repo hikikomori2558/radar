@@ -125,3 +125,17 @@ def test_render_rejects_number_outside_facts(run: dict[str, Path]) -> None:
     tampered.gaps.append(Gap(what="упомянута дата 2019 года", affects="тест", how_to_close="нет"))
     with pytest.raises(ValueError, match="неграндированные"):
         render_markdown(tampered, demand)
+
+
+def test_computed_block_is_explicit_without_snapshot(run: dict[str, Path]) -> None:
+    """W7-2 (МП §8): блок COMPUTED в каждом досье; без снапшота — явная причина, не тишина."""
+    dossiers = _payload(run["out"], "dossier")["dossiers"]
+    enrich = _payload(run["out"], "enrich")
+    assert enrich["stage"] == "real" and enrich["snapshot"]["status"] == "missing"
+    assert not enrich["plugins"]  # в чистом окружении плагин oncocore-facts не установлен
+    for pk, d in dossiers.items():
+        doc = Dossier.model_validate(d)
+        assert not doc.computed_facts  # снапшота нет — фактов нет, честно
+        base = DemandResult.model_validate(_payload(run["out"], "calc")["demands"][pk]["scenarios"]["base"])
+        assert "COMPUTED" in render_markdown(doc, base) and "недоступны" in render_markdown(doc, base)
+    assert enrich["programs"][pk]["status"] == "no_snapshot"

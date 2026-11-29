@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import inspect
+import json
 from dataclasses import dataclass
 from importlib.metadata import entry_points
 from pathlib import Path
@@ -175,32 +176,30 @@ def run_enrichers(mol: Any, enrichers: list[CandidateEnricher] | None = None) ->
 
 
 def to_computed_blocks(results: list[PluginRunResult]) -> list[ComputedFactsBlock]:
-    """COMPUTED-факты — отдельные блоки досье (не смешиваются с клиническими)."""
-    return [
-        ComputedFactsBlock(
-            facts=[
-                {
-                    "mol_id": f.mol_id,
-                    "key": f.key,
-                    "value": str(f.value),
-                    "unit": str(f.unit) if f.unit else "",
-                    "method": f.method,
-                    "tool_version": f.tool_version,
-                    "kind": f.kind,
-                }
-                for f in res.facts
-            ],
-            plugin_name=res.plugin_name,
-            plugin_version=res.plugin_version,
-        )
-        for res in results
-        if res.status == "ok" and res.facts
-    ]
+    """COMPUTED-факты — отдельные блоки досье (не смешиваются с клиническими).
 
-
-def plugin_cannot_touch_decision(blocks: list[ComputedFactsBlock], decision: Any) -> None:
-    """Явная проверка границы: плагин не изменяет решение (МП §8).
-
-    Функция-инвариант: вызывается в пайплайне ПОСЛЕ decide; факты только поставляются.
+    Не-строковые значения сериализуются JSON (список хотспотов — не Python-repr);
+    факты без значения (unavailable/unknown) в блок не идут — только считаются.
     """
-    del blocks, decision
+    blocks: list[ComputedFactsBlock] = []
+    for res in results:
+        if res.status != "ok":
+            continue
+        facts = [
+            {
+                "mol_id": f.mol_id,
+                "key": f.key,
+                "value": f.value if isinstance(f.value, str) else json.dumps(f.value, ensure_ascii=False),
+                "unit": str(f.unit) if f.unit else "",
+                "method": f.method,
+                "tool_version": f.tool_version,
+                "kind": f.kind,
+            }
+            for f in res.facts
+            if f.value is not None
+        ]
+        if facts:
+            blocks.append(
+                ComputedFactsBlock(facts=facts, plugin_name=res.plugin_name, plugin_version=res.plugin_version)
+            )
+    return blocks
