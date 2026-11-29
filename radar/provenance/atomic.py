@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import os
 import tempfile
+import types
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -18,17 +19,21 @@ try:
 except ImportError:  # pragma: no cover — numpy опционален
     np = None
 
+# D-06: numpy — МОДУЛЬ или None; аннотация держит mypy (assignment к модулю
+# запрещён под strict при установленных типизированных numpy-стабах)
+_numpy_module: types.ModuleType | None = np
+
 
 def _numpy_safe(obj: Any) -> Any:
     """Конвертация numpy-скаляров и спецтипов в нативные (default=float урок)."""
-    if np is not None:
-        if isinstance(obj, np.integer):
+    if _numpy_module is not None:
+        if isinstance(obj, _numpy_module.integer):
             return int(obj)
-        if isinstance(obj, np.floating):
+        if isinstance(obj, _numpy_module.floating):
             return float(obj)
-        if isinstance(obj, np.bool_):
+        if isinstance(obj, _numpy_module.bool_):
             return bool(obj)
-        if isinstance(obj, np.ndarray):
+        if isinstance(obj, _numpy_module.ndarray):
             return obj.tolist()
     if hasattr(obj, "isoformat"):
         return obj.isoformat()
