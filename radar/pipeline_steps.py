@@ -321,12 +321,14 @@ def step_decide(deps: dict[str, Any], ctx: StepContext) -> str:
             {resolve_payload["mol_id"][rid] for rid, pk in resolve_payload["program_key"].items() if pk == program}
         )
         primary_mol = mol_ids[0] if mol_ids else None
+        # W0-g/D-03a: грейд и сопоставимость — СВОЕЙ программы (не глобальные)
+        program_evidence = deps["evidence"]["programs"].get(program, {})
         inp = DecisionInput(
             program_key=program,
             cohort_key=str(cohorts[program]["cohort_key"]),
             demand=demand,
-            evidence_comparable=Comparable(str(deps["evidence"]["comparable"])),
-            evidence_grade=deps["evidence"]["grade"],
+            evidence_comparable=Comparable(str(program_evidence.get("comparable") or "unknown")),
+            evidence_grade=program_evidence.get("grade"),
             rights_status=RightsStatus(str(resolve_payload["rights_status"].get(primary_mol, "unknown"))),
             rights_owner_available=resolve_payload["rights_owner_available"].get(primary_mol),
             scenario_revenues=revenues,
@@ -539,7 +541,11 @@ def _endpoint_type(fields: dict[str, Any]) -> str | None:
 
 def _control_type(fields: dict[str, Any]) -> str | None:
     arms = " ".join(str(label).lower() for label in (fields.get("arm_labels") or []))
-    interventions = " ".join(str(item.get("name", "")).lower() for item in (fields.get("interventions") or []))
+    # interventions: [{name: …}] ИЛИ строки-имена (разные mappings) — не падаем
+    interventions = " ".join(
+        str(item.get("name", "")).lower() if isinstance(item, dict) else str(item).lower()
+        for item in (fields.get("interventions") or [])
+    )
     if "placebo" in arms or "плацебо" in arms or "placebo" in interventions:
         return "placebo"
     arms_count = fields.get("arms_count")
@@ -560,16 +566,19 @@ def _randomized(fields: dict[str, Any]) -> bool | None:
 
 
 def step_evidence(deps: dict[str, Any], ctx: StepContext) -> str:
-    """S5: грейд дизайна основной программы + флаги сопоставимости (F5-A)."""
+    """S5 (W0-g/D-03a): грейд и сопоставимость для КАЖДОЙ программы (D-03).
+
+    Раньше грейд считался только у primary-программы — остальные решения
+    получали evidence_grade=null («конвейер не различает программы»).
+    """
     from radar.evidence.comparator import TrialEvidence, compare, grade_single, load_evidence_rules
 
     rules = load_evidence_rules(ctx.config_path("evidence_rules.yml"))
     cohort_payload = deps["cohort"]
-    cohort = cohort_payload["cohort_doc"]
-    program = cohort_payload["primary_program"]
-    trials = _program_trials(deps["normalize"], deps["resolve"], program)
+    cohorts = cohort_payload["cohorts"]
+    program_key_of = deps["resolve"]["program_key"]
 
-    def to_evidence(rid_payload: tuple[str, dict[str, Any]]) -> TrialEvidence:
+    def to_evidence(rid_payload: tuple[str, dict[str, Any]], cohort: dict[str, Any]) -> TrialEvidence:
         rid, record = rid_payload
         fields = record["fields"]
         biomarkers = {
@@ -586,7 +595,11 @@ def step_evidence(deps: dict[str, Any], ctx: StepContext) -> str:
             endpoint_type=_endpoint_type(fields),
             primary_completion=fields.get("primary_completion_date"),
             n=fields.get("enrollment"),
-            single_arm=(fields.get("arms_count") == 1 if isinstance(fields.get("arms_count"), int) else None),
+            single_arm=(
+                True
+                if str(fields.get("intervention_model") or "").upper() == "SINGLE_GROUP"
+                else (fields.get("arms_count") == 1 if isinstance(fields.get("arms_count"), int) else None)
+            ),
             biomarkers=biomarkers,
             prior_therapy=prior,
             line=line_field.get("value") if line_field.get("status") == "known" else None,
@@ -606,38 +619,70 @@ def step_evidence(deps: dict[str, Any], ctx: StepContext) -> str:
             "line": ev.line,
         }
 
-    primary = to_evidence(max(trials, key=lambda item: (len(str(item[1]["fields"].get("eligibility") or "")), item[0])))
-    grade, grade_basis = grade_single(primary, rules)
-    comparisons = []
-    comparable = "unknown"
-    for item in trials:
-        candidate = to_evidence(item)
-        if candidate.trial_key == primary.trial_key:
+    # грейд + сопоставимость ДЛЯ КАЖДОЙ программы (внутри — как раньше)
+    programs: dict[str, Any] = {}
+    for program in sorted(cohorts):
+        cohort = cohorts[program].get("cohort", {})
+        trials = _program_trials(deps["normalize"], deps["resolve"], program)
+        if not trials:
             continue
-        result = compare(primary, candidate, rules)
-        comparisons.append(
-            {
-                "trial_key": candidate.trial_key,
-                "comparable": result.comparable,
-                "reasons": result.reasons,
-                "blocked": result.blocked,
-            }
+        primary = to_evidence(
+            max(trials, key=lambda item: (len(str(item[1]["fields"].get("eligibility") or "")), item[0])), cohort
         )
-        if result.comparable == "yes":
-            comparable = "yes"
-        elif result.comparable == "partial" and comparable == "unknown":
-            comparable = "partial"
-        elif result.comparable == "no" and comparable == "unknown":
-            comparable = "no"
-    return canonical_json(
-        {
-            "stage": "real",
-            "primary_program": program,
+        grade, grade_basis = grade_single(primary, rules)
+        comparisons: list[dict[str, Any]] = []
+        comparable = "unknown"
+        for item in trials:
+            candidate = to_evidence(item, cohort)
+            if candidate.trial_key == primary.trial_key:
+                continue
+            result = compare(primary, candidate, rules)
+            comparisons.append(
+                {
+                    "trial_key": candidate.trial_key,
+                    "comparable": result.comparable,
+                    "reasons": result.reasons,
+                    "blocked": result.blocked,
+                }
+            )
+            if result.comparable == "yes":
+                comparable = "yes"
+            elif result.comparable == "partial" and comparable == "unknown":
+                comparable = "partial"
+            elif result.comparable == "no" and comparable == "unknown":
+                comparable = "no"
+        programs[program] = {
             "grade": grade,
             "grade_basis": grade_basis,
             "comparable": comparable,
             "primary": evidence_dict(primary),
             "comparisons": comparisons,
+        }
+
+    # primary-программа — legacy-поле (совместимость досье/API)
+    primary_program = cohort_payload["primary_program"]
+    legacy = programs.get(
+        primary_program,
+        {
+            "grade": None,
+            "grade_basis": "дизайн неизвестен",
+            "comparable": "unknown",
+            "primary": None,
+            "comparisons": [],
+        },
+    )
+    return canonical_json(
+        {
+            "stage": "real",
+            "primary_program": primary_program,
+            "grade": legacy["grade"],
+            "grade_basis": legacy["grade_basis"],
+            "comparable": legacy["comparable"],
+            "primary": legacy["primary"],
+            "comparisons": legacy["comparisons"],
+            # W0-g: грейды по программам — решатель читает отсюда
+            "programs": programs,
+            "program_key_of": program_key_of,
         }
     )
 
