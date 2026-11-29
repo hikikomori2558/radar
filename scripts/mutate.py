@@ -129,6 +129,15 @@ MUTATIONS: dict[str, Mutation] = {
             wave=2,
         ),
         Mutation(
+            mutation_id="f2-grounding",
+            issue="П7 (grounding: число текста вне фактов отклоняет рендер досье)",
+            file="radar/issue/grounding.py",
+            old="ok=not ungrounded,",
+            new="ok=True,",
+            test="tests/e2e/test_full_acceptance.py::test_render_rejects_number_outside_facts",
+            wave=4,
+        ),
+        Mutation(
             mutation_id="f6-unstable-key",
             issue="F6.4 (ключ кластера стабилен при росте — по якорю, не по составу)",
             file="radar/resolve/engine.py",

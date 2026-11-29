@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 from radar.cli import app
@@ -48,13 +49,18 @@ def test_run_missing_snapshot_nonzero_exit(tmp_path: Path) -> None:
     assert "снимок не найден" in result.output
 
 
-def test_dossier_stub_is_honest(tmp_path: Path) -> None:
+def test_dossier_from_artifact(tmp_path: Path) -> None:
+    """W4-3: досье из артефакта прогона — JSON+MD рендерятся; чужой pk → код 1."""
     a, b = _snapshots(tmp_path)
     run_dir = tmp_path / "run"
     assert runner.invoke(app, ["run", "--from", a, "--to", b, "--out", str(run_dir)]).exit_code == 0
-    result = runner.invoke(app, ["dossier", "p-any", "--run", str(run_dir)])
-    assert result.exit_code == 1
-    assert "досье ещё не строится" in result.output
+    dossiers = json.loads((run_dir / "steps" / "dossier.json").read_text(encoding="utf-8"))["dossiers"]
+    pk = next(iter(sorted(dossiers)))
+    ok = runner.invoke(app, ["dossier", pk, "--run", str(run_dir)])
+    assert ok.exit_code == 0, ok.output
+    assert "досье:" in ok.output
+    miss = runner.invoke(app, ["dossier", "p-nope", "--run", str(run_dir)])
+    assert miss.exit_code == 1
 
 
 def test_recalc_reruns_pipeline(tmp_path: Path) -> None:

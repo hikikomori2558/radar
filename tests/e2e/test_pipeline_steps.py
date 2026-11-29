@@ -102,7 +102,38 @@ def test_decide_uses_resolve_and_calc(ctx: StepContext) -> None:
 
 
 def test_stub_steps_are_explicit(ctx: StepContext) -> None:
-    """Досье ещё stub (Волна 4); выпуск уже реален."""
-    payload = json.loads(STEPS["dossier"]({}, ctx))
-    assert payload["stage"] == "stub"
-    assert payload["reason"]
+    """W4-3: stub-шагов не осталось — все шаги реальные."""
+    ingest = json.loads(STEPS["ingest"]({}, ctx))
+    normalize = json.loads(STEPS["normalize"]({"ingest": ingest}, ctx))
+    resolve = json.loads(STEPS["resolve"]({"normalize": normalize}, ctx))
+    cohort = json.loads(STEPS["cohort"]({"resolve": resolve, "normalize": normalize}, ctx))
+    calc = json.loads(STEPS["calc"]({"cohort": cohort}, ctx))
+    evidence = json.loads(STEPS["evidence"]({"cohort": cohort, "normalize": normalize, "resolve": resolve}, ctx))
+    competitors = json.loads(STEPS["competitors"]({"cohort": cohort, "normalize": normalize, "resolve": resolve}, ctx))
+    decide = json.loads(
+        STEPS["decide"](
+            {"calc": calc, "resolve": resolve, "evidence": evidence, "cohort": cohort, "competitors": competitors}, ctx
+        )
+    )
+    diff = json.loads(STEPS["diff"]({"ingest": ingest}, ctx))
+    issue = json.loads(
+        STEPS["issue"]({"diff": diff, "decide": decide, "resolve": resolve, "normalize": normalize}, ctx)
+    )
+    dossier = json.loads(
+        STEPS["dossier"](
+            {
+                "decide": decide,
+                "issue": issue,
+                "diff": diff,
+                "resolve": resolve,
+                "normalize": normalize,
+                "cohort": cohort,
+                "evidence": evidence,
+                "competitors": competitors,
+                "calc": calc,
+            },
+            ctx,
+        )
+    )
+    assert issue["stage"] == "real" and dossier["stage"] == "real"
+    assert dossier["dossiers"]

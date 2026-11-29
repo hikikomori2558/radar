@@ -55,7 +55,7 @@ def test_pipeline_runs_all_real_steps(snapshots: Path, chain: HashChain, tmp_pat
         "calc",
         "decide",
     ]
-    assert res.stub_steps == ["dossier"]  # выпуск (F2) реален с W4-2; досье — W4-3
+    assert res.stub_steps == []  # W4-3: досье реально — полный прогон без stub
     assert res.decisions  # решение построено реальными правилами
     assert all(res.artifacts[s] for s in res.artifacts)  # у каждого шага есть хэш артефакта
 
@@ -271,7 +271,7 @@ def test_control_point_one_candidate_through_pipeline(snapshots: Path, tmp_path:
         chain=HashChain(tmp_path / "c.jsonl"),
         run_id="control-1",
     )
-    assert res.stub_steps == ["dossier"]  # выпуск (F2) реален с W4-2; досье — W4-3
+    assert res.stub_steps == []  # W4-3: досье реально — полный прогон без stub
     cohort_payload = res.step_outputs["cohort"]
     assert cohort_payload["stage"] == "real"
     primary = cohort_payload["primary_program"]

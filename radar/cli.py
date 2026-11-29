@@ -192,11 +192,14 @@ def dossier(
         raise typer.Exit(code=1)
     dossier_doc = Dossier.model_validate(payload["dossiers"][program_key])
     calc_payload = _step_payload(run_path, "calc")
-    demand = DemandResult.model_validate(calc_payload["scenarios"]["base"])
+    demand = DemandResult.model_validate(calc_payload["demands"][program_key]["scenarios"]["base"])
     out = run_path / "dossiers"
     atomic_write_json(out / f"{program_key}.json", dossier_doc.model_dump(mode="json"))
     atomic_write_text(out / f"{program_key}.md", render_markdown(dossier_doc, demand))
     typer.echo(f"досье: {out}/{program_key}.md")
+    xlsx = out / f"dossier-{program_key}.xlsx"
+    if xlsx.exists():
+        typer.echo(f"модель XLSX: {xlsx}")
 
 
 @app.command()
