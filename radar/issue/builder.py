@@ -1,29 +1,34 @@
-"""S9 Radar Issue Builder (МП §S9, КС слайды 10, 12): выпуск по diff снимков A→B.
-
-- Разделы: I фаза / II фаза / Регистрация (события КС слайда 10).
-- События, изменившие приоритет, с diff «было → стало».
-- 3–5 кандидатов, если событий достаточно; ИНАЧЕ честно «меньше» (не добивать шумом).
-- Один сигнал = одна ПРОГРАММА (повтор реестра не раздувает; П6).
-- radar_candidates_log: ВСЕ кандидаты с признаками на T пишутся независимо от попадания.
+"""S9 Issue Builder (FIX F2.1–F2.8): разделы по фазам (совмещённые — в обоих),
+типы событий (слайд 10), содержание событий, группировка по программам resolve,
+was из лога предыдущего прогона, лог всех кандидатов, отбор 3–5 по конфигу.
 """
 
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
-from contracts.decision import Decision
 from contracts.enums import RecommendationAction
 
-from radar.ingest.diff import SnapshotDiff
 from radar.provenance.atomic import atomic_write_text, dumps_json
 
 CANDIDATE_LIMIT_MIN = 3
 CANDIDATE_LIMIT_MAX = 5
 
-PHASE1_KINDS = {"phase1_new_protocol", "phase1_recruitment_start", "phase1_first_human_data"}
-PHASE2_KINDS = {"phase2_start_in_target_group", "phase2_interim_results", "phase2_final_results"}
+from radar.issue.events import (  # noqa: F401 — ре-экспорт событий выпуска
+    SECTION_PHASE1,
+    SECTION_PHASE2,
+    SECTION_REG,
+    SECTIONS,
+    STRONG_EVENT_KINDS,
+    classify_section,
+    event_kind_for,
+    load_previous_actions,
+)
+from radar.issue.events import (
+    record_content as _record_content,
+)
 
 
 @dataclass
@@ -31,103 +36,204 @@ class Signal:
     """Один сигнал = одна программа (program_key), даже если записи из двух реестров."""
 
     program_key: str
-    section: str  # "I фаза" | "II фаза" | "Регистрация"
+    section: str
     events: list[dict[str, Any]]
-    priority_change: dict[str, Any] | None = None  # {was, now, reason, rules}
+    priority_change: dict[str, Any] | None = None  # {was, now, lowered, reason, rules}
 
 
 @dataclass
 class RadarIssue:
     from_snapshot: str
     to_snapshot: str
-    sections: dict[str, list[Signal]] = field(default_factory=dict)
+    sections: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
     candidates_count: int = 0
     honest_shortage: bool = False
     unavailable_sources: list[str] = field(default_factory=list)
+    unresolved_signals: list[dict[str, str]] = field(default_factory=list)
+    selected_programs: list[str] = field(default_factory=list)
+    priority_changes: list[dict[str, Any]] = field(default_factory=list)
 
-    def to_json(self) -> str:
-        return dumps_json(self.__dict__)
-
-
-def _priority_changes_from_diff(diff: SnapshotDiff) -> dict[str, list[dict[str, Any]]]:
-    """Группировка изменённых записей по section: статус-переходы и новые результаты."""
-    by_section: dict[str, list[dict[str, Any]]] = {"I фаза": [], "II фаза": [], "Регистрация": []}
-    for change in diff.changed:
-        for fname, va_b in change.changed_fields.items():
-            by_section["II фаза"].append(
-                {"record_id": change.record_id, "field": fname, "was": va_b.get("a"), "now": va_b.get("b")}
-            )
-    for rid in diff.results_appeared:
-        by_section["II фаза"].append({"record_id": rid, "field": "results_posted", "was": None, "now": "опубликован"})
-    for ev in diff.reg_events:
-        by_section["Регистрация"].append({**ev, "event": "reg_event"})
-    return by_section
+    def to_payload(self) -> dict[str, Any]:
+        return {
+            "from_snapshot": self.from_snapshot,
+            "to_snapshot": self.to_snapshot,
+            "sections": {k: [dict(signal) for signal in signals] for k, signals in self.sections.items()},
+            "candidates_count": self.candidates_count,
+            "honest_shortage": self.honest_shortage,
+            "unavailable_sources": sorted(self.unavailable_sources),
+            "unresolved_signals": self.unresolved_signals,
+            "selected_programs": self.selected_programs,
+            "priority_changes": self.priority_changes,
+        }
 
 
-def build_issue(
-    diff: SnapshotDiff,
-    decisions: dict[str, Decision],  # program_key → Decision (после S8)
-    program_of_record: dict[str, str],  # record_id → program_key (из S2)
-    candidates_log_path: str = "data/artifacts/radar_candidates_log.jsonl",
+def build_issue(  # noqa: PLR0912, PLR0915 — проход по типам событий (ветви = правила F2)
+    diff_payload: dict[str, Any],
+    decisions: dict[str, dict[str, Any]],
+    resolve_payload: dict[str, Any],
+    normalize_to: dict[str, Any],
+    *,
+    previous_log_path: str | None = None,
+    log_path: str,
+    selection: dict[str, Any],
 ) -> RadarIssue:
-    """Выпуск радара: события по разделам, сигналы по программам, приоритет был→стало."""
-    by_section = _priority_changes_from_diff(diff)
-    sections: dict[str, list[Signal]] = {}
-    all_programs: set[str] = set()
-    for section, events in by_section.items():
-        programs: dict[str, list[dict[str, Any]]] = {}
-        for event in events:
-            pk = program_of_record.get(str(event.get("record_id")), "unknown-program")
-            programs.setdefault(pk, []).append(event)
-            all_programs.add(pk)
-        sections[section] = [
-            Signal(program_key=pk, section=section, events=evs) for pk, evs in sorted(programs.items())
-        ]
+    """F2.4: выпуск = группировка событий по ПРОГРАММАМ из resolve (не пустые словари)."""
+    program_of_record: dict[str, str] = resolve_payload["program_key"]
+    mol_of_record: dict[str, str] = dict(resolve_payload["mol_id"])
+    # mol_id → program_key (первая запись в сортировке — детерминированно): для reg-событий
+    mol_program: dict[str, str] = {}
+    for rid in sorted(program_of_record):
+        mol_program.setdefault(mol_of_record.get(rid, ""), program_of_record[rid])
+    mol_id_reg: dict[str, str] = dict(resolve_payload.get("mol_id_reg", {}))
+    mol_labels: dict[str, str] = dict(resolve_payload.get("mol_labels", {}))
+    prev_actions = load_previous_actions(previous_log_path)
 
-    # события, изменившие приоритет: у программы есть Decision, и она есть в выпуске
-    for signals in sections.values():
-        for signal in signals:
-            decision = decisions.get(signal.program_key)
-            if decision is not None:
-                signal.priority_change = {
-                    "was": "prior",  # приоритет до среза (из radar_candidates_log Ф0-версии)
-                    "now": decision.action.value,
-                    "reason": decision.primary_basis,
-                    "rules": decision.triggered_rule_ids,
+    issue = RadarIssue(from_snapshot=str(diff_payload["from"]), to_snapshot=str(diff_payload["to"]))
+    issue.unavailable_sources = list(diff_payload.get("unavailable_sources", []))
+    sections: dict[str, list[dict[str, Any]]] = {name: [] for name in SECTIONS}
+    program_events: dict[str, list[dict[str, Any]]] = {}
+    unresolved_signals: list[dict[str, str]] = []
+
+    def program_for(rid: str, mol_id: str | None) -> str | None:
+        if rid in program_of_record:
+            return program_of_record[rid]
+        if mol_id is not None:
+            return mol_program.get(mol_id)  # рег-событие → программа с той же молекулой
+        return None
+
+    def add_event(  # noqa: PLR0917 — параметры события читаются как данные записи
+        rid: str, mol_id: str | None, kind: str, event_kind: str, was: Any, now: Any
+    ) -> None:
+        program = program_for(rid, mol_id)
+        record = normalize_to.get(rid)
+        content = _record_content(record, mol_labels.get(mol_id or ""), mol_id)
+        phase = content["phase"]
+        event = {"event_kind": event_kind, "record_id": rid, "was": was, "now": now, **content}
+        if program is None:
+            unresolved_signals.append({"record_id": rid, "reason": f"программа не определена ({event_kind})"})
+            return
+        program_events.setdefault(program, []).append(event)
+        _ = phase  # фаза события уже в content
+
+    # новые записи trials (F2.2: новый протокол)
+    for item in diff_payload.get("new", []):
+        rid, mol_id = item["record_id"], mol_of_record.get(item["record_id"])
+        phase = (normalize_to.get(rid) or {}).get("fields", {}).get("phase")
+        add_event(
+            rid, mol_id, "trial", event_kind_for("trial", phase, is_new=True, was=None, now=None), None, "новая запись"
+        )
+
+    # изменения по полям (статус-переходы, фазы, enrollment…)
+    for change in diff_payload.get("changed", []):
+        rid = change["record_id"]
+        mol_id = mol_of_record.get(rid)
+        phase = (normalize_to.get(rid) or {}).get("fields", {}).get("phase")
+        for _field_name, values in sorted(change.get("fields", {}).items()):
+            event_kind = event_kind_for(
+                change.get("kind", "trial"), phase, is_new=False, was=values["a"], now=values["b"]
+            )
+            add_event(rid, mol_id, change.get("kind", "trial"), event_kind, values["a"], values["b"])
+
+    # впервые опубликованные результаты (F2.2: промежуточные/итоговые)
+    for rid in diff_payload.get("results_appeared", []):
+        mol_id = mol_of_record.get(rid)
+        add_event(rid, mol_id, "trial", "phase2_interim_results", None, "результаты опубликованы")
+
+    # reg-события: новые и изменившие action (F2.8)
+    for item in diff_payload.get("reg_events", []):
+        rid = item["record_id"]
+        mol_id = mol_id_reg.get(rid)
+        record = normalize_to.get(rid)
+        action = (record or {}).get("fields", {}).get("action")
+        add_event(rid, mol_id, "reg_event", str(action or "reg_event"), None, action)
+
+    # группировка: один сигнал = одна программа; раздел = классификация первого события
+    signals_by_program: dict[str, Signal] = {}
+    for program, events in sorted(program_events.items()):
+        first_kind = events[0]["event_kind"]
+        is_reg = first_kind.startswith(("approval", "refusal", "withdrawal", "submission", "reg_event"))
+        sections_for_event = classify_section("reg_event" if is_reg else "trial", str(events[0]["phase"]))
+        signal = Signal(program_key=program, section=sections_for_event[0], events=events)
+        signals_by_program[program] = signal
+        decision = decisions.get(program)
+        was = prev_actions.get(program)
+        now = decision["action"] if decision else None
+        lowered = bool(was and now and _rank(now) > _rank(was))
+        signal.priority_change = {
+            "was": was,
+            "now": now,
+            "lowered": lowered,
+            "first_snapshot": was is None,
+            "reason": (decision or {}).get("primary_basis"),
+            "rules": (decision or {}).get("triggered_rule_ids", []),
+        }
+        if lowered:
+            issue.priority_changes.append(
+                {"program_key": program, "was": was, "now": now, "reason": signal.priority_change["reason"]}
+            )
+        for section in sections_for_event:
+            entries: list[dict[str, Any]] = sections.setdefault(section, [])
+            entries.append(
+                {
+                    "program_key": signal.program_key,
+                    "section": signal.section,
+                    "events": signal.events,
+                    "priority_change": signal.priority_change,
                 }
+            )
 
-    # ЧЕСТНОЕ число кандидатов: без добивания шумом (КС слайд 12: 3–5, если достаточно)
-    honest_shortage = len(all_programs) < CANDIDATE_LIMIT_MIN
-    _top_programs = sorted(all_programs)[:CANDIDATE_LIMIT_MAX]
+    # F2.7 отбор: score = weights[strong_event|priority_lowered|other], детерминированно
+    weights = selection.get("weights", {})
+    w_strong = int(weights.get("strong_event", 2))
+    w_lowered = int(weights.get("priority_lowered", 3))
+    w_other = int(weights.get("other", 1))
+    ranked = []
+    for program, signal in signals_by_program.items():
+        strong = any(e["event_kind"] in STRONG_EVENT_KINDS for e in signal.events)
+        score = w_strong if strong else w_other
+        if signal.priority_change and signal.priority_change.get("lowered"):
+            score += w_lowered
+        ranked.append((-score, program))
+    ranked.sort()
+    max_candidates = int(selection.get("max_candidates", CANDIDATE_LIMIT_MAX))
+    min_candidates = int(selection.get("min_candidates", CANDIDATE_LIMIT_MIN))
+    selected = [program for _score, program in ranked[:max_candidates]]
 
-    # radar_candidates_log: ВСЕ кандидаты независимо от попадания (МП П4); формат JSONL
-    log_lines = [
-        json.dumps({"program_key": pk, "as_of": diff.to_snapshot, "in_issue": True}, ensure_ascii=False, sort_keys=True)
-        for pk in sorted(all_programs)
-    ]
-    atomic_write_text(candidates_log_path, "\n".join(log_lines) + ("\n" if log_lines else ""))
+    for name in SECTIONS:
+        sections[name] = [entry for entry in sections[name] if entry["program_key"] in selected]
+    issue.sections = sections
+    issue.candidates_count = len(selected)
+    issue.honest_shortage = len(selected) < min_candidates
+    issue.selected_programs = selected
+    issue.unresolved_signals = unresolved_signals
 
-    return RadarIssue(
-        from_snapshot=diff.from_snapshot,
-        to_snapshot=diff.to_snapshot,
-        sections=sections,
-        candidates_count=len(all_programs),
-        honest_shortage=honest_shortage,
-        unavailable_sources=list(diff.unavailable_sources),
-    )
+    # F2.6: лог ВСЕХ кандидатов (rank по score), in_issue — реальное попадание
+    lines = []
+    for rank, (_neg_score, program) in enumerate(sorted(ranked), start=1):
+        decision = decisions.get(program)
+        lines.append(
+            dumps_json(
+                {
+                    "program_key": program,
+                    "as_of": issue.to_snapshot,
+                    "action": (decision or {}).get("action"),
+                    "in_issue": program in selected,
+                    "rank": rank,
+                }
+            )
+        )
+    atomic_write_text(Path(log_path), "\n".join(lines) + ("\n" if lines else ""))
+    return issue
+
+
+def _rank(action: str | None) -> int:
+    order = {"develop": 0, "license": 1, "manufacture": 2, "watch": 3, "deprioritize": 4}
+    return order.get(action or "", 3)
 
 
 def action_rank(action: RecommendationAction) -> int:
-    """Ранг для сравнения приоритетов (меньше = сильнее)."""
-    return {
-        RecommendationAction.DEVELOP: 0,
-        RecommendationAction.LICENSE: 1,
-        RecommendationAction.MANUFACTURE: 2,
-        RecommendationAction.WATCH: 3,
-        RecommendationAction.DEPRIORITIZE: 4,
-    }[action]
+    return _rank(action.value)
 
 
 def priority_lowered(before: RecommendationAction, after: RecommendationAction) -> bool:
-    """Строго ниже (C4): ранг нового действия больше старого."""
-    return action_rank(after) > action_rank(before)
+    return _rank(after.value) > _rank(before.value)

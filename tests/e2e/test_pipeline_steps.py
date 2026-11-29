@@ -102,7 +102,7 @@ def test_decide_uses_resolve_and_calc(ctx: StepContext) -> None:
 
 
 def test_stub_steps_are_explicit(ctx: StepContext) -> None:
-    for name in ("issue", "dossier"):
-        payload = json.loads(STEPS[name]({}, ctx))
-        assert payload["stage"] == "stub"
-        assert payload["reason"]  # причина видна, не молчаливая пустота
+    """Досье ещё stub (Волна 4); выпуск уже реален."""
+    payload = json.loads(STEPS["dossier"]({}, ctx))
+    assert payload["stage"] == "stub"
+    assert payload["reason"]

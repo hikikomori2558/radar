@@ -24,13 +24,14 @@ from radar.provenance.chain import canonical_json
 
 @dataclass
 class StepContext:
-    """Контекст шага: снимки + конфиг путей (данные — только через deps)."""
+    """Контекст шага: снимки + конфиг путей + каталог прогона (данные — через deps)."""
 
     from_dir: str
     to_dir: str
     assumptions_path: str
     reference_dir: str
     calc_config: dict[str, Any]
+    out_dir: Path = Path("data/run/current")
 
     def config_path(self, name: str) -> str:
         """Файл конфига рядом с calc_defaults.yml (не cwd-относительный)."""
@@ -118,6 +119,7 @@ def step_resolve(deps: dict[str, Any], ctx: StepContext) -> str:
         "unresolved": res.unresolved,
         "share_unresolved": round(len(res.unresolved) / trials_total, 4),
         "mol_labels": res.mol_labels,
+        "mol_id_reg": res.mol_id_reg,
         "trial_key_history": res.trial_key_history,
         "review_queue": [{"a": i.a, "b": i.b, "reason": i.reason} for i in res.review_queue],
         "edges": [{"a": e.a, "b": e.b, "rule_id": e.rule_id} for e in res.edges],
@@ -555,9 +557,37 @@ def step_competitors(deps: dict[str, Any], ctx: StepContext) -> str:
 # --- S9, S10: честные заглушки с явным статусом (Волна 4) -----------------
 
 
-def step_issue(_deps: dict[str, Any], _ctx: StepContext) -> str:
-    """S9: выпуск — Волна 4 (F2). stub."""
-    return canonical_json({"stage": "stub", "reason": "F2 classify_event/содержание/отбор — Волна 4", "issue": {}})
+def step_issue(deps: dict[str, Any], ctx: StepContext) -> str:
+    """S9 (F2.1–F2.8): выпуск — группировка событий по программам, отбор 3–5."""
+    from radar.issue.builder import build_issue
+    from radar.issue.selection import load_selection
+
+    diff_payload = deps["diff"]
+    decide_payload = deps["decide"]
+    resolve_payload = deps["resolve"]
+    normalize_to = deps["normalize"]["to"]
+    from radar.paths import data_dir
+
+    previous_log = data_dir() / "artifacts" / "radar_candidates_log.jsonl"
+    log_path = ctx.out_dir / "radar_candidates_log.jsonl"
+    selection = load_selection(ctx.config_path("issue_selection.yml"))
+    issue = build_issue(
+        diff_payload,
+        decide_payload["decisions"],
+        resolve_payload,
+        normalize_to,
+        previous_log_path=str(previous_log),
+        log_path=str(log_path),
+        selection=selection or {},
+    )
+    return canonical_json(
+        {
+            "stage": "real",
+            "issue": issue.to_payload(),
+            "priority_changes": issue.priority_changes,
+            "candidates_log_path": str(log_path),
+        }
+    )
 
 
 def step_dossier(_deps: dict[str, Any], _ctx: StepContext) -> str:
