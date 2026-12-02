@@ -98,6 +98,156 @@ def gene_rules_index(rules: list[dict]) -> dict[str, list[str]]:
     return idx
 
 
+# --- v2 (ADR-0017): полные правила, словарь МНН и биомаркеров ----------------
+ALTERATION_CLASS = {
+    "variant": "variant", "hgvsp_regex": "variant", "variant_or_flag": "variant",
+    "fusion": "fusion", "fusion_or_variant": "fusion",
+    "cnv": "cnv", "flag": "flag", "flag_or": "flag",
+    "variant_or_cnv_lof": "lof",
+}
+GENE_FIELDS = ("gene", "genes", "gene_in", "partner_3p", "partner_5p", "pair")
+
+
+def _expand_gene_token(token: str) -> set[str]:
+    """«BRCA1/2» → {BRCA1, BRCA2}; одиночный символ — как есть."""
+    token = token.strip().upper()
+    if "/" not in token:
+        return {token}
+    parts = token.split("/")
+    base = parts[0]
+    out = {base}
+    prefix = base[:-1] if base[-1].isdigit() else base
+    for part in parts[1:]:
+        out.add(prefix + part if part[:1].isdigit() else part)
+    return out
+
+
+def match_genes(match: dict) -> set[str]:
+    """Гены правила из match-объекта (рекурсивно по any-ветвям)."""
+    found: set[str] = set()
+
+    def walk(node: dict) -> None:
+        for field in GENE_FIELDS:
+            value = node.get(field)
+            items = value if isinstance(value, list) else [value] if value else []
+            for item in items:
+                if isinstance(item, str):
+                    for chunk in item.replace(" ", "").split(","):
+                        if chunk:
+                            found.update(_expand_gene_token(chunk))
+        for branch in node.get("any") or []:
+            if isinstance(branch, dict):
+                walk(branch)
+
+    walk(match)
+    return found
+
+
+def build_rule_index(guideline: dict) -> list[dict]:
+    """v2 rule_index: правило + match (глубокая копия — N-1 не повторяется)."""
+    version = guideline.get("asset_version", "unknown")
+    rules: list[dict] = []
+
+    def entry(rule: dict, scope: str, cancer_type: str | None,
+              icd10: str | None) -> None:
+        match = json.loads(json.dumps(rule.get("match") or {}))
+        rules.append({
+            "rule_id": rule.get("id"),
+            "scope": scope,
+            "cancer_type": cancer_type,
+            "icd10": icd10,
+            "gene_set": sorted(match_genes(match)),
+            "alteration_class": ALTERATION_CLASS.get(match.get("type", ""), "unknown"),
+            "effect": rule.get("effect"),
+            "therapy_class": rule.get("therapy_class"),
+            "drugs_ru": sorted({str(d).strip().lower()
+                                for d in rule.get("drugs_ru", []) if str(d).strip()}),
+            "escat_tier": rule.get("escat_tier"),
+            "kr_ref": rule.get("kr_ref"),
+            "source_doc": "minzdrav_ru_onco",
+            "source_version": version,
+            "verified_by": None,  # эксперт-ревью не проводилось (W2, MECHANISM_PLAN §W2.5)
+            "match": match,
+        })
+
+    for rule in guideline.get("tumor_agnostic", []):
+        entry(rule, "agnostic", None, None)
+    for block in guideline.get("nosology_rules", []):
+        for rule in block.get("rules", []):
+            entry(rule, "nosology", block.get("cancer_type"), block.get("icd10"))
+    return sorted(rules, key=canonical)
+
+
+def build_drug_index(rule_index: list[dict]) -> dict[str, dict]:
+    """v2 drug_index_ru: МНН lower → правила; только sensitivity; «+» — комбинация."""
+    idx: dict[str, dict[str, set]] = {}
+    for rule in rule_index:
+        if rule.get("effect") != "sensitivity":
+            continue
+        for drug in rule.get("drugs_ru", []):
+            rec = idx.setdefault(drug, {"rule_ids": set(), "therapy_classes": set()})
+            rec["rule_ids"].add(rule["rule_id"])
+            if rule.get("therapy_class"):
+                rec["therapy_classes"].add(rule["therapy_class"])
+    out: dict[str, dict] = {}
+    for drug in sorted(idx):
+        rec: dict = {"rule_ids": sorted(idx[drug]["rule_ids"]),
+                     "therapy_classes": sorted(idx[drug]["therapy_classes"])}
+        if "+" in drug:
+            rec["note"] = "combination"
+        out[drug] = rec
+    return out
+
+
+BIOMARKER_PATTERNS = [
+    {"lang": "en", "regex": r"\b(MSI[-\s]?H|dMMR|MSI[-\s]?high)\b",
+     "token": "msi_h", "polarity": "positive"},
+    {"lang": "ru", "regex": r"(?i)(MSI[-\s]?H|dMMR|микросателлитн\w*\s+нестабильн\w*)",
+     "token": "msi_h", "polarity": "positive"},
+    {"lang": "en", "regex": r"\b(HRD\s*\+?|homologous recombination deficien\w*)\b",
+     "token": "hrr", "polarity": "positive"},
+    {"lang": "ru", "regex": r"(?i)(HRD\s*\+?|дефицит\w*\s+гомологичн\w*\s+репарац\w*)",
+     "token": "hrr", "polarity": "positive"},
+    {"lang": "en", "regex": r"\b(TMB[-\s]?H|TMB[-\s]?high|high tumor mutational burden)\b",
+     "token": "tmb_h", "polarity": "positive"},
+    {"lang": "en", "regex": r"\b(BRCA1?/2?\s+wild[-\s]?type|BRCA1?/2?\s+proficient)\b",
+     "token": "hrr", "polarity": "negative"},
+    {"lang": "ru", "regex": r"(?i)BRCA\s*(дикого типа|без мутаций)",
+     "token": "hrr", "polarity": "negative"},
+]
+
+
+def build_biomarker_vocab(rule_index: list[dict]) -> dict:
+    """v2 biomarker_vocab: KB-справочник (НЕ extractor-термины), ADR-0017 §4."""
+    genes = set(mk.CANCER_DRIVERS) | set(mk.HRD_GENES) | set(mk.MMR_GENES) | set(mk.POLE_POLD1)
+    for rule in rule_index:
+        genes.update(rule.get("gene_set", []))
+    entries = []
+    for gene in sorted(genes):
+        sets = []
+        if gene in mk.HRD_GENES:
+            sets.append("HRD")
+        if gene in mk.MMR_GENES:
+            sets.append("MMR")
+        if gene in mk.POLE_POLD1:
+            sets.append("POLE")
+        entries.append({
+            "symbol": gene,
+            "aliases": ["BRCA1/2"] if gene in ("BRCA1", "BRCA2") else [],
+            "sets": sets,
+        })
+    return {
+        "genes": entries,
+        "alteration_classes": ["lof", "variant", "cnv", "fusion", "flag", "unknown"],
+        "flags": [
+            {"token": "msi_h", "aliases": ["MSI-H", "dMMR"], "polarity": "positive"},
+            {"token": "hrr", "aliases": ["HRD", "HRD+"], "polarity": "positive"},
+            {"token": "tmb_h", "aliases": ["TMB-H", "TMB high"], "polarity": "positive"},
+        ],
+        "patterns": [dict(p) for p in BIOMARKER_PATTERNS],
+    }
+
+
 # ---------------------------------------------------------------------------
 def fact(key: str, value, method: str, now: str, snapshot_id: str,
          provenance: list[dict], *, unit=None, n=None, note=None,
@@ -200,8 +350,11 @@ def build_target(gene: str, now: str, snapshot_id: str, ingest_date: str,
 
 # ---------------------------------------------------------------------------
 def main() -> None:
-    ap = argparse.ArgumentParser(description="OncoCore KB snapshot emitter (schema v1)")
-    ap.add_argument("--out", default=str(PROJECT_ROOT / "data" / "oncocore-snapshot-v1.json"))
+    ap = argparse.ArgumentParser(description="OncoCore KB snapshot emitter (schema v1/v2)")
+    ap.add_argument("--schema", choices=("1", "2"), default="1",
+                    help="версия контракта (default 1; v1 байт-идентичен прежнему)")
+    ap.add_argument("--out", default=None,
+                    help="default: data/oncocore-snapshot-v{v1|v2}.json")
     ap.add_argument("--now", default=None,
                     help="ISO datetime для детерминизма тестов (default: сейчас UTC)")
     ap.add_argument("--genes", default=None,
@@ -295,6 +448,24 @@ def main() -> None:
         "counts": {},
     }
 
+    # --- v2 (ADR-0017): полные правила, словари, лицензии D-16 -------------
+    if args.schema == "2":
+        payload["schema_version"] = "2.0"
+        payload["rule_index"] = rule_index_v2 = build_rule_index(guideline)
+        payload["drug_index_ru"] = drug_index = build_drug_index(rule_index_v2)
+        payload["biomarker_vocab"] = build_biomarker_vocab(rule_index_v2)
+        payload["prevalence"] = []  # строгая схема; данные РФ — W1/M2 (TODO_HUMAN)
+        payload["licenses"]["ncbi"] = {
+            "name": "GRCh38", "license": "public domain (NCBI)",
+            "source_url": "https://www.ncbi.nlm.nih.gov/assembly/GCF_000001405.40/",
+        }
+        payload["licenses"]["cosmic"] = {
+            "name": "COSMIC SBS signatures", "license": "excluded (hash-only)",
+            "source_url": "https://cancer.sanger.ac.uk/cosmic",
+            "attribution": "данные не входят в сдаваемый артефакт; "
+                           "в input_hashes — только хэш порядка сигнатур",
+        }
+
     # --- snapshot_id: канонический payload без generated_at, пустой snapshot_id
     hashable = json.loads(json.dumps(payload, ensure_ascii=False))
     hashable.pop("generated_at")
@@ -333,8 +504,12 @@ def main() -> None:
             counts["facts_known" if f["status"] == "known"
                    else "facts_unavailable"] += 1
     payload["counts"] = counts
+    if args.schema == "2":
+        counts["rule_index_total"] = len(payload["rule_index"])
+        counts["drugs_total"] = len(payload["drug_index_ru"])
 
-    out = Path(args.out)
+    out = Path(args.out) if args.out else \
+        PROJECT_ROOT / "data" / f"oncocore-snapshot-v{args.schema}.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(payload, ensure_ascii=False,
                               indent=2 if args.pretty else None,

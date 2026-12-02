@@ -17,3 +17,28 @@
 | ChEMBL, UNII, INN ВОЗ | справочники молекул | CC/открытые — предпочтительны (МП §12) | TODO_HUMAN |
 | Публикации (PubMed и др.) | результаты КИ | авторские права на текст; факты — с цитированием | TODO_HUMAN |
 | Материалы кейса (Яндекс Диск) | данные и случаи РПЖ | внутренние материалы заказчика | передано заказчику в составе проекта |
+
+## Активы, встраиваемые в снапшот OncoCore (D-16)
+
+Обновляется вместе с эмиттером (`oncocore/scripts/make_snapshot.py`).
+Правило: актив без ясной лицензии в сдаваемый снапшот не попадает.
+Гард: `oncocore/tests/test_snapshot_v2.py::test_no_unclear_license_assets`
+(каждый ключ `input_hashes` покрыт записью `licenses`; COSMIC — `excluded`).
+
+| Актив | В снапшоте | Лицензия | Решение |
+|---|---|---|---|
+| UniProtKB | факты `target.uniprot.*` | CC-BY 4.0 | включается, атрибуция в `licenses.uniprot` |
+| AlphaFold DB | `target.structure.alphafold` (локальный кэш mmCIF) | CC-BY 4.0 | включается, атрибуция в `licenses.alphafold` |
+| RCSB PDB | структуры (при наличии) | CC0 1.0 | включается |
+| CIViC | уровни доказательности (P1) | CC-BY 4.0 | включается, атрибуция в `licenses.civic` |
+| OncoCore KB (`backend/onco_knowledge.py`) | `targets[].facts`, версии KB | proprietary-curated (RUO) | включается, источники — в docstring модуля |
+| КР МЗ РФ / RUSSCO (`minzdrav_ru_onco.json`) | `resistance_rules`, `rule_index` | публичный нормативный документ | включается с `kr_ref` и `source_version` |
+| GRCh38 (NCBI) | координаты локусов | public domain | включается, `licenses.ncbi` |
+| COSMIC SBS signatures | только `input_hashes["kb:sbs_signatures"]` | лицензия ограничивает перераспространение | **excluded**: данные не эмиттируются, в артефакте только хэш порядка сигнатур |
+| ChEMBL | не используется в текущем снапшоте | CC BY-SA 4.0 (при будущем подключении) | допустимо с атрибуцией; при появлении — строка и `licenses.chembl` |
+
+Примечания:
+- `snapshot_id` покрывает все эмиттированные секции, поэтому смена лицензионного
+  решения для актива меняет снапшот детерминированно (семантика C7).
+- v1-путь эмиттера не меняется (байт-идентичность закреплена тестом
+  `test_targets_v1_equals_v2` и приёмочными тестами v1).
