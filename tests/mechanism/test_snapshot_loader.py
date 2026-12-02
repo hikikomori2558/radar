@@ -1,4 +1,7 @@
-"""W2-загрузчик (MECHANISM_PLAN §W2.3, ADR-0016/0017): v1+v2, индексы, деградация."""
+"""W2-загрузчик (MECHANISM_PLAN §W2.3, ADR-0016/0017): v1+v2, индексы,
+
+деградация, шим плагина и паритет вендор-копии.
+"""
 
 from __future__ import annotations
 
@@ -8,6 +11,7 @@ from pathlib import Path
 import pytest
 
 SID = "a" * 64
+REPO = Path(__file__).resolve().parents[2]
 
 
 def _fact(gene: str, sid: str) -> dict:
@@ -144,6 +148,42 @@ def test_indexes_by_cancer_gene_and_drug(tmp_path: Path) -> None:
     assert rules[0]["verified_by"] is None  # W2.5: эксперт-ревью не проводилось
     unknown_cancer = rules_for(index, "LUAD", ["BRCA1"])  # опухоль не совпала
     assert all(r["rule_id"] == "AG-HRD" for r in unknown_cancer)  # agnostic только
+
+
+def _plugin_path() -> None:
+    import sys
+
+    path = str(REPO / "oncocore-facts" / "src")
+    if path not in sys.path:
+        sys.path.insert(0, path)
+
+
+def test_plugin_shim_uses_radar_loader(tmp_path: Path) -> None:
+    """ADR-0017 §6: плагин — на ЕДИНСТВЕННОМ загрузчике; v2 для него не чужой."""
+    _plugin_path()
+    import oncocore_facts.snapshot as plugin_snapshot
+
+    assert plugin_snapshot._RADAR_LOADER is True, "шим обязан уходить в radar.mechanism.snapshot"
+    snap = plugin_snapshot.load_snapshot(_v2_fixture(tmp_path), strict_provenance=False)
+    assert snap["schema_version"] == "2.0"  # без шима плагин молча деградировал бы на v2
+
+
+def test_vendor_copy_same_verdicts(tmp_path: Path) -> None:
+    """Паритет: вендор-копия ≡ радарный загрузчик (v1 ок; 9.9 — ошибка у обоих)."""
+    _plugin_path()
+    from oncocore_facts._vendored_snapshot import load_snapshot as vendor_load
+    from radar.mechanism.snapshot import SnapshotError, load_snapshot
+
+    v1 = _v1_fixture(tmp_path)
+    assert vendor_load(v1)["schema_version"] == load_snapshot(v1)["schema_version"] == "1.0"
+    broken = tmp_path / "bad.json"
+    payload = {**json.loads(v1.read_text()), "schema_version": "9.9"}
+    broken.write_text(json.dumps(payload), encoding="utf-8")
+    # классы разные (radar vs vendor), база одна — RuntimeError
+    with pytest.raises(RuntimeError):
+        vendor_load(broken)
+    with pytest.raises(SnapshotError):
+        load_snapshot(broken)
 
 
 def test_no_oncocore_backend_import() -> None:

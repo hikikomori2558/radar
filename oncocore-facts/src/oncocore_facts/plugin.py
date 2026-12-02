@@ -12,6 +12,7 @@
 EnrichmentFact / Provenance 1:1; вне окружения радара (собственные тесты
 oncocore-facts) — совместимые словари той же формы.
 """
+
 from __future__ import annotations
 
 import warnings
@@ -43,7 +44,7 @@ class OncoCoreEnricher:
         self._snapshot: dict | None = None
         self._snapshot_source: Path | None = None
         self._snapshot_sig: tuple[int, int] | None = None
-        self.dropped: list[str] = []   # диагностика C8: факты без provenance
+        self.dropped: list[str] = []  # диагностика C8: факты без provenance
 
     # ------------------------------------------------------------------
     def _load(self) -> dict | None:
@@ -54,8 +55,7 @@ class OncoCoreEnricher:
             sig = (path.stat().st_size, path.stat().st_mtime_ns)
         except OSError:
             return None
-        if self._snapshot is None or self._snapshot_source != path \
-                or self._snapshot_sig != sig:
+        if self._snapshot is None or self._snapshot_source != path or self._snapshot_sig != sig:
             snap = load_snapshot(path, strict_provenance=False)  # C8: мягко
             self._snapshot = snap
             self._snapshot_source = path
@@ -83,44 +83,53 @@ class OncoCoreEnricher:
             if not rec:
                 continue
             for f in rec["facts"]:
-                if not f.get("provenance"):       # C8: факт без provenance не проходит
+                if not f.get("provenance"):  # C8: факт без provenance не проходит
                     self.dropped.append(f"{gene}.{f.get('key')}")
                     continue
                 key = f"{gene}.{f['key']}"
                 if _WITH_RADAR_CONTRACTS:
-                    prov = [Provenance(
-                        source_id=p["source_id"],
-                        source_url=p.get("source_url"),
-                        record_locator=p["record_locator"],
-                        event_date=_as_date(p["event_date"]) if p.get("event_date") else None,
-                        publication_date=_as_date(p["publication_date"]) if p.get("publication_date") else None,
-                        ingest_date=_as_date(p["ingest_date"]),
-                        raw_sha256=p["raw_sha256"],
-                        snapshot_id=p["snapshot_id"],
-                    ) for p in f["provenance"]]
-                    out.append(EnrichmentFact(
-                        mol_id=mol.mol_id,
-                        key=key,
-                        value=f.get("value"),
-                        unit=f.get("unit"),
-                        method=f["method"],
-                        tool_version=f["tool_version"],
-                        computed_at=datetime.fromisoformat(f["computed_at"]),
-                        provenance=prov,
-                        kind="COMPUTED",
-                    ))
+                    prov = [
+                        Provenance(
+                            source_id=p["source_id"],
+                            source_url=p.get("source_url"),
+                            record_locator=p["record_locator"],
+                            event_date=_as_date(p["event_date"]) if p.get("event_date") else None,
+                            publication_date=_as_date(p["publication_date"]) if p.get("publication_date") else None,
+                            ingest_date=_as_date(p["ingest_date"]),
+                            raw_sha256=p["raw_sha256"],
+                            snapshot_id=p["snapshot_id"],
+                        )
+                        for p in f["provenance"]
+                    ]
+                    out.append(
+                        EnrichmentFact(
+                            mol_id=mol.mol_id,
+                            key=key,
+                            value=f.get("value"),
+                            unit=f.get("unit"),
+                            method=f["method"],
+                            tool_version=f["tool_version"],
+                            computed_at=datetime.fromisoformat(f["computed_at"]),
+                            provenance=prov,
+                            kind="COMPUTED",
+                        )
+                    )
                 else:
-                    out.append({
-                        "mol_id": mol.mol_id, "key": key,
-                        "value": f.get("value"), "unit": f.get("unit"),
-                        "method": f["method"], "tool_version": f["tool_version"],
-                        "computed_at": f["computed_at"],
-                        "provenance": f["provenance"],
-                        "kind": "COMPUTED",
-                        "status": f.get("status"),
-                        "note": f.get("note"),
-                    })
+                    out.append(
+                        {
+                            "mol_id": mol.mol_id,
+                            "key": key,
+                            "value": f.get("value"),
+                            "unit": f.get("unit"),
+                            "method": f["method"],
+                            "tool_version": f["tool_version"],
+                            "computed_at": f["computed_at"],
+                            "provenance": f["provenance"],
+                            "kind": "COMPUTED",
+                            "status": f.get("status"),
+                            "note": f.get("note"),
+                        }
+                    )
         if self.dropped:
-            warnings.warn(f"oncocore-facts: пропущены факты без provenance: "
-                          f"{self.dropped}", stacklevel=1)
+            warnings.warn(f"oncocore-facts: пропущены факты без provenance: {self.dropped}", stacklevel=1)
         return out
