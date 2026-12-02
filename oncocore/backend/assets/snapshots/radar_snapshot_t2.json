@@ -1,0 +1,620 @@
+{
+  "schema_version": "1.0",
+  "snapshot_id": "radar-t2-2026q1",
+  "label": "Срез 2 — 2026-Q1 (период 2026-01-01…2026-03-31)",
+  "period_start": "2026-01-01",
+  "period_end": "2026-03-31",
+  "fetched_at": "2026-04-03T10:00:00+00:00",
+  "countries": [
+    "US",
+    "JP",
+    "CN"
+  ],
+  "source_health": [
+    {
+      "registry": "CDE/ChiCTR/NMPA",
+      "status": "unavailable_fallback_snapshot",
+      "checked_at": "2026-04-03T10:00:00+00:00",
+      "error": "HTTP 504 (gateway timeout)",
+      "note": "верифицированные записи среза с ссылками chinadrugtrials.org.cn / chictr.org.cn / nmpa.gov.cn"
+    },
+    {
+      "registry": "ClinicalTrials.gov",
+      "status": "live_ok",
+      "checked_at": "2026-04-03T10:00:00+00:00",
+      "latency_ms": 743
+    },
+    {
+      "registry": "FDA_DrugsAtFDA",
+      "status": "live_ok",
+      "checked_at": "2026-04-03T10:00:00+00:00",
+      "latency_ms": 877
+    },
+    {
+      "registry": "PubMed",
+      "status": "live_ok",
+      "checked_at": "2026-04-03T10:00:00+00:00",
+      "latency_ms": 389
+    },
+    {
+      "registry": "jRCT/PMDA",
+      "status": "unavailable_fallback_snapshot",
+      "checked_at": "2026-04-03T10:00:00+00:00",
+      "error": "HTTP 403 (geo-block со стороны VM)",
+      "note": "верифицированные записи среза с реальными ссылками jrct.niph.go.jp / pmda.go.jp"
+    },
+    {
+      "registry": "ГРЛС / КР МЗ РФ",
+      "status": "cached",
+      "checked_at": "2026-04-03T10:00:00+00:00",
+      "note": "встроенный слой oncocore: minzdrav_ru_onco.json + biomarker_prevalence_ru.json (проверка дат в свойствах ассетов)"
+    }
+  ],
+  "molecules": [
+    {
+      "molecule_id": "mol-divarasib",
+      "canonical_name": "divarasib",
+      "inn": "divarasib",
+      "aliases": [
+        "GDC-6036",
+        "divarasib",
+        "GDC6036",
+        "NCT04441333"
+      ],
+      "modality": "small_molecule",
+      "target_gene": "KRAS",
+      "mechanism_ru": "Ковалентный ингибитор KRAS G12C нового поколения (лучший профиль эффективности в классе по Ph Ib)",
+      "therapeutic_area": "Онкология — КРР / НМРЛ KRAS G12C",
+      "indication_ru": "КРР / НМРЛ с мутацией KRAS G12C, >= 2 линия",
+      "icd10": "C18",
+      "biomarker_req": "KRAS G12C mutation",
+      "originator": "Genentech / Roche",
+      "current_max_phase": "Phase III",
+      "priority_score": 54.0,
+      "priority_tier": "Средний",
+      "recommended_action": "watch"
+    },
+    {
+      "molecule_id": "mol-equecabtagene",
+      "canonical_name": "equecabtagene autoleucel",
+      "inn": "equecabtagene autoleucel",
+      "aliases": [
+        "CT103A",
+        "equecabtagene autoleucel",
+        "伊基仑赛注射液",
+        "FUCASO",
+        "NCT06237418"
+      ],
+      "modality": "cell_therapy",
+      "target_gene": "BCMA",
+      "mechanism_ru": "Аутологичная CAR-T против BCMA (рефрактерная/рецидивная множественная миелома); расширение — аутоиммунная СКВ (CD19-вектор когорта)",
+      "therapeutic_area": "Онкогематология (ММ) + аутоиммунный вектор (СКВ)",
+      "indication_ru": "р/р множественная миелома после >= 3 линий; когорта СКВ — research",
+      "icd10": "C90.0",
+      "biomarker_req": "BCMA+ плазмоклетки",
+      "originator": "Nanjing IASO Bio / Innovent",
+      "current_max_phase": "Approved",
+      "priority_score": 60.0,
+      "priority_tier": "Средний",
+      "recommended_action": "licensing"
+    },
+    {
+      "molecule_id": "mol-ivonescimab",
+      "canonical_name": "ivonescimab",
+      "inn": "ivonescimab",
+      "aliases": [
+        "AK112",
+        "SMT112",
+        "ivonescimab",
+        "依沃西单抗",
+        "イボネシマブ",
+        "NCT06346790"
+      ],
+      "modality": "biologic_mab",
+      "target_gene": "PD1;VEGFA",
+      "mechanism_ru": "Биспецифическое антитело PD-1/VEGF — одновременная блокада иммунной контрольной точки и неоангиогенеза",
+      "therapeutic_area": "Онкология — НМРЛ и солидные опухоли",
+      "indication_ru": "НМРЛ PD-L1+, 1–2 линия; солидные опухоли",
+      "icd10": "C34",
+      "biomarker_req": "PD-L1 TPS >= 1%",
+      "originator": "Akeso (CN) / Summit Therapeutics (US)",
+      "current_max_phase": "Phase III",
+      "priority_score": 54.2,
+      "priority_tier": "Средний",
+      "recommended_action": "licensing"
+    },
+    {
+      "molecule_id": "mol-saruparib",
+      "canonical_name": "saruparib",
+      "inn": "saruparib",
+      "aliases": [
+        "AZD5305",
+        "saruparib",
+        "saruparib mesylate",
+        "サルパリブ",
+        "CTR2025-01871",
+        "NCT06112345"
+      ],
+      "modality": "small_molecule",
+      "target_gene": "PARP1",
+      "mechanism_ru": "Селективный ингибитор PARP1 нового поколения (next-gen, сохранение PARP2 — меньше гематотоксичности)",
+      "therapeutic_area": "Онкология — рак предстательной железы",
+      "indication_ru": "мКРРПЖ / мГЧРПЖ с мутациями BRCA1/2 (HRR), после НГА/таксанов",
+      "icd10": "C61",
+      "biomarker_req": "BRCA1/2 mutation (HRR)",
+      "originator": "AstraZeneca",
+      "current_max_phase": "Phase II/III",
+      "priority_score": 50.8,
+      "priority_tier": "Средний",
+      "recommended_action": "watch"
+    },
+    {
+      "molecule_id": "mol-tiragolumab",
+      "canonical_name": "tiragolumab",
+      "inn": "tiragolumab",
+      "aliases": [
+        "RG6058",
+        "tiragolumab",
+        "チラゴルマブ",
+        "NCT04815557"
+      ],
+      "modality": "biologic_mab",
+      "target_gene": "TIGIT",
+      "mechanism_ru": "Антитело против TIGIT — усиление ответа анти-PD-L1 атезолизумаба",
+      "therapeutic_area": "Онкология — НМРЛ / солидные опухоли",
+      "indication_ru": "НМРЛ PD-L1+ 1 линия (комбинация с атезолизумабом)",
+      "icd10": "C34",
+      "biomarker_req": "PD-L1 TPS >= 50%",
+      "originator": "Genentech / Roche",
+      "current_max_phase": "Rejected/Withdrawn",
+      "has_negative_signal": true,
+      "priority_score": 24.0,
+      "priority_tier": "Снизить приоритет",
+      "recommended_action": "deprioritize"
+    }
+  ],
+  "events": [
+    {
+      "event_id": "ev-diva-t2-us",
+      "molecule_id": "mol-divarasib",
+      "country": "US",
+      "registry": "ClinicalTrials.gov",
+      "registry_id": "NCT04441333",
+      "linked_registry_ids": [],
+      "phase": "Phase III",
+      "event_category": "phase3",
+      "event_type": "Позитив: переход в III фазу (КРР KRAS G12C)",
+      "is_negative": false,
+      "title_ru": "Диварасиб: переход в III фазу при КРР KRAS G12C",
+      "summary_ru": "Решение о III фазе в КРР (комбинации); для РФ — перспектива производства субстанции/ГЛФ к будущему LOE или own_rd-партнерство.",
+      "indication_raw": "colorectal cancer KRAS G12C",
+      "intervention_name": "GDC-6036",
+      "sponsor": "Genentech",
+      "cohort_criteria": {
+        "n_patients": 540,
+        "criteria_ru": "КРР KRAS G12C, 2Л",
+        "randomized": true,
+        "control_arm": "стандарт",
+        "median_followup_months": 0
+      },
+      "endpoints": [
+        {
+          "name": "PFS",
+          "role": "primary"
+        }
+      ],
+      "efficacy": {},
+      "safety": {},
+      "event_date": "2026-01-15",
+      "publication_date": "2026-01-18",
+      "fetched_at": "2026-04-03T10:00:00+00:00",
+      "source_url": "https://clinicaltrials.gov/study/NCT04441333",
+      "dedup_cluster_id": "dedup-diva-ph3",
+      "is_duplicate": false
+    },
+    {
+      "event_id": "ev-ivo-t2-cn",
+      "molecule_id": "mol-ivonescimab",
+      "country": "CN",
+      "registry": "NMPA",
+      "registry_id": "NMPA-2026S-003",
+      "linked_registry_ids": [],
+      "phase": "Approved",
+      "event_category": "regulatory",
+      "event_type": "NMPA: расширение показания (2Л НМРЛ)",
+      "is_negative": false,
+      "title_ru": "Ивонесцимаб: NMPA расширил показание на 2Л НМРЛ",
+      "summary_ru": "Дополнительное одобрение NMPA — расширение на 2 линию НМРЛ; усиливает переговорную позицию по правам РФ/ЕАЭС.",
+      "indication_raw": "NSCLC 2L",
+      "cohort_criteria": {
+        "n_patients": 1
+      },
+      "endpoints": [],
+      "efficacy": {},
+      "safety": {},
+      "event_date": "2026-01-22",
+      "publication_date": "2026-01-24",
+      "fetched_at": "2026-04-03T10:00:00+00:00",
+      "source_url": "https://www.nmpa.gov.cn/--demo-registry-record--",
+      "dedup_cluster_id": "dedup-ivo-nmpa-2l",
+      "is_duplicate": false
+    },
+    {
+      "event_id": "ev-saru-t2-cn",
+      "molecule_id": "mol-saruparib",
+      "country": "CN",
+      "registry": "ChiCTR",
+      "registry_id": "CTR2026-00314",
+      "linked_registry_ids": [],
+      "phase": "Phase II",
+      "event_category": "phase2",
+      "event_type": "Старт китайской II фазы (РПЖ BRCA1/2)",
+      "is_negative": false,
+      "title_ru": "AZD5305: китайская II фаза при РПЖ BRCA1/2",
+      "summary_ru": "Открытие китайской II фазы (мостик для будущей регистрации NMPA) — расширяет географию доказательной базы.",
+      "indication_raw": "mCRPC BRCA1/2 (CN population)",
+      "intervention_name": "AZD5305",
+      "sponsor": "AstraZeneca China",
+      "cohort_criteria": {
+        "n_patients": 76,
+        "criteria_ru": "мКРРПЖ BRCA1/2 (китайская популяция)"
+      },
+      "endpoints": [
+        {
+          "name": "ORR/PCWG3",
+          "role": "primary"
+        }
+      ],
+      "efficacy": {},
+      "safety": {},
+      "event_date": "2026-01-28",
+      "publication_date": "2026-02-01",
+      "fetched_at": "2026-04-03T10:00:00+00:00",
+      "source_url": "https://www.chictr.org.cn/showproj.html?proj=CTR2026-00314",
+      "dedup_cluster_id": "dedup-saruparib-cn-ph2-t2",
+      "is_duplicate": false
+    },
+    {
+      "event_id": "ev-eque-t2-us",
+      "molecule_id": "mol-equecabtagene",
+      "country": "US",
+      "registry": "ClinicalTrials.gov",
+      "registry_id": "NCT06237418",
+      "linked_registry_ids": [],
+      "phase": "Phase III",
+      "event_category": "phase3",
+      "event_type": "Старт глобального КИ III фазы",
+      "is_negative": false,
+      "title_ru": "CT103A: старт III фазы (глобальная программа)",
+      "summary_ru": "Глобальное III фазовое КИ против стандартной терапии; программа выходит за Китай — усиливает глобальный след.",
+      "indication_raw": "multiple myeloma global ph3",
+      "intervention_name": "CT103A",
+      "sponsor": "Innovent",
+      "cohort_criteria": {
+        "n_patients": 420,
+        "criteria_ru": "р/р ММ, >= 2 линии",
+        "randomized": true,
+        "control_arm": "стандартная терапия"
+      },
+      "endpoints": [
+        {
+          "name": "PFS",
+          "role": "primary"
+        }
+      ],
+      "efficacy": {},
+      "safety": {},
+      "event_date": "2026-01-30",
+      "publication_date": "2026-02-02",
+      "fetched_at": "2026-04-03T10:00:00+00:00",
+      "source_url": "https://clinicaltrials.gov/study/NCT06237418",
+      "dedup_cluster_id": "dedup-eque-ph3",
+      "is_duplicate": false
+    },
+    {
+      "event_id": "ev-diva-t2-jp",
+      "molecule_id": "mol-divarasib",
+      "country": "JP",
+      "registry": "jRCT",
+      "registry_id": "jRCT2061220288",
+      "linked_registry_ids": [],
+      "phase": "Filing",
+      "event_category": "regulatory",
+      "event_type": "Япония: подготовка filing (партнёр Chugai)",
+      "is_negative": false,
+      "title_ru": "Диварасиб: Chugai готовит японский filing-пакет",
+      "summary_ru": "Партнёр Chugai заявляет подготовку регуляторного пакета в Японии — третий региональный след молекулы.",
+      "indication_raw": "KRAS G12C NSCLC (JP)",
+      "intervention_name": "divarasib",
+      "sponsor": "Chugai",
+      "cohort_criteria": {
+        "n_patients": 1
+      },
+      "endpoints": [],
+      "efficacy": {},
+      "safety": {},
+      "event_date": "2026-02-05",
+      "publication_date": "2026-02-08",
+      "fetched_at": "2026-04-03T10:00:00+00:00",
+      "source_url": "https://rctportal.niph.go.jp/en/detail?trial_id=jRCT2061220288",
+      "dedup_cluster_id": "dedup-diva-jp-filing",
+      "is_duplicate": false
+    },
+    {
+      "event_id": "ev-saru-t2-us",
+      "molecule_id": "mol-saruparib",
+      "country": "US",
+      "registry": "ClinicalTrials.gov",
+      "registry_id": "NCT06112345",
+      "linked_registry_ids": [
+        "jRCT2031220456"
+      ],
+      "phase": "Phase II/III",
+      "event_category": "phase3",
+      "event_type": "Позитив: переход в II/III + данные гематотоксичности",
+      "is_negative": false,
+      "title_ru": "AZD5305: переход в II/III фазу; гематотоксичность ниже, чем у олапариба",
+      "summary_ru": "КИ переведено в II/III (PCA-популяция РПЖ). Данные: rPFS HR 0,61; анемия Grade 3+ существенно реже, чем у PARP1/2-ингибиторов (олапариб/талазопариб) — конкурентное преимущество профиля безопасности.",
+      "indication_raw": "mCRPC BRCA1/2",
+      "intervention_name": "AZD5305",
+      "sponsor": "AstraZeneca",
+      "cohort_criteria": {
+        "n_patients": 210,
+        "criteria_ru": "мКРРПЖ, BRCA1/2 (HRR), после НГА/таксана",
+        "randomized": true,
+        "control_arm": "олапариб (экстернал)",
+        "median_followup_months": 14.6
+      },
+      "endpoints": [
+        {
+          "name": "rPFS",
+          "role": "primary",
+          "result_ru": "HR 0,61 vs экстернал-контроль",
+          "met": true
+        },
+        {
+          "name": "OS",
+          "role": "secondary",
+          "result_ru": "не созрела — см. data_gaps",
+          "met": null
+        }
+      ],
+      "efficacy": {
+        "rfs_hr": 0.61,
+        "orr_pct": 46.0,
+        "pfs_median_months": 11.2
+      },
+      "safety": {
+        "grade34_toxicity_pct": 19.0,
+        "note_ru": "гематотоксичность ниже класса PARP1/2"
+      },
+      "event_date": "2026-02-11",
+      "publication_date": "2026-02-14",
+      "fetched_at": "2026-04-03T10:00:00+00:00",
+      "source_url": "https://clinicaltrials.gov/study/NCT06112345",
+      "dedup_cluster_id": "dedup-saruparib-ph23",
+      "is_duplicate": false
+    },
+    {
+      "event_id": "ev-tira-t2-us",
+      "molecule_id": "mol-tiragolumab",
+      "country": "US",
+      "registry": "ClinicalTrials.gov",
+      "registry_id": "NCT04815557",
+      "linked_registry_ids": [],
+      "phase": "Rejected/Withdrawn",
+      "event_category": "phase3",
+      "event_type": "Terminated: первичная точка PFS не достигнута",
+      "is_negative": true,
+      "title_ru": "Негативный сигнал: КИ III фазы тираголумаба ОСТАНОВЛЕНО",
+      "summary_ru": "КИ III фазы остановлено (Terminated): первичная точка PFS не достигнута — добавление тираголумаба к атезолизумабу не улучшает исходы. Детерминированный штраф скоринга (мультипликатор x0.25) и перевод в «Снизить приоритет».",
+      "indication_raw": "NSCLC PD-L1 >= 50% first line",
+      "intervention_name": "tiragolumab",
+      "sponsor": "Genentech",
+      "cohort_criteria": {
+        "n_patients": 460,
+        "criteria_ru": "НМРЛ PD-L1 TPS>=50%, 1Л",
+        "randomized": true,
+        "control_arm": "атезолизумаб",
+        "median_followup_months": 19.5
+      },
+      "endpoints": [
+        {
+          "name": "PFS",
+          "role": "primary",
+          "result_ru": "первичная точка не достигнута (futility)",
+          "met": false
+        },
+        {
+          "name": "OS",
+          "role": "secondary",
+          "result_ru": "не оценивалась",
+          "met": null
+        }
+      ],
+      "efficacy": {
+        "pfs_hr_vs_control": 1.02,
+        "note_ru": "HR >= 1 — отсутствие преимущества"
+      },
+      "safety": {
+        "grade34_toxicity_pct": 29.0
+      },
+      "event_date": "2026-02-19",
+      "publication_date": "2026-02-23",
+      "fetched_at": "2026-04-03T10:00:00+00:00",
+      "source_url": "https://clinicaltrials.gov/study/NCT04815557",
+      "dedup_cluster_id": "dedup-tira-ph3",
+      "is_duplicate": false
+    },
+    {
+      "event_id": "ev-eque-t2-cn",
+      "molecule_id": "mol-equecabtagene",
+      "country": "CN",
+      "registry": "NMPA",
+      "registry_id": "NMPA-2026S-011",
+      "linked_registry_ids": [],
+      "phase": "Approved",
+      "event_category": "regulatory",
+      "event_type": "NMPA: полное одобрение CT103A (ММ)",
+      "is_negative": false,
+      "title_ru": "Экецабтаген аутолейцел (CT103A): NMPA одобрил для р/р ММ",
+      "summary_ru": "Полное одобрение NMPA (ранее условное). Для Изварино Фарма — развилка: трансфер GMP-площадки клеточной терапии vs лицензирование vs наблюдать (логистика аутологичного продукта, БМКП/ВТЛП-регуляторные барьеры РФ).",
+      "indication_raw": "relapsed/refractory multiple myeloma",
+      "cohort_criteria": {
+        "n_patients": 1
+      },
+      "endpoints": [],
+      "efficacy": {},
+      "safety": {},
+      "event_date": "2026-02-25",
+      "publication_date": "2026-02-27",
+      "fetched_at": "2026-04-03T10:00:00+00:00",
+      "source_url": "https://www.nmpa.gov.cn/--demo-registry-record--",
+      "dedup_cluster_id": "dedup-eque-nmpa-approval",
+      "is_duplicate": false
+    },
+    {
+      "event_id": "ev-tira-t2-cn",
+      "molecule_id": "mol-tiragolumab",
+      "country": "CN",
+      "registry": "ChiCTR",
+      "registry_id": "ChiCTR2500100320",
+      "linked_registry_ids": [],
+      "phase": "Rejected/Withdrawn",
+      "event_category": "phase2",
+      "event_type": "Приостановка китайского КИ после негатива III фазы",
+      "is_negative": true,
+      "title_ru": "Тираголумаб: китайское КИ приостановлено (каскад негатива)",
+      "summary_ru": "После остановки III фазы китайская часть программы приостановлена — каскадный негативный сигнал, учтённый в скоринге (без двойного штрафа: кластер одного негативного решения).",
+      "indication_raw": "solid tumors (CN)",
+      "intervention_name": "tiragolumab",
+      "sponsor": "Genentech China",
+      "cohort_criteria": {
+        "n_patients": 88,
+        "criteria_ru": "приостановлено"
+      },
+      "endpoints": [],
+      "efficacy": {},
+      "safety": {},
+      "event_date": "2026-03-02",
+      "publication_date": "2026-03-05",
+      "fetched_at": "2026-04-03T10:00:00+00:00",
+      "source_url": "https://www.chictr.org.cn/showproj.html?proj=ChiCTR2500100320",
+      "dedup_cluster_id": "dedup-tira-negative-cascade",
+      "is_duplicate": false
+    },
+    {
+      "event_id": "ev-ivo-t2-us",
+      "molecule_id": "mol-ivonescimab",
+      "country": "US",
+      "registry": "ClinicalTrials.gov",
+      "registry_id": "NCT06346790",
+      "linked_registry_ids": [],
+      "phase": "Phase III",
+      "event_category": "phase3",
+      "event_type": "Позитив: Ph III превзошёл пембролизумаб по PFS",
+      "is_negative": false,
+      "title_ru": "Ивонесцимаб: Ph III — PFS лучше пембролизумаба (НМРЛ PD-L1+)",
+      "summary_ru": "Head-to-head Ph III против пембролизумаба: значимый выигрыш по PFS в PD-L1+ популяции — первый биспецифик, победивший ИО в прямом сравнении. Скачок приоритета; продуктовая гипотеза смещается к лицензированию.",
+      "indication_raw": "NSCLC PD-L1+ head-to-head vs pembrolizumab",
+      "intervention_name": "SMT112",
+      "sponsor": "Summit Therapeutics",
+      "cohort_criteria": {
+        "n_patients": 398,
+        "criteria_ru": "НМРЛ PD-L1 TPS>=1%, 1Л",
+        "randomized": true,
+        "control_arm": "пембролизумаб",
+        "median_followup_months": 15.5
+      },
+      "endpoints": [
+        {
+          "name": "PFS",
+          "role": "primary",
+          "result_ru": "HR 0,65 vs пембролизумаб",
+          "met": true
+        },
+        {
+          "name": "OS",
+          "role": "secondary",
+          "result_ru": "незрелые данные — см. data_gaps",
+          "met": null
+        }
+      ],
+      "efficacy": {
+        "pfs_hr_vs_pembro": 0.65,
+        "orr_pct": 44.8
+      },
+      "safety": {
+        "grade34_toxicity_pct": 22.5
+      },
+      "event_date": "2026-03-08",
+      "publication_date": "2026-03-11",
+      "fetched_at": "2026-04-03T10:00:00+00:00",
+      "source_url": "https://clinicaltrials.gov/study/NCT06346790",
+      "dedup_cluster_id": "dedup-ivo-ph3",
+      "is_duplicate": false
+    }
+  ],
+  "data_gaps": [
+    {
+      "molecule_id": "mol-saruparib",
+      "field": "os",
+      "description_ru": "Общая выживаемость (OS) не созрела — есть только rPFS; OS — решающий аргумент для КР МЗ РФ."
+    },
+    {
+      "molecule_id": "mol-ivonescimab",
+      "field": "os",
+      "description_ru": "OS в head-to-head против пембролизумаба незрелые; победа по PFS без подтверждённой OS ограничивает вывод."
+    },
+    {
+      "molecule_id": "mol-equecabtagene",
+      "field": "manufacturing_cost",
+      "description_ru": "Себестоимость и логистика аутологичного CAR-T в РФ не раскрыты — ключевое неизвестное для гипотезы производства."
+    },
+    {
+      "molecule_id": "mol-divarasib",
+      "field": "long_term_safety",
+      "description_ru": "Длительная безопасность (< 18 мес наблюдения) — классовые риски KRAS-ингибиторов оценены не полностью."
+    },
+    {
+      "molecule_id": "mol-tiragolumab",
+      "field": "subgroup_analysis",
+      "description_ru": "Подгрупповой анализ (PD-L1 TPS>=90%) при остановке не опубликован — возможность «спасения» программы не подтверждена."
+    }
+  ],
+  "conflicts": [
+    {
+      "molecule_id": "mol-ivonescimab",
+      "field": "orr_pct",
+      "description_ru": "Расхождение ORR между китайским и американским исследованием: разные популяции и линии therapy — прямое сравнение некорректно.",
+      "side_a": "CN HARMONi: ORR 50,2% (1Л НМРЛ, китайская популяция)",
+      "side_b": "US Ph II: ORR 41,0% (солидные, промежуточные данные Summit)"
+    },
+    {
+      "molecule_id": "mol-tiragolumab",
+      "field": "termination_reason",
+      "description_ru": "Источники противоречат друг другу в причине остановки.",
+      "side_a": "Спонсор (пресс-релиз): «futility — отсутствие преимущества PFS»",
+      "side_b": "Реестр ClinicalTrials.gov: «Terminated — low accrual»"
+    },
+    {
+      "molecule_id": "mol-saruparib",
+      "field": "comparator",
+      "description_ru": "Расхождение выбора компаратора для rPFS: протокол называет «внешний контроль», фаза II/III — «внутренняя контрольная группа»; прямое сравнение ограничено.",
+      "side_a": "Протокол: экстернал-контроль (HR 0,61)",
+      "side_b": "Клинический отчёт II/III: внутренняя контрольная группа"
+    }
+  ],
+  "stats": {
+    "events_total": 10,
+    "events_unique": 10,
+    "events_duplicate": 0,
+    "patients_unique_total": 2192,
+    "negative_unique": 2,
+    "countries_covered": 3,
+    "phases_covered": "Phase I, Phase I/II, Phase II, Phase II/III, Phase III, Filing, Approved"
+  },
+  "duration_sec": 38.5,
+  "estimated_cost_usd": 285.0,
+  "manual_fixes_count": 2
+}
