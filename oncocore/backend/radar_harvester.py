@@ -69,7 +69,8 @@ async def _fetch_json(client: httpx.AsyncClient, url: str, *,
                       params: dict | None = None, retries: int = 3,
                       timeout: float = 20.0,
                       health: SourceHealth | None = None,
-                      registry: str = "") -> dict | None:
+                      registry: str = "",
+                      empty_on_404: bool = False) -> dict | None:
     """GET c retry; статус и время — в source_health. None = недоступно."""
     started = time.monotonic()
     last_exc: Exception | None = None
@@ -83,6 +84,12 @@ async def _fetch_json(client: httpx.AsyncClient, url: str, *,
                 if health is not None and registry:
                     health.record(registry, "live_ok", latency_ms=latency)
                 return resp.json()
+            if resp.status_code == 404 and empty_on_404:
+                # openFDA на «нет совпадений» отвечает 404 NOT_FOUND — это live_ok, не сбой
+                if health is not None and registry:
+                    health.record(registry, "live_ok", latency_ms=latency,
+                                  note="0 записей (NOT_FOUND — валидный пустой ответ)")
+                return {}
             if resp.status_code in RETRYABLE:
                 last_exc = httpx.HTTPStatusError(
                     f"HTTP {resp.status_code}", request=resp.request, response=resp)
@@ -136,7 +143,7 @@ def _ctgov_event(study: dict, fetched_at: str) -> dict | None:
                  (status_mod.get("startDateStruct") or {}).get("date") or ""
     publication_date = (status_mod.get("primaryCompletionDateStruct") or {}).get("date") or \
                        (status_mod.get("completionDateStruct") or {}).get("date") or event_date
-    intervention = arms[0].get("label", "") if arms else ""
+    intervention = (arms[0].get("name") or arms[0].get("label", "")) if arms else ""
     enrollment = design.get("enrollmentInfo", {}).get("count", 0) if \
         isinstance(design.get("enrollmentInfo"), dict) else (design.get("enrollment") or 0)
     event_category = ("regulatory" if "APPROVED" in overall_status else
@@ -190,9 +197,10 @@ async def harvest_ctgov(client: httpx.AsyncClient, period_start: str,
         "query.cond": query or "cancer",
         "filter.overallStatus": "RECRUITING|ACTIVE_NOT_RECRUITING|COMPLETED|TERMINATED|SUSPENDED|WITHDRAWN",
         "pageSize": str(limit),
-        "fields": "NCTId|BriefTitle|OverallStatus|Phases|EnrollmentCount|"
-                  "Conditions|InterventionName|LeadSponsorName|PrimaryOutcomeMeasure|"
-                  "LastUpdatePostDate|PrimaryCompletionDate|StartDate|SecondaryIdInfos",
+        # v2-контракт: имена полей в единственном числе (Phases/Conditions → HTTP 400)
+        "fields": "NCTId|BriefTitle|OverallStatus|Phase|EnrollmentCount|"
+                  "Condition|InterventionName|LeadSponsorName|PrimaryOutcomeMeasure|"
+                  "LastUpdatePostDate|PrimaryCompletionDate|CompletionDate|StartDate|SecondaryId",
         "format": "json",
     }
     data = await _fetch_json(client, CTGOV_V2, params=params,
@@ -213,10 +221,11 @@ async def harvest_openfda(client: httpx.AsyncClient, period_start: str,
                           fetched_at: str, limit: int = 15) -> list[dict]:
     """openFDA Drugs@FDA: регистрационные события (approval/supplement)."""
     params = {
-        "search": f"submitdate:[{period_start.replace('-', '')} TO {period_end.replace('-', '')}]",
+        # индексируемое поле — submissions.submission_status_date (ISO), не submitdate
+        "search": f"submissions.submission_status_date:[{period_start} TO {period_end}]",
         "limit": str(limit),
     }
-    data = await _fetch_json(client, OPENFDA_DRUGS, params=params,
+    data = await _fetch_json(client, OPENFDA_DRUGS, params=params, empty_on_404=True,
                              health=health, registry="FDA_DrugsAtFDA")
     out: list[dict] = []
     if not data:
