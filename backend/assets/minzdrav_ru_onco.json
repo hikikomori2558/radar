@@ -1,0 +1,290 @@
+{
+  "asset_version": "2026.11-onco-v1",
+  "metadata": {
+    "title": "Клинико-генетическая интерпретация соматических альтераций",
+    "doc_type": "Свод правил по КР МЗ РФ (профильные нозологии), RUSSCO, ESCAT и CIViC",
+    "approval_year": 2025,
+    "developers": ["КР МЗ РФ (профильные клинические рекомендации)", "RUSSCO", "ESCAT (v2)", "CIViC"],
+    "icd10": "C00-C97, D45-D47",
+    "ruo_disclaimer": "Информационно-аналитический модуль (RUO). Не является медицинским изделием и системой поддержки принятия врачебных решений, не содержит дозировок и врачебных назначений; окончательная тактика определяется онкологическим консилиумом.",
+    "notice": "Справочные аналитические формулировки со ссылками на разделы клинических рекомендаций; не заменяют фенотипические и молекулярно-генетические подтверждающие тесты.",
+    "confirm_note": "Требуется подтверждение валидированным методом (NGS/ПЦР/IHC/FISH) и решение онкологического консилиума.",
+    "classification_note": "Уровни доказательности: ESCAT I (тканенезависимые либо нозологически утверждённые маркеры высокой значимости), II–III (клинические), IV (преклинические), V (казуистика)."
+  },
+  "escat_rank": ["I-A", "I-B", "I-C", "II", "III", "IV", "V", "NONE"],
+  "civic_level_to_escat": {
+    "A": "I", "B": "II", "C": "III", "D": "IV", "E": "V"
+  },
+  "tumor_agnostic": [
+    {
+      "id": "AG-MSI",
+      "biomarker": "MSI-H/dMMR",
+      "match": {"type": "flag", "flag": "msi_status", "equals": "MSI-H/dMMR"},
+      "effect": "sensitivity",
+      "therapy_class": "Иммунотерапия (анти-PD-1)",
+      "drugs_ru": ["пембролизумаб", "ниволумаб", "пролголимаб"],
+      "escat_tier": "I-C",
+      "kr_ref": "КР МЗ РФ (тканенезависимо), ESCAT I-C",
+      "note_ru": "Тканенезависимый маркер: солидные опухоли с MSI-H/dMMR после прогрессирования на стандартной терапии."
+    },
+    {
+      "id": "AG-TMB",
+      "biomarker": "TMB-H (>= 10 мут./Мб)",
+      "match": {"type": "flag", "flag": "tmb_status", "equals": "TMB-H"},
+      "effect": "sensitivity",
+      "therapy_class": "Иммунотерапия (анти-PD-1)",
+      "drugs_ru": ["пембролизумаб"],
+      "escat_tier": "I-C",
+      "kr_ref": "КР МЗ РФ, ESCAT I-C",
+      "note_ru": "TMB-H >= 10 мут./Мб — тканенезависимый предиктор ответа на ингибиторы PD-1."
+    },
+    {
+      "id": "AG-NTRK",
+      "biomarker": "NTRK1/2/3 fusion",
+      "match": {"type": "fusion", "genes": ["NTRK1", "NTRK2", "NTRK3"]},
+      "effect": "sensitivity",
+      "therapy_class": "ИТК TRK",
+      "drugs_ru": ["энтректиниб", "ларотректиниб"],
+      "escat_tier": "I-C",
+      "kr_ref": "КР МЗ РФ (тканенезависимо), ESCAT I-C",
+      "note_ru": "Слияния генов TRK — тканенезависимая мишень для ингибиторов TRK."
+    },
+    {
+      "id": "AG-BRAF-V600",
+      "biomarker": "BRAF p.V600E",
+      "match": {"type": "variant", "gene": "BRAF", "aa_pos_in": [600, 601]},
+      "effect": "sensitivity",
+      "therapy_class": "BRAF/MEK-ингибиторы",
+      "drugs_ru": ["дабрафениб + траметиниб"],
+      "escat_tier": "I-B",
+      "kr_ref": "КР МЗ РФ (соответствующие нозологии), ESCAT I",
+      "note_ru": "ОБЯЗАТЕЛЬНАЯ тканевая оговорка: при КРР двойная BRAF+MEK (или BRAF+анти-EGFR) терапия — моно-анти-EGFR и монотерапия BRAF-ингибитором при КРР неэффективны!"
+    },
+    {
+      "id": "AG-RET",
+      "biomarker": "RET fusion",
+      "match": {"type": "fusion", "partner_3p": ["RET"]},
+      "effect": "sensitivity",
+      "therapy_class": "Селективные ИТК RET",
+      "drugs_ru": ["селперкатиниб", "пралсетиниб"],
+      "escat_tier": "I-C",
+      "kr_ref": "КР МЗ РФ (тканенезависимо/НМРЛ), ESCAT I-C",
+      "note_ru": "Слияния RET — селективные ингибиторы RET вне зависимости от локализации."
+    },
+    {
+      "id": "AG-HER2",
+      "biomarker": "ERBB2/HER2 амплификация",
+      "match": {"type": "cnv", "gene": "ERBB2", "state": "AMP"},
+      "effect": "sensitivity",
+      "therapy_class": "Анти-HER2 конъюгаты",
+      "drugs_ru": ["трастузумаб дерукстекан"],
+      "escat_tier": "I-C",
+      "kr_ref": "КР МЗ РФ, ESCAT I-C/II",
+      "note_ru": "HER2-амплификация/гиперэкспрессия — тканенезависимая мишень для T-DXd (в рамках действующих показаний)."
+    },
+    {
+      "id": "AG-HRD",
+      "biomarker": "HRD / BRCA1/2",
+      "match": {"type": "flag_or", "any": [
+        {"type": "flag", "flag": "hrd_status", "equals": "HRD+"},
+        {"type": "variant_or_cnv_lof", "genes": ["BRCA1", "BRCA2"]}
+      ]},
+      "effect": "sensitivity",
+      "therapy_class": "PARP-ингибиторы и платина",
+      "drugs_ru": ["олапариб", "талазопариб", "нирапариб", "рукапариб", "платиносодержащие схемы"],
+      "escat_tier": "I-C",
+      "kr_ref": "КР МЗ РФ (РМЖ/яичники/простата/поджелудочная), ESCAT I-C",
+      "note_ru": "Инактивация BRCA1/2 или HRD-фенотип — чувствительность к ингибиторам PARP и препаратам платины."
+    }
+  ],
+  "nosology_rules": [
+    {
+      "cancer_type": "LUAD",
+      "icd10": "C34",
+      "name_ru": "НМРЛ (аденокарцинома лёгкого)",
+      "rules": [
+        {"id": "LUAD-EGFR-1", "gene": "EGFR", "match": {"type": "variant", "gene": "EGFR", "aa_pos_in": [719, 858, 861], "note": "del19 учитывается отдельно"}, "effect": "sensitivity", "therapy_class": "ИТК EGFR (1–3 пок.)", "drugs_ru": ["осимертиниб", "гефитиниб", "эрлотиниб", "афатиниб"], "escat_tier": "I-A", "kr_ref": "КР МЗ РФ НМРЛ", "note_ru": "Активирующие мутации EGFR (del19, L858R, G719X, L861Q) — ИТК EGFR 1–3 поколений."},
+        {"id": "LUAD-EGFR-del19", "gene": "EGFR", "match": {"type": "hgvsp_regex", "gene": "EGFR", "regex": "(del19|E746|750del|ex19)"}, "effect": "sensitivity", "therapy_class": "ИТК EGFR (1–3 пок.)", "drugs_ru": ["осимертиниб", "афатиниб"], "escat_tier": "I-A", "kr_ref": "КР МЗ РФ НМРЛ", "note_ru": "Делеция экзона 19 EGFR — наиболее чувствительный подтип к ИТК EGFR."},
+        {"id": "LUAD-EGFR-T790M", "gene": "EGFR", "match": {"type": "variant", "gene": "EGFR", "aa_pos_in": [790]}, "effect": "resistance", "compromised_class": "ИТК EGFR 1–2 поколений", "alternative_note_ru": "Приобретённая резистентность к ИТК EGFR 1–2 пок.; сохраняется чувствительность к осимертинибу (ИТК 3 пок.).", "escat_tier": "I-A", "kr_ref": "КР МЗ РФ НМРЛ"},
+        {"id": "LUAD-EGFR-C797S", "gene": "EGFR", "match": {"type": "variant", "gene": "EGFR", "aa_pos_in": [797]}, "effect": "resistance", "compromised_class": "ИТК EGFR 3 пок. (осимертиниб)", "alternative_note_ru": "C797S — приобретённая резистентность к ИТК 3 пок.; рассматриваются комбинации/амивантамаб (при ex20ins-контексте — по показаниям).", "escat_tier": "II", "kr_ref": "КР МЗ РФ НМРЛ"},
+        {"id": "LUAD-EGFR-ex20ins", "gene": "EGFR", "match": {"type": "hgvsp_regex", "gene": "EGFR", "regex": "(ex20|ins|insertion|V769|S768|D770|H773)"}, "effect": "sensitivity", "therapy_class": "Биспецифические антитела", "drugs_ru": ["амивантамаб"], "escat_tier": "II", "kr_ref": "КР МЗ РФ НМРЛ", "note_ru": "Вставки экзона 20 EGFR — амивантамаб (с химиотерапией по показаниям)."},
+        {"id": "LUAD-ALK", "gene": "ALK", "match": {"type": "fusion", "partner_3p": ["ALK"]}, "effect": "sensitivity", "therapy_class": "ИТК ALK", "drugs_ru": ["алектиниб", "бригатиниб", "лорлатиниб"], "escat_tier": "I-A", "kr_ref": "КР МЗ РФ НМРЛ"},
+        {"id": "LUAD-ROS1", "gene": "ROS1", "match": {"type": "fusion", "partner_3p": ["ROS1"]}, "effect": "sensitivity", "therapy_class": "ИТК ROS1", "drugs_ru": ["кризотиниб", "энтректиниб"], "escat_tier": "I-A", "kr_ref": "КР МЗ РФ НМРЛ"},
+        {"id": "LUAD-KRAS-G12C", "gene": "KRAS", "match": {"type": "variant", "gene": "KRAS", "aa_pos_in": [12], "mut_aa_in": ["C"]}, "effect": "sensitivity", "therapy_class": "ИТК KRAS G12C", "drugs_ru": ["соторасиб", "адаграсиб"], "escat_tier": "I-B", "kr_ref": "КР МЗ РФ НМРЛ"},
+        {"id": "LUAD-MET-ex14", "gene": "MET", "match": {"type": "hgvsp_regex", "gene": "MET", "regex": "(ex14|skip|2888|3028)"}, "effect": "sensitivity", "therapy_class": "ИТК MET", "drugs_ru": ["капматиниб", "тепотиниб"], "escat_tier": "I-B", "kr_ref": "КР МЗ РФ НМРЛ"},
+        {"id": "LUAD-RET", "gene": "RET", "match": {"type": "fusion", "partner_3p": ["RET"]}, "effect": "sensitivity", "therapy_class": "Селективные ИТК RET", "drugs_ru": ["селперкатиниб", "пралсетиниб"], "escat_tier": "I-A", "kr_ref": "КР МЗ РФ НМРЛ"},
+        {"id": "LUAD-BRAF", "gene": "BRAF", "match": {"type": "variant", "gene": "BRAF", "aa_pos_in": [600, 601]}, "effect": "sensitivity", "therapy_class": "BRAF/MEK-ингибиторы", "drugs_ru": ["дабрафениб + траметиниб"], "escat_tier": "I-B", "kr_ref": "КР МЗ РФ НМРЛ"},
+        {"id": "LUAD-ERBB2", "gene": "ERBB2", "match": {"type": "variant", "gene": "ERBB2", "aa_pos_in": [310, 753, 755, 777], "hotspot_ok": true}, "effect": "sensitivity", "therapy_class": "Анти-HER2 / T-DXd", "drugs_ru": ["трастузумаб дерукстекан"], "escat_tier": "II", "kr_ref": "КР МЗ РФ НМРЛ"}
+      ]
+    },
+    {
+      "cancer_type": "BRCA",
+      "icd10": "C50",
+      "name_ru": "Рак молочной железы",
+      "rules": [
+        {"id": "BRCA-HER2-amp", "gene": "ERBB2", "match": {"type": "cnv", "gene": "ERBB2", "state": "AMP"}, "effect": "sensitivity", "therapy_class": "Анти-HER2", "drugs_ru": ["трастузумаб", "пертузумаб", "T-DM1", "трастузумаб дерукстекан"], "escat_tier": "I-A", "kr_ref": "КР МЗ РФ РМЖ"},
+        {"id": "BRCA-PIK3CA", "gene": "PIK3CA", "match": {"type": "variant", "gene": "PIK3CA", "hotspot_ok": true}, "effect": "sensitivity", "therapy_class": "Ингибитор PI3Kα", "drugs_ru": ["алпелисиб + фульвестрант"], "escat_tier": "I-A", "kr_ref": "КР МЗ РФ РМЖ", "note_ru": "Мутации PIK3CA (HR+/HER2−) — алпелисиб с эндокринной терапией."},
+        {"id": "BRCA-ESR1", "gene": "ESR1", "match": {"type": "variant", "gene": "ESR1", "aa_pos_in": [536, 537, 538]}, "effect": "resistance", "compromised_class": "Ингибиторы ароматазы", "alternative_note_ru": "Мутации лиганд-связывающего домена ESR1 — приобретённая резистентность к ингибиторам ароматазы; переход на SERD (элацестрант/фульвестрант).", "escat_tier": "I-B", "kr_ref": "КР МЗ РФ РМЖ"},
+        {"id": "BRCA-BRCA-PARP", "gene": "BRCA1/2", "match": {"type": "variant_or_cnv_lof", "genes": ["BRCA1", "BRCA2"]}, "effect": "sensitivity", "therapy_class": "PARP-ингибиторы", "drugs_ru": ["олапариб", "талазопариб"], "escat_tier": "I-A", "kr_ref": "КР МЗ РФ РМЖ"},
+        {"id": "BRCA-AKT1-PTEN", "gene": "AKT1", "match": {"type": "variant_or_cnv_lof", "genes": ["AKT1", "PTEN"], "aa_pos_in": [17]}, "effect": "sensitivity", "therapy_class": "Ингибитор AKT", "drugs_ru": ["капивасертиб + фульвестрант"], "escat_tier": "II", "kr_ref": "КР МЗ РФ РМЖ"}
+      ]
+    },
+    {
+      "cancer_type": "CRC",
+      "icd10": "C18-C20",
+      "name_ru": "Колоректальный рак",
+      "rules": [
+        {"id": "CRC-RAS-antiEGFR", "gene": "KRAS/NRAS", "match": {"type": "variant", "gene_in": ["KRAS", "NRAS"], "aa_pos_in": [12, 13, 59, 61, 117, 146]}, "effect": "resistance", "compromised_class": "Анти-EGFR (цетуоксимаб, панитумумаб)", "alternative_note_ru": "Мутации RAS (кодоны 12, 13, 59, 61, 117, 146) — первичная резистентность к анти-EGFR терапии при мCRC; анти-EGFR не назначать.", "escat_tier": "I-A", "kr_ref": "КР МЗ РФ КРР"},
+        {"id": "CRC-KRAS-G12C", "gene": "KRAS", "match": {"type": "variant", "gene": "KRAS", "aa_pos_in": [12], "mut_aa_in": ["C"]}, "effect": "sensitivity", "therapy_class": "ИТК KRAS G12C", "drugs_ru": ["соторасиб", "адаграсиб + анти-EGFR"], "escat_tier": "II", "kr_ref": "КР МЗ РФ КРР"},
+        {"id": "CRC-BRAF-context", "gene": "BRAF", "match": {"type": "variant", "gene": "BRAF", "aa_pos_in": [600, 601]}, "effect": "sensitivity", "therapy_class": "BRAF-ингибитор + анти-EGFR", "drugs_ru": ["энкорафениб + цетуксимаб", "дабрафениб + траметиниб + анти-EGFR"], "escat_tier": "I-B", "kr_ref": "КР МЗ РФ КРР", "note_ru": "КОНТЕКСТ КРР: моно-анти-EGFR при мутации BRAF V600E неэффективен; схема меланомы (BRAF+MEK монотерапия) при КРР не применяется слепо — используется энкорафениб/дабрафениб в комбинации с анти-EGFR."},
+        {"id": "CRC-MSI", "biomarker": "MSI-H/dMMR", "match": {"type": "flag", "flag": "msi_status", "equals": "MSI-H/dMMR"}, "effect": "sensitivity", "therapy_class": "Иммунотерапия (анти-PD-1/CTLA-4)", "drugs_ru": ["пембролизумаб", "ниволумаб + ипилимумаб"], "escat_tier": "I-A", "kr_ref": "КР МЗ РФ КРР"},
+        {"id": "CRC-HER2", "gene": "ERBB2", "match": {"type": "cnv", "gene": "ERBB2", "state": "AMP"}, "effect": "sensitivity", "therapy_class": "Анти-HER2", "drugs_ru": ["трастузумаб дерукстекан", "трастузумаб + тукизумаб/пертузумаб"], "escat_tier": "II", "kr_ref": "КР МЗ РФ КРР"}
+      ]
+    },
+    {
+      "cancer_type": "SKCM",
+      "icd10": "C43",
+      "name_ru": "Меланома",
+      "rules": [
+        {"id": "SKCM-BRAF", "gene": "BRAF", "match": {"type": "variant", "gene": "BRAF", "aa_pos_in": [600, 601]}, "effect": "sensitivity", "therapy_class": "BRAF+MEK ингибиторы", "drugs_ru": ["дабрафениб + траметиниб", "вемурафениб + кобиметиниб", "энкорафениб + биниметиниб"], "escat_tier": "I-A", "kr_ref": "КР МЗ РФ Меланома"},
+        {"id": "SKCM-KIT", "gene": "KIT", "match": {"type": "variant", "gene": "KIT", "hotspot_ok": true}, "effect": "sensitivity", "therapy_class": "ИТК KIT", "drugs_ru": ["иматиниб"], "escat_tier": "II", "kr_ref": "КР МЗ РФ Меланома", "note_ru": "Мутации KIT при акральной/слизистой меланоме."}
+      ]
+    },
+    {
+      "cancer_type": "STAD",
+      "icd10": "C16",
+      "name_ru": "Рак желудка",
+      "rules": [
+        {"id": "STAD-HER2", "gene": "ERBB2", "match": {"type": "cnv", "gene": "ERBB2", "state": "AMP"}, "effect": "sensitivity", "therapy_class": "Анти-HER2", "drugs_ru": ["трастузумаб", "трастузумаб дерукстекан"], "escat_tier": "I-A", "kr_ref": "КР МЗ РФ Рак желудка"},
+        {"id": "STAD-MSI", "match": {"type": "flag", "flag": "msi_status", "equals": "MSI-H/dMMR"}, "effect": "sensitivity", "therapy_class": "Иммунотерапия (анти-PD-1)", "drugs_ru": ["ниволумаб", "пембролизумаб"], "escat_tier": "I-A", "kr_ref": "КР МЗ РФ Рак желудка"},
+        {"id": "STAD-FGFR2", "gene": "FGFR2", "match": {"type": "cnv", "gene": "FGFR2", "state": "AMP"}, "effect": "sensitivity", "therapy_class": "ИТК FGFR", "drugs_ru": ["пемигатиниб (в рамках исследований/показаний)"], "escat_tier": "III", "kr_ref": "КР МЗ РФ Рак желудка"}
+      ]
+    },
+    {
+      "cancer_type": "PAAD",
+      "icd10": "C25",
+      "name_ru": "Рак поджелудочной железы",
+      "rules": [
+        {"id": "PAAD-BRCA-PALB", "match": {"type": "variant_or_cnv_lof", "genes": ["BRCA1", "BRCA2", "PALB2"]}, "effect": "sensitivity", "therapy_class": "Платина / PARP-ингибиторы", "drugs_ru": ["олапариб (поддержание)", "платиносодержащие схемы"], "escat_tier": "I-B", "kr_ref": "КР МЗ РФ Рак поджелудочной железы"},
+        {"id": "PAAD-KRAS-G12C", "gene": "KRAS", "match": {"type": "variant", "gene": "KRAS", "aa_pos_in": [12], "mut_aa_in": ["C"]}, "effect": "sensitivity", "therapy_class": "ИТК KRAS G12C", "drugs_ru": ["соторасиб", "адаграсиб"], "escat_tier": "II", "kr_ref": "КР МЗ РФ Рак поджелудочной железы"},
+        {"id": "PAAD-NTRK", "match": {"type": "fusion", "genes": ["NTRK1", "NTRK2", "NTRK3"]}, "effect": "sensitivity", "therapy_class": "ИТК TRK", "drugs_ru": ["ларотректиниб", "энтректиниб"], "escat_tier": "I-C", "kr_ref": "КР МЗ РФ Рак поджелудочной железы"}
+      ]
+    },
+    {
+      "cancer_type": "KIRC",
+      "icd10": "C64",
+      "name_ru": "Рак почки",
+      "rules": [
+        {"id": "KIRC-VHL", "gene": "VHL", "match": {"type": "variant_or_cnv_lof", "genes": ["VHL"]}, "effect": "sensitivity", "therapy_class": "Анти-VEGF ИТК / HIF-2α", "drugs_ru": ["сунитиниб", "пазопаниб", "кабозантиниб", "белзутифан"], "escat_tier": "II", "kr_ref": "КР МЗ РФ Рак почки"},
+        {"id": "KIRC-MET", "gene": "MET", "match": {"type": "variant", "gene": "MET", "hotspot_ok": true}, "effect": "sensitivity", "therapy_class": "ИТК MET (папиллярный РП)", "drugs_ru": ["кабозантиниб"], "escat_tier": "III", "kr_ref": "КР МЗ РФ Рак почки"}
+      ]
+    },
+    {
+      "cancer_type": "PRAD",
+      "icd10": "C61",
+      "name_ru": "Рак предстательной железы",
+      "rules": [
+        {"id": "PRAD-HRD", "match": {"type": "variant_or_cnv_lof", "genes": ["BRCA1", "BRCA2", "ATM"]}, "effect": "sensitivity", "therapy_class": "PARP-ингибиторы", "drugs_ru": ["олапариб", "рукапариб"], "escat_tier": "I-A", "kr_ref": "КР МЗ РФ Рак предстательной железы"},
+        {"id": "PRAD-ERG-fusion", "gene": "ERG", "match": {"type": "fusion", "partner_3p": ["ERG"]}, "effect": "sensitivity", "therapy_class": "Прогностический маркер", "drugs_ru": [], "escat_tier": "IV", "kr_ref": "КР МЗ РФ Рак предстательной железы", "note_ru": "TMPRSS2-ERG — стратификация, прямых терапевтических следствий нет."}
+      ]
+    },
+    {
+      "cancer_type": "OV",
+      "icd10": "C56",
+      "name_ru": "Рак яичников",
+      "rules": [
+        {"id": "OV-BRCA-HRD", "match": {"type": "flag_or", "any": [{"type": "variant_or_cnv_lof", "genes": ["BRCA1", "BRCA2"]}, {"type": "flag", "flag": "hrd_status", "equals": "HRD+"}]}, "effect": "sensitivity", "therapy_class": "PARP-ингибиторы (поддержание)", "drugs_ru": ["олапариб", "нирапариб", "рукапариб"], "escat_tier": "I-A", "kr_ref": "КР МЗ РФ Рак яичников"},
+        {"id": "OV-MSI", "match": {"type": "flag", "flag": "msi_status", "equals": "MSI-H/dMMR"}, "effect": "sensitivity", "therapy_class": "Иммунотерапия (анти-PD-1)", "drugs_ru": ["пембролизумаб"], "escat_tier": "I-C", "kr_ref": "КР МЗ РФ Рак яичников"}
+      ]
+    },
+    {
+      "cancer_type": "UCEC",
+      "icd10": "C54",
+      "name_ru": "Рак эндометрия",
+      "rules": [
+        {"id": "UCEC-MSI", "match": {"type": "flag", "flag": "msi_status", "equals": "MSI-H/dMMR"}, "effect": "sensitivity", "therapy_class": "Иммунотерапия (анти-PD-1)", "drugs_ru": ["пембролизумаб", "достарлимаб"], "escat_tier": "I-A", "kr_ref": "КР МЗ РФ Рак эндометрия"},
+        {"id": "UCEC-POLE", "gene": "POLE", "match": {"type": "variant", "gene": "POLE", "aa_pos_in": [286, 297, 411, 432]}, "effect": "sensitivity", "therapy_class": "Прогноз / иммунотерапия", "drugs_ru": ["иммунотерапия (ультрамутантный подтип — благоприятный прогноз)"], "escat_tier": "II", "kr_ref": "КР МЗ РФ Рак эндометрия", "note_ru": "POLE-ультрамутантный подтип — благоприятный прогноз, рассматривается де-эскалация."},
+        {"id": "UCEC-HRD", "match": {"type": "variant_or_cnv_lof", "genes": ["BRCA1", "BRCA2"]}, "effect": "sensitivity", "therapy_class": "PARP-ингибиторы", "drugs_ru": ["олапариб"], "escat_tier": "II", "kr_ref": "КР МЗ РФ Рак эндометрия"}
+      ]
+    },
+    {
+      "cancer_type": "GBM",
+      "icd10": "C71",
+      "name_ru": "Глиомы / опухоли ЦНС",
+      "rules": [
+        {"id": "GBM-IDH1", "gene": "IDH1", "match": {"type": "variant", "gene": "IDH1", "aa_pos_in": [132]}, "effect": "sensitivity", "therapy_class": "Ингибитор IDH1 (LGG) / диагностико-прогностический маркер", "drugs_ru": ["ворасидениб (LGG)", "ивосидениб"], "escat_tier": "II", "kr_ref": "КР МЗ РФ Опухоли ЦНС", "note_ru": "IDH1 R132H — диагностико-прогностический маркер глиом; ворасидениб — для глиом низкой степени."},
+        {"id": "GBM-IDH2", "gene": "IDH2", "match": {"type": "variant", "gene": "IDH2", "aa_pos_in": [140, 172]}, "effect": "sensitivity", "therapy_class": "Ингибитор IDH2", "drugs_ru": ["энасидениб"], "escat_tier": "III", "kr_ref": "КР МЗ РФ Опухоли ЦНС"},
+        {"id": "GBM-BRAF", "gene": "BRAF", "match": {"type": "variant", "gene": "BRAF", "aa_pos_in": [600, 601]}, "effect": "sensitivity", "therapy_class": "BRAF+MEK ингибиторы", "drugs_ru": ["дабрафениб + траметиниб"], "escat_tier": "II", "kr_ref": "КР МЗ РФ Опухоли ЦНС"}
+      ]
+    },
+    {
+      "cancer_type": "THCA",
+      "icd10": "C73",
+      "name_ru": "Рак щитовидной железы",
+      "rules": [
+        {"id": "THCA-BRAF", "gene": "BRAF", "match": {"type": "variant", "gene": "BRAF", "aa_pos_in": [600, 601]}, "effect": "sensitivity", "therapy_class": "BRAF+MEK ингибиторы (прогрессирующий РЩЖ)", "drugs_ru": ["дабрафениб + траметиниб"], "escat_tier": "II", "kr_ref": "КР МЗ РФ РЩЖ"},
+        {"id": "THCA-RET", "gene": "RET", "match": {"type": "fusion_or_variant", "gene": "RET", "partner_3p": ["RET"]}, "effect": "sensitivity", "therapy_class": "Селективные ИТК RET", "drugs_ru": ["селперкатиниб", "пралсетиниб"], "escat_tier": "I-B", "kr_ref": "КР МЗ РФ РЩЖ"},
+        {"id": "THCA-NTRK", "match": {"type": "fusion", "genes": ["NTRK1", "NTRK2", "NTRK3"]}, "effect": "sensitivity", "therapy_class": "ИТК TRK", "drugs_ru": ["ларотректиниб", "энтректиниб"], "escat_tier": "I-C", "kr_ref": "КР МЗ РФ РЩЖ"}
+      ]
+    },
+    {
+      "cancer_type": "GIST",
+      "icd10": "C49",
+      "name_ru": "Саркомы / ГИСО",
+      "rules": [
+        {"id": "GIST-KIT", "gene": "KIT", "match": {"type": "variant", "gene": "KIT", "hotspot_ok": true}, "effect": "sensitivity", "therapy_class": "ИТК KIT", "drugs_ru": ["иматиниб (ex11)", "сунитиниб (ex9/вторичные)"], "escat_tier": "I-A", "kr_ref": "КР МЗ РФ ГИСО", "note_ru": "Мутации KIT ex11 — иматиниб; ex9 — повышенная доза/сунитиниб."},
+        {"id": "GIST-PDGFRA-D842V", "gene": "PDGFRA", "match": {"type": "variant", "gene": "PDGFRA", "aa_pos_in": [842]}, "effect": "resistance", "compromised_class": "ИТК KIT/PDGFRA 1 пок. (иматиниб)", "alternative_note_ru": "PDGFRA D842V — ПЕРВИЧНАЯ резистентность к иматинибу; препарат выбора — авапритиниб.", "escat_tier": "I-A", "kr_ref": "КР МЗ РФ ГИСО"},
+        {"id": "GIST-NTRK", "match": {"type": "fusion", "genes": ["NTRK1", "NTRK2", "NTRK3"]}, "effect": "sensitivity", "therapy_class": "ИТК TRK", "drugs_ru": ["ларотректиниб", "энтректиниб"], "escat_tier": "I-C", "kr_ref": "КР МЗ РФ Саркомы"}
+      ]
+    },
+    {
+      "cancer_type": "SARC",
+      "icd10": "C49",
+      "name_ru": "Саркомы мягких тканей",
+      "rules": [
+        {"id": "SARC-NTRK", "match": {"type": "fusion", "genes": ["NTRK1", "NTRK2", "NTRK3"]}, "effect": "sensitivity", "therapy_class": "ИТК TRK", "drugs_ru": ["ларотректиниб", "энтректиниб"], "escat_tier": "I-C", "kr_ref": "КР МЗ РФ Саркомы"},
+        {"id": "SARC-EWSR1-fusion", "match": {"type": "fusion", "partner_5p": ["EWSR1"]}, "effect": "sensitivity", "therapy_class": "Диагностический маркер (Ewing/круглоклеточные саркомы)", "drugs_ru": [], "escat_tier": "IV", "kr_ref": "КР МЗ РФ Саркомы", "note_ru": "EWSR1-слияния — диагностическая стратификация."}
+      ]
+    },
+    {
+      "cancer_type": "LAML",
+      "icd10": "C92.0",
+      "name_ru": "Острый миелоидный лейкоз",
+      "rules": [
+        {"id": "AML-FLT3", "gene": "FLT3", "match": {"type": "variant_or_flag", "gene": "FLT3", "aa_pos_in": [835, 836], "hgvsp_regex": "ITD|ITD$"}, "effect": "sensitivity", "therapy_class": "ИТК FLT3", "drugs_ru": ["мидостаурин", "гилтеритиниб"], "escat_tier": "I-A", "kr_ref": "КР МЗ РФ ОМЛ", "note_ru": "FLT3-ITD и TKD-мутации (D835) — мидостаурин/гилтеритиниб + стандартная индукция."},
+        {"id": "AML-IDH1", "gene": "IDH1", "match": {"type": "variant", "gene": "IDH1", "aa_pos_in": [132]}, "effect": "sensitivity", "therapy_class": "Ингибитор IDH1", "drugs_ru": ["ивосидениб"], "escat_tier": "I-B", "kr_ref": "КР МЗ РФ ОМЛ"},
+        {"id": "AML-IDH2", "gene": "IDH2", "match": {"type": "variant", "gene": "IDH2", "aa_pos_in": [140, 172]}, "effect": "sensitivity", "therapy_class": "Ингибитор IDH2", "drugs_ru": ["энасидениб"], "escat_tier": "I-B", "kr_ref": "КР МЗ РФ ОМЛ"},
+        {"id": "AML-NPM1", "gene": "NPM1", "match": {"type": "variant_or_flag", "gene": "NPM1", "vclass_in": ["frameshift"]}, "effect": "sensitivity", "therapy_class": "Стратификация риска", "drugs_ru": [], "escat_tier": "I-A", "kr_ref": "КР МЗ РФ ОМЛ", "note_ru": "Мутация NPM1 без FLT3-ITD(высокого VAF) — благоприятная промежуточная группа риска."},
+        {"id": "AML-TP53", "gene": "TP53", "match": {"type": "variant_or_cnv_lof", "genes": ["TP53"]}, "effect": "resistance", "compromised_class": "Стандартная индукция", "alternative_note_ru": "Мутации TP53 — неблагоприятный риск, высокая резистентность к стандартной химиотерапии; рассматриваются гипометилирующие агенты + венетоклакс.", "escat_tier": "II", "kr_ref": "КР МЗ РФ ОМЛ"}
+      ]
+    },
+    {
+      "cancer_type": "CML",
+      "icd10": "C92.1",
+      "name_ru": "Хронический миелолейкоз",
+      "rules": [
+        {"id": "CML-BCR-ABL1", "match": {"type": "fusion", "pair": ["BCR", "ABL1"]}, "effect": "sensitivity", "therapy_class": "ИТК ABL1", "drugs_ru": ["иматиниб", "дазатиниб", "нилотиниб", "бозутиниб"], "escat_tier": "I-A", "kr_ref": "КР МЗ РФ ХМЛ"},
+        {"id": "CML-T315I", "gene": "ABL1", "match": {"type": "variant", "gene": "ABL1", "aa_pos_in": [315]}, "effect": "resistance", "compromised_class": "ИТК 1–2 пок. (иматиниб/дазатиниб/нилотиниб)", "alternative_note_ru": "T315I (gatekeeper) — резистентность к ИТК 1–2 пок.; препараты выбора — понатиниб, асциминиб.", "escat_tier": "I-A", "kr_ref": "КР МЗ РФ ХМЛ"}
+      ]
+    },
+    {
+      "cancer_type": "CLL",
+      "icd10": "C91.1",
+      "name_ru": "Хронический лимфолейкоз",
+      "rules": [
+        {"id": "CLL-TP53-17p", "match": {"type": "variant_or_cnv_lof", "genes": ["TP53"]}, "effect": "resistance", "compromised_class": "Иммунохимиотерапия (FCR/BR)", "alternative_note_ru": "del(17p)/мутация TP53 — резистентность к иммунохимиотерапии; препараты выбора — ингибиторы BTK / венетоклакс.", "escat_tier": "I-A", "kr_ref": "КР МЗ РФ ХЛЛ"},
+        {"id": "CLL-BTK-C481S", "gene": "BTK", "match": {"type": "variant", "gene": "BTK", "aa_pos_in": [481]}, "effect": "resistance", "compromised_class": "Ковалентные ингибиторы BTK (ибрутиниб, акалабрутиниб)", "alternative_note_ru": "BTK C481S — резистентность к ковалентным ингибиторам BTK; переход на нековалентный пиртобрутиниб или венетоклакс.", "escat_tier": "I-A", "kr_ref": "КР МЗ РФ ХЛЛ"}
+      ]
+    },
+    {
+      "cancer_type": "DLBC",
+      "icd10": "C82-C85",
+      "name_ru": "Неходжкинские лимфомы / DLBCL",
+      "rules": [
+        {"id": "LYM-MYD88", "gene": "MYD88", "match": {"type": "variant", "gene": "MYD88", "aa_pos_in": [265]}, "effect": "sensitivity", "therapy_class": "Ингибиторы BTK", "drugs_ru": ["ибрутиниб", "занубрутиниб"], "escat_tier": "II", "kr_ref": "КР МЗ РФ Лимфомы"},
+        {"id": "LYM-EZH2", "gene": "EZH2", "match": {"type": "variant", "gene": "EZH2", "aa_pos_in": [641, 644, 646, 677, 687]}, "effect": "sensitivity", "therapy_class": "Ингибитор EZH2", "drugs_ru": ["таземетостат"], "escat_tier": "II", "kr_ref": "КР МЗ РФ Лимфомы"},
+        {"id": "LYM-CD79B", "gene": "CD79B", "match": {"type": "variant", "gene": "CD79B", "aa_pos_in": [196]}, "effect": "sensitivity", "therapy_class": "Анти-CD79b конъюгат", "drugs_ru": ["полатузумаб ведотин + R-CHP"], "escat_tier": "I-B", "kr_ref": "КР МЗ РФ Лимфомы"}
+      ]
+    }
+  ]
+}

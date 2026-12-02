@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="ru" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>OncoCore × RADAR — единый контур</title>
+<style>
+ body{font-family:'IBM Plex Sans',Inter,system-ui,sans-serif;margin:0;background:#0E1116;color:#E7EAF0}
+ .wrap{max-width:1180px;margin:0 auto;padding:36px 28px}
+ h1{font-size:24px;letter-spacing:-.01em;margin:0 0 4px} .sub{color:#8A94A6;margin:0 0 28px}
+ .grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+ .card{background:#161B23;border:1px solid #2A3140;border-radius:8px;padding:18px}
+ .card h2{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:#8A94A6;margin:0 0 10px}
+ .big{font-size:28px;font-weight:600;margin:2px 0}
+ .muted{color:#8A94A6;font-size:12.5px}
+ .ok{color:#2FBF71} .chip{display:inline-block;border:1px solid #2A3140;border-radius:4px;padding:2px 8px;margin:2px;font-size:11px;font-family:monospace}
+ .flow{display:flex;align-items:center;gap:10px;margin:22px 0;flex-wrap:wrap}
+ .flow .node{border:1px solid #2A3140;border-radius:6px;padding:10px 16px;font-size:13px}
+ .flow .node.hot{border-color:#C2410C;background:#1C1410}
+ .flow .arrow{color:#8A94A6}
+ table{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:8px}
+ td,th{border:1px solid #2A3140;padding:6px 10px;text-align:left}
+ th{color:#8A94A6;font-weight:500}
+ a{color:#5EA0FF;text-decoration:none} a:hover{text-decoration:underline}
+ ul{padding-left:18px;margin:8px 0} li{font-size:12.5px;margin:3px 0;color:#C9D1DC}
+ .star{color:#E69F00}
+</style></head><body><div class="wrap">
+<h1>OncoCore × RADAR — единый контур</h1>
+<p class="sub">биология мишени (снапшот знаний, ADR-0012/0014) → факты COMPUTED в досье радара · все данные на этой странице — из реального прогона</p>
+
+<div class="flow">
+ <div class="node">🧬 OncoCore<br><span class="muted">KB 278 драйверов · snapshot 747cf33887a2…</span></div>
+ <span class="arrow">──→ снапшот v1 ──→</span>
+ <div class="node hot">oncocore-facts<br><span class="muted">entry-point radar.plugins</span></div>
+ <span class="arrow">──→ EnrichmentFact COMPUTED ──→</span>
+ <div class="node">RADAR enrich<br><span class="muted">шаг пайплайна (ADR-0014), кэш C7</span></div>
+ <span class="arrow">──→</span>
+ <div class="node">📄 Досье<br><span class="muted">блок «COMPUTED», решение не затронуто</span></div>
+</div>
+
+<div class="grid">
+ <div class="card">
+  <h2>OncoCore Workbench — <a href="http://localhost:8080">localhost:8080</a></h2>
+  <div class="big">24 <span style="font-size:14px;color:#8A94A6">образца</span> · 278 <span style="font-size:14px;color:#8A94A6">драйверов</span></div>
+  <p class="muted">TMB-H 12.5% · MSI-H 8.3% · HRD+ 8.3% · 5 977 вариантов · сигнатуры COSMIC (косинус 0.89–0.996) · 33 паспорта WT→Mut · 10 структур AlphaFold · КР МЗ РФ: 44 вызова</p>
+  <p class="muted">Снапшот знаний: <span class="chip">747cf33887a2cb9c477b1bc1…</span> KB 0.1.0 (2026-11-29) · правила КР: 69</p>
+ </div>
+ <div class="card">
+  <h2>RADAR — <a href="http://localhost:8000">localhost:8000</a></h2>
+  <div class="big">2026-09-30-2026-10-31</div>
+  <p class="muted">13 программ · 12 шагов DAG · enrich <b class="ok">5/13 ok</b> (5 молекул с мишенями: AR, ATM, PIK3CA, BRCA2, BRAF/KRAS) · правило «плагин не меняет решение» — тест байт-идентичности decide ✓</p>
+  <p><span class="chip">ingest</span><span class="chip">normalize</span><span class="chip">resolve</span><span class="chip">enrich ★</span><span class="chip">cohort</span><span class="chip">evidence</span><span class="chip">competitors</span><span class="chip">calc</span><span class="chip">diff</span><span class="chip">decide</span><span class="chip">issue</span><span class="chip">dossier ★</span></p>
+ </div>
+</div>
+
+<div class="card" style="margin-top:18px">
+ <h2>Реальное досье программы p-d6a9a1bcc69c4bf9 (молекула zx-1042, мишень AR) — блок COMPUTED</h2>
+ <p class="muted">метод и версия на каждой строке — provenance по ADR-0005; строки в whitelist grounding'а (П7); на решение рекомендации не влияют</p>
+ <ul><li>AR.target.domains: [{&quot;end&quot;: 625, &quot;name&quot;: &quot;DNA_bind&quot;, &quot;start&quot;: 556}, {&quot;end&quot;: 919, &quot;name&quot;: &quot;Ligand_bind&quot;, &quot;start&quot;: 670}] — onco_knowledge.CANCER_DRIVERS.domains [oncocore-facts 1.0.0]</li><li>AR.target.hotspots.canonical: [875, 878] — onco_knowledge.CANCER_DRIVERS.hotspots [oncocore-facts 1.0.0]</li><li>AR.target.length.aa: 919 aa — onco_knowledge.CANCER_DRIVERS [oncocore-facts 1.0.0]</li><li>AR.target.locus.grch38: [67544021, 67730619] bp — onco_knowledge.GRCH38 loci [oncocore-facts 1.0.0]</li><li>AR.target.pathway: EPIGENETICS — onco_knowledge.PATHWAY_TCGA [oncocore-facts 1.0.0]</li><li>AR.target.role: oncogene — onco_knowledge.CANCER_DRIVERS [oncocore-facts 1.0.0]</li><li>AR.target.uniprot.accession: P10275 — onco_knowledge.CANCER_DRIVERS [oncocore-facts 1.0.0]</li></ul>
+</div>
+
+<div class="grid" style="margin-top:18px">
+ <div class="card"><h2>Что открыть</h2>
+  <ul>
+   <li><a href="http://localhost:8080">OncoCore: когорты → драйверы → онкофармакология (КР МЗ РФ) → 3D</a> — поиск «EGFR», Ctrl+K</li>
+   <li><a href="http://localhost:8000/run">RADAR: экран «Запуск» — diff снимков A→B</a></li>
+   <li><a href="http://localhost:8000/recalc">RADAR: «Пересчёт» — ползунки цены/доли/года, детерминированный diff</a></li>
+   <li><a href="http://localhost:8000/dossier/demo">RADAR: экран «Досье» (учебный расчёт)</a></li>
+  </ul>
+ </div>
+ <div class="card"><h2>Гарантии стыка</h2>
+  <ul>
+   <li>сеть в ядре радара — 0 вызовов (только файл снапшота, LD-1)</li>
+   <li>статусы фактов = FieldStatus радара; провенанс = Provenance (ADR-0005)</li>
+   <li>смена снапшота инвалидирует ровно enrich+dossier (семантика C7)</li>
+   <li>snapshot_id = sha256 контента: подделать знание, не изменив id, нельзя</li>
+   <li>плагин не влияет на решение: decide байт-идентичен с плагином и без (ADR-0014)</li>
+  </ul>
+ </div>
+</div>
+</div></body></html>

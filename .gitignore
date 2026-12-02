@@ -1,0 +1,23 @@
+# --- окружения (пересоздаются start.sh) ---
+venv/
+.venv*/
+*.venv/
+
+# --- рантайм-данные (SQLite, структуры AlphaFold, экспорт, логи) ---
+data/
+*.db
+*.db-wal
+*.db-shm
+
+# --- python ---
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+
+# --- macOS / IDE ---
+.DS_Store
+.idea/
+.vscode/
+*.swp
+.video_agent/

@@ -1,0 +1,5 @@
+{
+  "schema_version": "1.0",
+  "entries": [],
+  "$comment": "P4: наполнение — ТОЛЬКО с цитируемыми источниками (статус known) или явными placeholder без значения. Цифра без источника — критичный дефект по МП §0. Пример записи: см. schemas/biomarker-prevalence-v1.schema.json"
+}

@@ -1,0 +1,520 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "oncocore://schemas/radar-snapshot-v1.schema.json",
+  "title": "RADAR dated snapshot v1 (кейс «Изварино Фарма»)",
+  "description": "Датированный срез радара перспективных молекул (US/JP/CN → РФ).\nКритерии проверяемости кейса: [AUDIT-1] три раздельные даты каждой записи\n(event_date / publication_date / fetched_at — никогда не схлопывать),\n[AUDIT-2] источник у каждой записи (source_url), [AUDIT-4] явные\nsource_health / data_gaps / conflicts, [AUDIT-3] дедупликация\n(dedup_cluster_id + is_duplicate + duplicate_reason), [AUDIT-5]\nнегативные сигналы (is_negative).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "snapshot_id",
+    "label",
+    "period_start",
+    "period_end",
+    "fetched_at",
+    "countries",
+    "source_health",
+    "molecules",
+    "events",
+    "data_gaps",
+    "conflicts",
+    "stats"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "snapshot_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9-]+$",
+      "minLength": 3
+    },
+    "label": {
+      "type": "string",
+      "minLength": 1
+    },
+    "period_start": {
+      "type": "string",
+      "format": "date"
+    },
+    "period_end": {
+      "type": "string",
+      "format": "date"
+    },
+    "fetched_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "countries": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "US",
+          "JP",
+          "CN",
+          "RU"
+        ]
+      },
+      "minItems": 3,
+      "uniqueItems": true
+    },
+    "source_health": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "registry",
+          "status",
+          "checked_at"
+        ],
+        "properties": {
+          "registry": {
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "enum": [
+              "live_ok",
+              "cached",
+              "unavailable_fallback_snapshot",
+              "unavailable"
+            ]
+          },
+          "checked_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "latency_ms": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "error": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "molecules": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/molecule"
+      },
+      "minItems": 5
+    },
+    "events": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/event"
+      },
+      "minItems": 8
+    },
+    "data_gaps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "molecule_id",
+          "field",
+          "description_ru"
+        ],
+        "properties": {
+          "molecule_id": {
+            "type": "string"
+          },
+          "field": {
+            "type": "string"
+          },
+          "description_ru": {
+            "type": "string",
+            "minLength": 4
+          }
+        }
+      }
+    },
+    "conflicts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "molecule_id",
+          "field",
+          "description_ru",
+          "side_a",
+          "side_b"
+        ],
+        "properties": {
+          "molecule_id": {
+            "type": "string"
+          },
+          "field": {
+            "type": "string"
+          },
+          "description_ru": {
+            "type": "string",
+            "minLength": 4
+          },
+          "side_a": {
+            "type": "string",
+            "minLength": 1
+          },
+          "side_b": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "stats": {
+      "type": "object",
+      "additionalProperties": {
+        "type": [
+          "integer",
+          "number",
+          "string"
+        ]
+      }
+    },
+    "duration_sec": {
+      "type": "number",
+      "minimum": 0
+    },
+    "estimated_cost_usd": {
+      "type": "number",
+      "minimum": 0
+    },
+    "manual_fixes_count": {
+      "type": "integer",
+      "minimum": 0,
+      "default": 0
+    }
+  },
+  "$defs": {
+    "date": {
+      "type": "string",
+      "format": "date"
+    },
+    "datetime": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "molecule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "molecule_id",
+        "canonical_name",
+        "aliases",
+        "modality",
+        "target_gene",
+        "mechanism_ru",
+        "therapeutic_area",
+        "indication_ru",
+        "icd10",
+        "biomarker_req",
+        "originator",
+        "current_max_phase"
+      ],
+      "properties": {
+        "molecule_id": {
+          "type": "string",
+          "pattern": "^mol-[a-z0-9-]+$"
+        },
+        "canonical_name": {
+          "type": "string",
+          "minLength": 2
+        },
+        "inn": {
+          "type": "string"
+        },
+        "aliases": {
+          "type": "array",
+          "description": "Все известные коды/названия US/JP/CN — вход Entity Resolution.",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "modality": {
+          "enum": [
+            "small_molecule",
+            "biologic_mab",
+            "adc",
+            "cell_therapy",
+            "radioligand",
+            "rna_gene"
+          ]
+        },
+        "target_gene": {
+          "type": "string",
+          "minLength": 2
+        },
+        "mechanism_ru": {
+          "type": "string",
+          "minLength": 4
+        },
+        "therapeutic_area": {
+          "type": "string",
+          "minLength": 3
+        },
+        "indication_ru": {
+          "type": "string",
+          "minLength": 4
+        },
+        "icd10": {
+          "type": "string",
+          "minLength": 2
+        },
+        "biomarker_req": {
+          "type": "string"
+        },
+        "originator": {
+          "type": "string",
+          "minLength": 2
+        },
+        "current_max_phase": {
+          "enum": [
+            "Phase I",
+            "Phase I/II",
+            "Phase II",
+            "Phase II/III",
+            "Phase III",
+            "Filing",
+            "Approved",
+            "Rejected/Withdrawn"
+          ]
+        },
+        "has_negative_signal": {
+          "type": "boolean",
+          "default": false
+        },
+        "priority_score": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "priority_tier": {
+          "type": "string"
+        },
+        "recommended_action": {
+          "enum": [
+            "own_rd",
+            "licensing",
+            "manufacturing",
+            "watch",
+            "deprioritize"
+          ]
+        }
+      }
+    },
+    "event": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "event_id",
+        "molecule_id",
+        "country",
+        "registry",
+        "registry_id",
+        "phase",
+        "event_category",
+        "event_type",
+        "is_negative",
+        "title_ru",
+        "summary_ru",
+        "event_date",
+        "publication_date",
+        "fetched_at",
+        "source_url",
+        "dedup_cluster_id",
+        "is_duplicate"
+      ],
+      "properties": {
+        "event_id": {
+          "type": "string",
+          "pattern": "^ev-[a-z0-9-]+$"
+        },
+        "molecule_id": {
+          "type": "string",
+          "pattern": "^mol-[a-z0-9-]+$"
+        },
+        "country": {
+          "enum": [
+            "US",
+            "JP",
+            "CN",
+            "RU"
+          ]
+        },
+        "registry": {
+          "type": "string",
+          "minLength": 3
+        },
+        "registry_id": {
+          "type": "string",
+          "minLength": 3
+        },
+        "linked_registry_ids": {
+          "type": "array",
+          "description": "Кросс-реестровые связи (NCT ↔ jRCT ↔ ChiCTR), вход Entity Resolution.",
+          "items": {
+            "type": "string"
+          }
+        },
+        "phase": {
+          "enum": [
+            "Phase I",
+            "Phase I/II",
+            "Phase II",
+            "Phase II/III",
+            "Phase III",
+            "Filing",
+            "Approved",
+            "Rejected/Withdrawn"
+          ]
+        },
+        "event_category": {
+          "enum": [
+            "phase1",
+            "phase2",
+            "phase3",
+            "regulatory"
+          ]
+        },
+        "event_type": {
+          "type": "string",
+          "minLength": 3
+        },
+        "is_negative": {
+          "type": "boolean"
+        },
+        "title_ru": {
+          "type": "string",
+          "minLength": 4
+        },
+        "summary_ru": {
+          "type": "string",
+          "minLength": 10
+        },
+        "indication_raw": {
+          "type": "string"
+        },
+        "cohort_criteria": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "n_patients"
+          ],
+          "properties": {
+            "n_patients": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "criteria_ru": {
+              "type": "string"
+            },
+            "randomized": {
+              "type": "boolean"
+            },
+            "control_arm": {
+              "type": "string"
+            },
+            "median_followup_months": {
+              "type": "number",
+              "minimum": 0
+            }
+          }
+        },
+        "endpoints": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "role": {
+                "enum": [
+                  "primary",
+                  "secondary",
+                  "exploratory"
+                ]
+              },
+              "result_ru": {
+                "type": "string"
+              },
+              "met": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              }
+            }
+          }
+        },
+        "efficacy": {
+          "type": "object",
+          "additionalProperties": {
+            "type": [
+              "number",
+              "string",
+              "null"
+            ]
+          }
+        },
+        "safety": {
+          "type": "object",
+          "additionalProperties": {
+            "type": [
+              "number",
+              "string",
+              "null"
+            ]
+          }
+        },
+        "event_date": {
+          "$ref": "#/$defs/date"
+        },
+        "publication_date": {
+          "$ref": "#/$defs/date"
+        },
+        "fetched_at": {
+          "$ref": "#/$defs/datetime"
+        },
+        "source_url": {
+          "type": "string",
+          "format": "uri",
+          "minLength": 8
+        },
+        "sponsor": {
+          "type": "string"
+        },
+        "dedup_cluster_id": {
+          "type": "string",
+          "minLength": 3
+        },
+        "is_duplicate": {
+          "type": "boolean"
+        },
+        "duplicate_reason": {
+          "type": "string"
+        },
+        "cohort_overlap_warning": {
+          "type": "boolean"
+        },
+        "intervention_name": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}
