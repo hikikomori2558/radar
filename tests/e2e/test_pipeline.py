@@ -42,7 +42,18 @@ def test_pipeline_runs_all_real_steps(snapshots: Path, chain: HashChain, tmp_pat
     )
     real_steps = [
         s
-        for s in ("ingest", "diff", "normalize", "resolve", "cohort", "evidence", "competitors", "calc", "decide")
+        for s in (
+            "ingest",
+            "diff",
+            "normalize",
+            "resolve",
+            "cohort",
+            "mechanism",
+            "evidence",
+            "competitors",
+            "calc",
+            "decide",
+        )
         if s not in res.stub_steps
     ]
     assert real_steps == [
@@ -51,6 +62,7 @@ def test_pipeline_runs_all_real_steps(snapshots: Path, chain: HashChain, tmp_pat
         "normalize",
         "resolve",
         "cohort",
+        "mechanism",
         "evidence",
         "competitors",
         "calc",

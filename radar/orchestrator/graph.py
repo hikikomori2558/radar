@@ -55,7 +55,9 @@ STEPS: dict[str, StepSpec] = {
     "resolve": StepSpec(
         deps=("normalize",),
         requires=("cpu",),
-        input_classes=frozenset({"snapshots"}),
+        # C7-фикс: resolve читает molecules.csv/rights из reference → смена справочника
+        # обязана пересчитать resolve (иначе канонические mol_id застревают в кэше)
+        input_classes=frozenset({"snapshots", "reference"}),
         note="S2: entity resolution, rule-only",
     ),
     "enrich": StepSpec(
@@ -69,6 +71,13 @@ STEPS: dict[str, StepSpec] = {
         requires=("cpu",),
         input_classes=frozenset({"lexicon", "reference"}),
         note="S3: rule-LF когорты (лексикон) + численности/отношения (справочники, F6.5)",
+    ),
+    "mechanism": StepSpec(
+        deps=("resolve", "cohort"),
+        requires=("cpu",),
+        input_classes=frozenset({"oncocore_snapshot"}),
+        note="S16 (W2): механизм — правила КР по (опухоль, гены) из снапшота v2; "
+        "НЕ вход decide (ADR-0015: подключение в W3/M6), в досье — справка RUO",
     ),
     "evidence": StepSpec(
         deps=("cohort", "normalize", "resolve"),
@@ -101,7 +110,19 @@ STEPS: dict[str, StepSpec] = {
         note="S9: выпуск — классификация событий, отбор 3–5 (F2)",
     ),
     "dossier": StepSpec(
-        deps=("decide", "issue", "diff", "resolve", "normalize", "cohort", "evidence", "competitors", "calc", "enrich"),
+        deps=(
+            "decide",
+            "issue",
+            "diff",
+            "resolve",
+            "normalize",
+            "cohort",
+            "evidence",
+            "competitors",
+            "calc",
+            "enrich",
+            "mechanism",
+        ),
         requires=("cpu",),
         input_classes=frozenset({"assumptions", "reference", "config:issue_selection.yml"}),
         note="S10: досье top-кандидатов (W4-3) — все артефакты программы + справочники",

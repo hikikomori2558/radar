@@ -220,6 +220,95 @@ def step_enrich(deps: dict[str, Any], ctx: StepContext) -> str:
     )
 
 
+def _mechanism_rule(rule: dict[str, Any]) -> dict[str, Any]:
+    """Правило снапшота → контракт досье (GUIDELINE/KB; verified_by может быть null)."""
+    return {
+        "rule_id": rule.get("rule_id"),
+        "effect": rule.get("effect"),
+        "alteration_class": rule.get("alteration_class", "unknown"),
+        "gene_set": list(rule.get("gene_set") or []),
+        "therapy_class": rule.get("therapy_class"),
+        "drugs_ru": list(rule.get("drugs_ru") or []),
+        "escat_tier": rule.get("escat_tier"),
+        "kr_ref": rule.get("kr_ref"),
+        "source_doc": rule.get("source_doc"),
+        "source_version": rule.get("source_version"),
+        "verified_by": rule.get("verified_by"),
+    }
+
+
+def step_mechanism(deps: dict[str, Any], ctx: StepContext) -> str:
+    """S16 (W2): механизм — мишени программы → правила КР по (опухоль, гены).
+
+    Читает снапшот OncoCore НАПРЯМУЮ (ADR-0016/0017), не через плагин: факты
+    GUIDELINE/KB легально идут в досье (в решатель — W3/M6). Честные статусы:
+    no_snapshot | no_targets | unknown_cancer_type | no_rules | ok. Падение
+    загрузчика не валит пайплайн: отсутствие/битый снапшот — no_snapshot.
+    """
+    from radar.mechanism.snapshot import (
+        default_snapshot_path,
+        load_index,
+        oncocore_snapshot_digest,
+        rules_for,
+    )
+    from radar.resolve.molecules import MoleculeIndex
+
+    index = load_index()
+    path = default_snapshot_path()
+    display_path = (
+        f"artifacts/{path.name}"
+        if path is not None and path.parent.name == "artifacts"
+        else (path.name if path is not None else "")
+    )
+    targets_of = MoleculeIndex.load(ctx.reference_dir).targets_of
+    resolve_payload = deps["resolve"]
+    labels = resolve_payload.get("mol_labels", {})
+    mol_of_program: dict[str, str] = {}
+    for rid in sorted(resolve_payload["program_key"]):
+        mol_of_program.setdefault(resolve_payload["program_key"][rid], resolve_payload["mol_id"].get(rid, ""))
+    cohorts = deps["cohort"]["cohorts"]
+    icd10_map: dict[str, str] = (index.vocab or {}).get("icd10_to_oncotree", {}) if index.available else {}
+    programs: dict[str, Any] = {}
+    for pk in sorted(mol_of_program):
+        mol_id = mol_of_program[pk]
+        genes = targets_of(mol_id)
+        cohort_payload = cohorts.get(pk) or {}
+        icd10 = str((cohort_payload.get("cohort") or {}).get("tumor") or "")
+        cancer_type = icd10_map.get(icd10) or None
+        entry: dict[str, Any] = {
+            "mol_id": mol_id,
+            "molecule": labels.get(mol_id, mol_id),
+            "genes": genes,
+            "icd10": icd10 or None,
+            "cancer_type": cancer_type,
+            "status": "",
+            "rules": [],
+        }
+        if not index.available:
+            entry["status"] = "no_snapshot"
+        elif not genes:
+            entry["status"] = "no_targets"
+        elif not cancer_type:
+            entry["status"] = "unknown_cancer_type"
+        else:
+            rules = rules_for(index, cancer_type, genes)
+            if not rules:
+                entry["status"] = "no_rules"
+            else:
+                entry["status"] = "ok"
+                entry["rules"] = [_mechanism_rule(rule) for rule in rules]
+        programs[pk] = entry
+    snapshot: dict[str, Any] = {
+        "path": display_path,
+        "sha256": oncocore_snapshot_digest(),
+        "schema_version": index.schema_version,
+        "status": "ok" if index.available else "missing",
+    }
+    if index.error:
+        snapshot["error"] = index.error
+    return canonical_json({"stage": "real", "snapshot": snapshot, "programs": programs})
+
+
 def step_calc(deps: dict[str, Any], ctx: StepContext) -> str:
     """S7 (W4-1): расчёт по трём сценариям для КАЖДОЙ программы (F3.8/F2.4)."""
     from contracts.calc import DemandViewKind, ScenarioKind
@@ -810,6 +899,7 @@ def _dossier_for_program(
         EvidenceBlock,
         Gap,
         MarketPotential,
+        MechanismBlock,
         ProductHypothesis,
         Regimen,
         SourceGap,
@@ -824,6 +914,21 @@ def _dossier_for_program(
     # пустые у программ без фактов (статус причины — в артефакте enrich)
     enrich_program = deps["enrich"]["programs"].get(pk, {})
     computed_blocks = enrich_program.get("blocks", [])
+    # W2: механизм/практика по программе (GUIDELINE/KB) — справка RUO, не вход решения
+    mechanism_program = (deps.get("mechanism") or {}).get("programs", {}).get(pk)
+    mechanism_block = None
+    if mechanism_program is not None:
+        mechanism_snapshot = (deps.get("mechanism") or {}).get("snapshot", {})
+        mechanism_block = MechanismBlock(
+            status=str(mechanism_program.get("status", "no_snapshot")),
+            cancer_type=mechanism_program.get("cancer_type"),
+            icd10=mechanism_program.get("icd10"),
+            genes=list(mechanism_program.get("genes") or []),
+            rules=list(mechanism_program.get("rules") or []),
+            snapshot_schema=mechanism_snapshot.get("schema_version"),
+            snapshot_sha256=str(mechanism_snapshot.get("sha256") or ""),
+            note="GUIDELINE/KB, RUO; правила без экспертного ревью — справка, не рекомендация",
+        )
     cohort_payload = deps["cohort"]["cohorts"][pk]
     cohort = Cohort.model_validate(cohort_payload["cohort"])
     demand = DemandResult.model_validate(deps["calc"]["demands"][pk]["scenarios"]["base"])
@@ -908,6 +1013,7 @@ def _dossier_for_program(
         ],
         assumption_keys=list(deps["calc"]["demands"][pk]["scenarios"]["base"].get("assumption_keys", [])),
         computed_facts=[ComputedFactsBlock.model_validate(block) for block in computed_blocks],
+        mechanism=mechanism_block,
     )
     _ = ctx
     return dossier_obj, demand
@@ -920,6 +1026,7 @@ STEPS: dict[str, Any] = {
     "resolve": step_resolve,
     "enrich": step_enrich,
     "cohort": step_cohort,
+    "mechanism": step_mechanism,
     "evidence": step_evidence,
     "competitors": step_competitors,
     "calc": step_calc,

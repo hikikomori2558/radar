@@ -26,6 +26,7 @@ from typing import Any
 
 from contracts.enums import ChainRecordType
 
+from radar.mechanism.snapshot import oncocore_snapshot_digest
 from radar.orchestrator.cache import ArtifactRef, cache_key, load_artifact, store_artifact
 from radar.orchestrator.dag import DEPS, topological_order
 from radar.paths import data_dir, run_dir, source_root
@@ -42,6 +43,7 @@ PIPELINE_STEPS = [
     "resolve",
     "enrich",
     "cohort",
+    "mechanism",
     "evidence",
     "competitors",
     "calc",
@@ -66,6 +68,7 @@ class RunResult:
     out_dir: str
     step_outputs: dict[str, dict[str, Any]] = field(default_factory=dict)
     enrich_status: dict[str, str] = field(default_factory=dict)  # program_key → статус COMPUTED-фактов (W7-1)
+    mechanism_status: dict[str, str] = field(default_factory=dict)  # program_key → статус механизма (W2)
 
 
 class PipelineError(RuntimeError):
@@ -152,6 +155,9 @@ def _step_config_hashes(assumptions: Path, rules: Path, ref_dir: Path, lexicon: 
         # их смена пересчитывает только enrich → dossier (семантика C7)
         "knowledge_snapshot": knowledge_snapshot_digest(),
         "plugins": plugins_digest(),
+        # W2/ADR-0017: снапшот OncoCore v2 — вход шага mechanism; его смена
+        # пересчитывает только mechanism → dossier (decide не зависит)
+        "oncocore_snapshot": oncocore_snapshot_digest(),
     }
     hashes: dict[str, str] = {}
     for step, step_spec in STEPS.items():
@@ -450,6 +456,7 @@ def run_pipeline(
     )
 
     enrich_status = {pk: entry["status"] for pk, entry in sorted(run.outputs["enrich"]["programs"].items())}
+    mechanism_status = {pk: entry["status"] for pk, entry in sorted(run.outputs["mechanism"]["programs"].items())}
     result_payload = {
         "run_id": rid,
         "snapshot_ids": snapshot_ids,
@@ -462,6 +469,7 @@ def run_pipeline(
         "chain_tip": chain.tip(),
         "decisions": decisions,
         "enrich_status": enrich_status,
+        "mechanism_status": mechanism_status,
     }
     atomic_write_text(out / "run_result.json", canonical_json(result_payload))
 
@@ -477,4 +485,5 @@ def run_pipeline(
         out_dir=str(out),
         step_outputs=run.outputs,
         enrich_status=enrich_status,
+        mechanism_status=mechanism_status,
     )
