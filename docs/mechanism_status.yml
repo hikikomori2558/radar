@@ -30,7 +30,7 @@ items:
   - {id: W2-emitter-v2,   status: red, pr: "w2d-emitter-v2", test: "oncocore/tests/test_snapshot_v2.py::test_deterministic"}
   - {id: W2-licenses,     status: red, pr: "w2d-emitter-v2", test: "oncocore/tests/test_snapshot_v2.py::test_no_unclear_license_assets"}
   - {id: W2-loader,       status: red, pr: "w2a-snapshot-loader", test: "tests/mechanism/test_snapshot_loader.py::test_indexes_by_cancer_gene_and_drug"}
-  - {id: W2-mechanism-step, status: open, pr: "", test: "tests/mechanism/test_mechanism_step.py::test_snapshot_change_invalidates_mechanism"}
+  - {id: W2-mechanism-step, status: red, pr: "w2e-mechanism-step", test: "tests/mechanism/test_mechanism_step.py::test_snapshot_change_invalidates_mechanism"}
   - {id: W2-expert-review,  status: open, pr: "", test: "tests/mechanism/test_decision_inputs.py::test_unverified_rule_caps_watch"}
   # --- W3 ---
   - {id: M1-profile,      status: open, pr: "", test: "tests/mechanism/test_profile.py::test_role_pathway_domains"}

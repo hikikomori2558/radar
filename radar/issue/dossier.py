@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from contracts.calc import DemandResult
-from contracts.dossier import ComputedFactsBlock, Dossier
+from contracts.dossier import ComputedFactsBlock, Dossier, MechanismBlock
 from contracts.enums import RecommendationAction
 
 from radar.format import format_money, format_share
@@ -89,6 +89,34 @@ def _grounding_facts(dossier: Dossier, demand: DemandResult) -> list[str]:
         for fact in block.facts:
             numbers.extend((fact["key"], fact["value"], fact["unit"], fact["method"]))
             numbers.extend((block.plugin_name, block.plugin_version, fact["tool_version"]))
+    # W2: механизм (GUIDELINE/KB) — строки/числа блока рендерятся в MD, значит в whitelist
+    mechanism = dossier.mechanism
+    if mechanism is not None:
+        numbers.extend(
+            [
+                mechanism.cancer_type or "",
+                mechanism.icd10 or "",
+                mechanism.snapshot_sha256,
+                mechanism.snapshot_schema or "",
+                *mechanism.genes,
+            ]
+        )
+        for rule in mechanism.rules:
+            numbers.extend(
+                [
+                    rule.rule_id,
+                    rule.effect,
+                    rule.alteration_class,
+                    rule.source_doc,
+                    rule.source_version,
+                    rule.therapy_class or "",
+                    rule.escat_tier or "",
+                    rule.kr_ref or "",
+                    rule.verified_by or "",
+                    *rule.drugs_ru,
+                    *rule.gene_set,
+                ]
+            )
     return numbers
 
 
@@ -143,6 +171,37 @@ def _computed_lines(blocks: list[ComputedFactsBlock]) -> list[str]:
     return lines
 
 
+def _mechanism_lines(block: MechanismBlock | None) -> list[str]:
+    """Механизм/практика РФ (GUIDELINE/KB): справка с версией свода и честным статусом."""
+    if block is None:
+        return ["Механизм не рассчитан — данных нет."]
+    if block.status != "ok" or not block.rules:
+        reasons = {
+            "no_snapshot": "снапшот знаний отсутствует — rule-only деградация",
+            "no_targets": "мишени молекулы не заданы в справочнике",
+            "unknown_cancer_type": "опухоль когорты не сопоставлена с OncoTree — не угадываем",
+            "no_rules": "правил КР по (опухоль, гены) нет",
+        }
+        return [f"Статус: {block.status} — {reasons.get(block.status, 'нет применимых правил')}."]
+    version = block.rules[0].source_version
+    unverified = any(rule.verified_by is None for rule in block.rules)
+    lines = [
+        f"Опухоль (OncoTree): {block.cancer_type}; мишени: {', '.join(block.genes) or '—'}.",
+        f"Версия свода: {version}; правила без экспертного ревью: {'да' if unverified else 'нет'}.",
+    ]
+    for rule in block.rules:
+        parts = [f"- {rule.rule_id} ({rule.effect}, {rule.alteration_class})"]
+        if rule.therapy_class:
+            parts.append(f"класс терапии: {rule.therapy_class}")
+        if rule.drugs_ru:
+            parts.append("препараты: " + ", ".join(rule.drugs_ru))
+        if rule.kr_ref:
+            parts.append(f"источник: {rule.kr_ref}")
+        lines.append("; ".join(parts) + ".")
+    lines.append("Факты GUIDELINE/KB: справочный контекст (RUO), на решение радара пока не влияют.")
+    return lines
+
+
 def render_markdown(dossier: Dossier, demand: DemandResult) -> str:
     """Шаблонная проза из СТРУКТУРНЫХ фактов; числа — только из фактов (grounding)."""
     ds = dossier.cohort.disease_state
@@ -194,6 +253,11 @@ def render_markdown(dossier: Dossier, demand: DemandResult) -> str:
         f"Основание: {dossier.decision.primary_basis}.",
         f"Риск: {dossier.decision.primary_risk}.",
         f"Условие пересмотра: {dossier.decision.revisit_condition}.",
+        "",
+        "## Механизм и российская практика (GUIDELINE/KB)",
+        "> Справочный контекст клинических рекомендаций/базы знаний (RUO);",
+        "> правила без экспертного ревью на решение радара не влияют.",
+        *_mechanism_lines(dossier.mechanism),
         "",
         "## Возможности компании / технологическая осуществимость (COMPUTED)",
         "> COMPUTED-факты поставлены внешним модулем (плагином), это НЕ клиническое доказательство",

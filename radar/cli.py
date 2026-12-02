@@ -123,20 +123,38 @@ def demo() -> None:
     write_snapshot(snap_dir / SNAPSHOT_B, *snapshot_b())
     typer.echo(f"снимки-фикстуры: {snap_dir}")
     knowledge = data_dir() / "artifacts" / "oncocore-snapshot-v1.json"
-    if not knowledge.exists():  # ADR-0012: эмиттер oncocore офлайн (stdlib)
-        emitter = source_root() / "oncocore" / "scripts" / "make_snapshot.py"
-        if emitter.exists():
-            import subprocess
-            import sys
+    mechanism = data_dir() / "artifacts" / "oncocore-snapshot-v2.json"
+    emitter = source_root() / "oncocore" / "scripts" / "make_snapshot.py"
+    if emitter.exists():  # ADR-0012/0017: эмиттер oncocore офлайн (stdlib)
+        import subprocess
+        import sys
 
-            knowledge.parent.mkdir(parents=True, exist_ok=True)
+        knowledge.parent.mkdir(parents=True, exist_ok=True)
+        if not knowledge.exists():
             subprocess.run(  # noqa: S603
                 [sys.executable, str(emitter), "--now", f"{SNAPSHOT_B}T00:00:00+00:00", "--out", str(knowledge)],
                 check=False,
                 capture_output=True,
                 text=True,
             )
-    typer.echo(f"снапшот знаний: {knowledge}{' (есть)' if knowledge.exists() else ' (нет — rule-only)'}")
+        if not mechanism.exists():
+            subprocess.run(  # noqa: S603
+                [
+                    sys.executable,
+                    str(emitter),
+                    "--schema",
+                    "2",
+                    "--now",
+                    f"{SNAPSHOT_B}T00:00:00+00:00",
+                    "--out",
+                    str(mechanism),
+                ],
+                check=False,
+                capture_output=True,
+                text=True,
+            )
+    typer.echo(f"снапшот знаний v1: {knowledge}{' (есть)' if knowledge.exists() else ' (нет — rule-only)'}")
+    typer.echo(f"снапшот механизма v2: {mechanism}{' (есть)' if mechanism.exists() else ' (нет — rule-only)'}")
     # справочники-фикстуры — ЧАСТЬ ИСХОДНИКОВ (git-tracked), а не состояния
     fixtures_reference = source_root() / "data" / "fixtures" / "reference"
     try:
@@ -148,6 +166,9 @@ def demo() -> None:
     statuses = Counter(res.enrich_status.values())
     summary = ", ".join(f"{name}: {count}" for name, count in sorted(statuses.items()))
     typer.echo(f"COMPUTED-факты (плагины): {summary or 'программ нет'}")
+    mbe = Counter(res.mechanism_status.values())
+    mbe_summary = ", ".join(f"{name}: {count}" for name, count in sorted(mbe.items()))
+    typer.echo(f"Механизм и практика РФ (снапшот v2): {mbe_summary or 'программ нет'}")
     typer.echo("пересчёт: uv run radar recalc --run demo price_per_pack=50000")
 
 

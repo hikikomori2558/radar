@@ -123,6 +123,46 @@ class ComputedFactsBlock(BaseModel):
     plugin_version: str
 
 
+class MechanismRule(BaseModel):
+    """Правило КР/базы знаний, применимое к программе (GUIDELINE/KB, ADR-0015).
+
+    verified_by=None — правило не прошло экспертное ревью: максимум WATCH
+    (в решатель правила войдут только в W3/M6; в досье — как справка с RUO).
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    rule_id: str
+    effect: str  # sensitivity | resistance
+    alteration_class: str  # lof | variant | cnv | fusion | flag | unknown
+    gene_set: list[str]
+    therapy_class: str | None = None
+    drugs_ru: list[str] = []
+    escat_tier: str | None = None
+    kr_ref: str | None = None
+    source_doc: str
+    source_version: str
+    verified_by: str | None = None
+
+
+class MechanismBlock(BaseModel):
+    """Механизм и российская практика по программе (GUIDELINE/KB, W2).
+
+    Статусы честные: ok | no_snapshot | no_targets | unknown_cancer_type | no_rules.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    status: str
+    cancer_type: str | None = None
+    icd10: str | None = None
+    genes: list[str] = []
+    rules: list[MechanismRule] = []
+    snapshot_schema: str | None = None
+    snapshot_sha256: str = ""
+    note: str = ""
+
+
 class Dossier(BaseModel):
     """Досье кандидата (КС слайд 12): пять разделов + блоки пробелов.
 
@@ -146,6 +186,7 @@ class Dossier(BaseModel):
     decision: Decision
     product_hypothesis: ProductHypothesis
     computed_facts: list[ComputedFactsBlock] = []
+    mechanism: MechanismBlock | None = None
     gaps: list[Gap]
     contradictions: list[Conflict]
     unavailable: list[SourceGap]
