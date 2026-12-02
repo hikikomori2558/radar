@@ -1,0 +1,362 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "oncocore://schemas/oncocore-snapshot-v2.schema.json",
+  "title": "OncoCore Knowledge Snapshot v2",
+  "description": "Версионированный офлайн-артефакт знаний OncoCore (ADR-0017; расширяет v1/ADR-0012).\nПотребители: шаг mechanism радара и плагин oncocore-facts — оба читают ТОЛЬКО файл\nчерез radar/mechanism/snapshot.py (один загрузчик, v1+v2).\nКлючевое отличие от v1: rule_index СОХРАНЯЕТ match-объекты (фикс N-1),\nalteration_class НЕ коэрсит неизвестные типы (unknown, ADR-0018),\ndrug_index_ru — терапевтические альтернативы (только sensitivity),\nbiomarker_vocab — KB-справочник генов/флагов/паттернов,\nprevalence — строгий: known без source невалиден.\ntargets v1 ≡ v2 байт-в-байт (плагин не видит разницы).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "snapshot_id", "generated_at", "tool",
+               "input_hashes", "licenses", "targets", "resistance_rules",
+               "rule_index", "drug_index_ru", "biomarker_vocab", "prevalence", "counts"],
+  "properties": {
+    "schema_version": { "const": "2.0" },
+    "snapshot_id": { "$ref": "#/$defs/sha256" },
+    "generated_at": { "type": "string", "format": "date-time" },
+    "tool": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "version", "kb_version", "kb_date"],
+      "properties": {
+        "name": { "const": "oncocore" },
+        "version": { "type": "string", "minLength": 1 },
+        "kb_version": { "type": "string", "minLength": 1 },
+        "kb_date": { "type": "string", "format": "date" }
+      }
+    },
+    "input_hashes": {
+      "type": "object",
+      "description": "sha256 входов: файлы-ассеты и канонические сериализации структур KB.",
+      "additionalProperties": { "$ref": "#/$defs/sha256" },
+      "minProperties": 1
+    },
+    "licenses": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["uniprot", "alphafold", "pdb", "civic", "kb_assets", "ncbi", "cosmic"],
+      "properties": {
+        "uniprot":   { "$ref": "#/$defs/license" },
+        "alphafold": { "$ref": "#/$defs/license" },
+        "pdb":       { "$ref": "#/$defs/license" },
+        "civic":     { "$ref": "#/$defs/license" },
+        "kb_assets": { "$ref": "#/$defs/license" },
+        "ncbi":      { "$ref": "#/$defs/license" },
+        "cosmic":    { "$ref": "#/$defs/license" }
+      }
+    },
+    "targets": {
+      "type": "object",
+      "description": "Ключ — HGNC-символ гена-мишени; v1 ≡ v2 (байт-в-байт).",
+      "additionalProperties": { "$ref": "#/$defs/targetRecord" }
+    },
+    "resistance_rules": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/resistanceRule" }
+    },
+    "rule_index": {
+      "type": "array",
+      "description": "Полные правила с match: N-1 исправлен — match не выбрасывается.",
+      "items": { "$ref": "#/$defs/ruleIndexEntry" }
+    },
+    "drug_index_ru": {
+      "type": "object",
+      "description": "МНН lower-case → правила; только effect=sensitivity; «а + б» — комбинация.",
+      "additionalProperties": { "$ref": "#/$defs/drugIndexEntry" }
+    },
+    "biomarker_vocab": { "$ref": "#/$defs/biomarkerVocab" },
+    "prevalence": {
+      "type": "array",
+      "description": "W2: пусто. Допустимы только цитируемые записи; known без source невалиден.",
+      "items": { "$ref": "#/$defs/prevalenceEntry" }
+    },
+    "biomarkers": {
+      "type": "array",
+      "description": "P4: prevalence-справочники (совместимость с v1).",
+      "items": { "$ref": "#/$defs/biomarkerEntry" },
+      "default": []
+    },
+    "lexicon_drafts": {
+      "type": "array",
+      "description": "Зарезервировано (фаза P3): черновики вертикальных лексиконов (TODO_HUMAN).",
+      "items": { "type": "object" },
+      "default": []
+    },
+    "counts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["targets_total", "facts_total", "facts_known",
+                   "facts_unavailable", "resistance_rules_total",
+                   "rule_index_total", "drugs_total"],
+      "properties": {
+        "targets_total":          { "type": "integer", "minimum": 0 },
+        "facts_total":            { "type": "integer", "minimum": 0 },
+        "facts_known":            { "type": "integer", "minimum": 0 },
+        "facts_unavailable":      { "type": "integer", "minimum": 0 },
+        "resistance_rules_total": { "type": "integer", "minimum": 0 },
+        "rule_index_total":       { "type": "integer", "minimum": 0 },
+        "drugs_total":            { "type": "integer", "minimum": 0 }
+      }
+    }
+  },
+  "$defs": {
+    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "license": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "license", "source_url"],
+      "properties": {
+        "name":       { "type": "string", "minLength": 1 },
+        "license":    { "type": "string", "minLength": 1 },
+        "source_url": { "type": "string", "minLength": 1 },
+        "attribution": { "type": "string" }
+      }
+    },
+    "date":  { "type": "string", "format": "date" },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source_id", "record_locator", "ingest_date",
+                   "raw_sha256", "snapshot_id"],
+      "properties": {
+        "source_id":        { "type": "string", "minLength": 1 },
+        "source_url":       { "type": "string" },
+        "record_locator":   { "type": "string", "minLength": 1 },
+        "event_date":       { "$ref": "#/$defs/date" },
+        "publication_date": { "$ref": "#/$defs/date" },
+        "ingest_date":      { "$ref": "#/$defs/date" },
+        "raw_sha256":       { "$ref": "#/$defs/sha256" },
+        "snapshot_id":      { "$ref": "#/$defs/sha256" }
+      }
+    },
+    "fact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "value", "method", "tool_version", "computed_at",
+                   "status", "provenance"],
+      "properties": {
+        "key": {
+          "type": "string",
+          "pattern": "^(target|biomarker|vertical)\\.[a-z0-9_]+(\\.[a-z0-9_]+)*$"
+        },
+        "value": {},
+        "unit":       { "type": ["string", "null"] },
+        "method":     { "type": "string", "minLength": 1 },
+        "tool_version": { "type": "string", "minLength": 1 },
+        "computed_at":  { "type": "string", "format": "date-time" },
+        "status": { "enum": ["known", "unknown", "unavailable", "conflict"] },
+        "n":          { "type": "integer", "minimum": 0 },
+        "note":       { "type": "string" },
+        "provenance": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/provenance" },
+          "minItems": 1
+        }
+      }
+    },
+    "targetRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["gene", "facts"],
+      "properties": {
+        "gene":  { "type": "string", "pattern": "^[A-Z][A-Z0-9-]{1,14}$" },
+        "facts": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/fact" },
+          "minItems": 1
+        }
+      }
+    },
+    "biomarkerEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["biomarker_code", "cancer_type", "status", "source"],
+      "allOf": [
+        { "if": { "properties": { "status": { "const": "placeholder" } } },
+          "then": { "not": { "required": ["value"] } } },
+        { "if": { "properties": { "status": { "const": "known" } } },
+          "then": { "required": ["value", "n"] } }
+      ],
+      "properties": {
+        "biomarker_code": { "enum": ["msi_h", "tmb_h", "hrd", "egfr_mut",
+                                     "alk_fusion", "her2_amp", "kras_g12c", "other"] },
+        "cancer_type": { "type": "string", "minLength": 2 },
+        "value": { "type": "number", "minimum": 0, "maximum": 100 },
+        "unit": { "const": "%" },
+        "n": { "type": "integer", "minimum": 0 },
+        "status": { "enum": ["known", "placeholder"] },
+        "source": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["citation"],
+          "properties": {
+            "citation":   { "type": "string", "minLength": 4 },
+            "url":        { "type": "string" },
+            "year":       { "type": "integer", "minimum": 1990, "maximum": 2100 },
+            "population": { "type": "string" }
+          }
+        },
+        "note": { "type": "string" }
+      }
+    },
+    "resistanceRule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rule_id", "scope", "effect", "escat_tier"],
+      "properties": {
+        "rule_id":      { "type": "string", "pattern": "^[A-Za-z0-9-]+$" },
+        "scope":        { "enum": ["agnostic", "nosology"] },
+        "cancer_type":  { "type": "string" },
+        "gene":         { "type": "string" },
+        "biomarker":    { "type": "string" },
+        "effect":       { "enum": ["sensitivity", "resistance"] },
+        "therapy_class": { "type": "string" },
+        "drugs_ru":     { "type": "array", "items": { "type": "string" } },
+        "escat_tier":   { "type": "string", "minLength": 1 },
+        "router_tier":  { "type": "string" },
+        "kr_ref":       { "type": "string" },
+        "note_ru":      { "type": "string" }
+      }
+    },
+    "reviewer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["reviewer", "date"],
+      "properties": {
+        "reviewer": { "type": "string", "minLength": 1 },
+        "date":     { "type": "string", "format": "date" }
+      }
+    },
+    "ruleIndexEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rule_id", "scope", "cancer_type", "icd10", "gene_set",
+                   "alteration_class", "effect", "therapy_class", "drugs_ru",
+                   "escat_tier", "kr_ref", "source_doc", "source_version",
+                   "verified_by", "match"],
+      "properties": {
+        "rule_id":  { "type": "string", "pattern": "^[A-Za-z0-9-]+$" },
+        "scope":    { "enum": ["agnostic", "nosology"] },
+        "cancer_type": { "type": ["string", "null"] },
+        "icd10":       { "type": ["string", "null"] },
+        "gene_set": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^[A-Z][A-Z0-9-]{1,14}$" },
+          "uniqueItems": true
+        },
+        "alteration_class": {
+          "enum": ["lof", "variant", "cnv", "fusion", "flag", "unknown"]
+        },
+        "effect": { "enum": ["sensitivity", "resistance"] },
+        "therapy_class": { "type": ["string", "null"] },
+        "drugs_ru": { "type": "array", "items": { "type": "string" } },
+        "escat_tier": { "type": ["string", "null"] },
+        "kr_ref":     { "type": ["string", "null"] },
+        "source_doc": { "type": "string", "minLength": 1 },
+        "source_version": { "type": "string", "minLength": 1 },
+        "verified_by": {
+          "anyOf": [ { "type": "null" }, { "$ref": "#/$defs/reviewer" } ]
+        },
+        "match": { "type": "object", "minProperties": 1 }
+      }
+    },
+    "drugIndexEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rule_ids", "therapy_classes"],
+      "properties": {
+        "rule_ids": {
+          "type": "array", "items": { "type": "string" }, "uniqueItems": true
+        },
+        "therapy_classes": {
+          "type": "array", "items": { "type": "string" }, "uniqueItems": true
+        },
+        "note": { "const": "combination" }
+      }
+    },
+    "biomarkerVocab": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["genes", "alteration_classes", "flags", "patterns"],
+      "properties": {
+        "genes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["symbol", "aliases", "sets"],
+            "properties": {
+              "symbol": { "type": "string", "pattern": "^[A-Z][A-Z0-9-]{1,14}$" },
+              "aliases": { "type": "array", "items": { "type": "string" } },
+              "sets": {
+                "type": "array",
+                "items": { "enum": ["HRD", "MMR", "POLE"] },
+                "uniqueItems": true
+              }
+            }
+          }
+        },
+        "alteration_classes": {
+          "type": "array",
+          "items": { "enum": ["lof", "variant", "cnv", "fusion", "flag", "unknown"] },
+          "uniqueItems": true
+        },
+        "flags": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["token", "aliases", "polarity"],
+            "properties": {
+              "token": { "enum": ["msi_h", "hrr", "tmb_h"] },
+              "aliases": { "type": "array", "items": { "type": "string" } },
+              "polarity": { "enum": ["positive", "negative"] }
+            }
+          }
+        },
+        "patterns": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["lang", "regex", "token", "polarity"],
+            "properties": {
+              "lang": { "enum": ["en", "ru"] },
+              "regex": { "type": "string", "minLength": 3 },
+              "token": { "enum": ["msi_h", "hrr", "tmb_h"] },
+              "polarity": { "enum": ["positive", "negative"] }
+            }
+          }
+        }
+      }
+    },
+    "prevalenceEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cancer_type", "biomarker_token", "population", "kind",
+                   "status", "source"],
+      "allOf": [
+        { "if": { "properties": { "status": { "const": "known" } } },
+          "then": { "required": ["value_low", "value_high"] } }
+      ],
+      "properties": {
+        "cancer_type": { "type": "string", "minLength": 2 },
+        "biomarker_token": { "enum": ["msi_h", "hrr", "tmb_h"] },
+        "population": { "type": "string", "minLength": 2 },
+        "kind": { "enum": ["germline", "somatic", "any"] },
+        "status": { "enum": ["known", "unknown"] },
+        "value_low":  { "type": "number", "minimum": 0, "maximum": 100 },
+        "value_high": { "type": "number", "minimum": 0, "maximum": 100 },
+        "note": { "type": "string" },
+        "source": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["citation"],
+          "properties": {
+            "citation": { "type": "string", "minLength": 4 },
+            "url":      { "type": "string" },
+            "year":     { "type": "integer", "minimum": 1990, "maximum": 2100 }
+          }
+        }
+      }
+    }
+  }
+}
