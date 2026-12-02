@@ -35,6 +35,7 @@ CTGOV_V2 = "https://clinicaltrials.gov/api/v2/studies"
 OPENFDA_DRUGS = "https://api.fda.gov/drug/drugsfda.json"
 EUROPE_PMC = "https://www.ebi.ac.uk/europepmc/webservices/rest/search"
 JRCT_SEARCH = "https://rctportal.niph.go.jp/en/result"
+JRCT_FALLBACK_HTTP = "http://rctportal.niph.go.jp/en/result"
 CDE_SEARCH = "https://chinadrugtrials.org.cn/index.html"
 
 
@@ -270,7 +271,10 @@ async def harvest_japan(client: httpx.AsyncClient, period_start: str,
     """jRCT/PMDA: попытка живого запроса; недоступно — честный fallback-срез."""
     started = time.monotonic()
     try:
-        resp = await client.get(JRCT_SEARCH, timeout=12.0)
+        try:
+            resp = await client.get(JRCT_SEARCH, timeout=12.0)
+        except (httpx.TransportError, httpx.TimeoutException):
+            resp = await client.get(JRCT_FALLBACK_HTTP, timeout=12.0)
         if resp.status_code == 200:
             health.record("jRCT/PMDA", "live_ok",
                           latency_ms=int((time.monotonic() - started) * 1000))
@@ -318,7 +322,8 @@ async def harvest_pubmed_links(client: httpx.AsyncClient, molecule_name: str,
         "sort": "P_PDATE_D desc",
     }
     data = await _fetch_json(client, EUROPE_PMC, params=params,
-                             health=health, registry="PubMed")
+                             health=health, registry="PubMed",
+                             retries=2, timeout=30.0)
     out: list[dict] = []
     if not data:
         return out
@@ -373,7 +378,7 @@ async def harvest_period(*, period_start: str, period_end: str,
     fetched_at = _now_iso()
     started = time.monotonic()
     health = SourceHealth()
-    timeout = httpx.Timeout(20.0, connect=10.0)
+    timeout = httpx.Timeout(30.0, connect=15.0)  # Europe PMC медленный (13-14с) из РФ-сегмента
     async with httpx.AsyncClient(timeout=timeout, follow_redirects=True,
                                  headers={"User-Agent": "OncoCoreRadar/1.0"}) as client:
         if use_live_apis:

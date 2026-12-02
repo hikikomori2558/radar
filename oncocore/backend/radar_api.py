@@ -76,6 +76,27 @@ def _store_snapshot(db_path: Path, snap: dict, file_path: str) -> None:
              json.dumps(snap["stats"]), snap.get("duration_sec", 0),
              snap.get("estimated_cost_usd", 0), snap.get("manual_fixes_count", 0),
              file_path))
+        # seed proteins для мишеней (чтобы "Открыть в 3D" работал сразу);
+        # не требует CANCER_DRIVERS — сеем для любых генов-мишеней
+        from . import onco_knowledge as _mk
+        for m in snap["molecules"]:
+            for gene in (m.get("target_gene") or "").split(";"):
+                gene = gene.strip().upper()
+                if not gene:
+                    continue
+                exists = c.execute("SELECT id FROM proteins WHERE gene=? LIMIT 1",
+                                   (gene,)).fetchone()
+                if exists:
+                    continue
+                kb = _mk.CANCER_DRIVERS.get(gene, {})
+                seq_len = kb.get("length_aa", 400)
+                c.execute(
+                    "INSERT INTO proteins (gene, uniprot_acc, length, mw, pi, gravy, "
+                    "tm_count, motifs, hydrophob, hotspot_profile, neoantigens_json, "
+                    "variants_json, score_detail) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    (gene, kb.get("uniprot_acc", ""), seq_len, seq_len * 110.0, 7.0,
+                     -0.4, 0, "[]", "[]", "[]", "[]", "[]", "{}"))
+
         for m in snap["molecules"]:
             c.execute(
                 "INSERT INTO radar_molecules (molecule_id, canonical_name, inn, "
@@ -254,7 +275,7 @@ def register_radar_routes(app: APIRouter, db_path: Path) -> None:
                 ("score_breakdown_json", {})):
             d[col.replace("_json", "")] = jsonl(d.pop(col, None), default)
         # protein_id в oncocore, если мишень есть
-        gene = (d.get("block5_hypothesis", {}).get("oncocore_link") or {}).get("target_gene")
+        gene = (d.get("hypothesis_block") or {}).get("oncocore_link", {}).get("target_gene", "")
         protein_id = None
         with db.get_db(db_path) as c:
             prow = c.execute("SELECT id FROM proteins WHERE gene=? LIMIT 1",

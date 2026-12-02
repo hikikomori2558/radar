@@ -22,7 +22,7 @@ NOW = "2026-11-29T12:00:00+00:00"
 
 
 def _emit(out: Path, genes: str = "EGFR,KRAS,TP53,HLA-A,KDM1A") -> Path:
-    cmd = [sys.executable,  # интерпретатор текущего окружения (CI создаёт его без oncocore/venv)
+    cmd = [str(PROJECT_ROOT / "venv" / "bin" / "python"),
            str(PROJECT_ROOT / "scripts" / "make_snapshot.py"),
            "--out", str(out), "--now", NOW, "--genes", genes]
     subprocess.run(cmd, check=True, cwd=PROJECT_ROOT,
