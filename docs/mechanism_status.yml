@@ -18,8 +18,8 @@ items:
   # --- ADR ---
   - {id: ADR-0018,        status: red, pr: "w0a-honest-numbers", test: "tests/e2e/test_mechanism_honesty.py::test_missing_cohort_is_not_defined"}
   - {id: ADR-0015,        status: open, pr: "", test: "tests/mechanism/test_decision_inputs.py::test_unverified_rule_caps_watch"}
-  - {id: ADR-0016,        status: open, pr: "", test: "tests/mechanism/test_snapshot_loader.py::test_no_oncocore_backend_import"}
-  - {id: ADR-0017,        status: open, pr: "", test: "tests/mechanism/test_snapshot_loader.py::test_v2_rule_index_keeps_match"}
+  - {id: ADR-0016,        status: red, pr: "w2b-adr-docs", test: "tests/mechanism/test_snapshot_loader.py::test_no_oncocore_backend_import"}
+  - {id: ADR-0017,        status: red, pr: "w2b-adr-docs", test: "tests/mechanism/test_snapshot_loader.py::test_v2_accepted_and_rule_index_keeps_match"}
   # --- W1 ---
   - {id: W1-backfilled,   status: open, pr: "", test: ""}
   - {id: W1-v2-samples,   status: open, pr: "", test: "tests/ingest/test_mappings_v2.py::test_real_sample_normalizes"}
