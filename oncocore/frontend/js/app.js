@@ -6,6 +6,8 @@ import { renderLollipop, renderWTMutDiff, renderSBS96, renderSBSWeights } from '
 import { renderProtein3D, updateProtein3DStyle, showMolPlaceholder, rethemeProtein3D, renderMolLegend, resizeProtein3DViewer, setMolLoading } from './protein_3d_view.js';
 import { initCircos, circosJump, renderLinearBrowser } from './circos_view.js';
 import { renderOncoPrint, renderPathways, renderTherapyMatrix, renderComutation, renderPCA, renderStatsCharts, renderTMBBox, renderHydroOverlaid } from './charts_phylo.js';
+import { loadRadarIssue } from './radar_view.js';
+import { initMarket } from './market_view.js';
 
 /* ============================ API-КЛИЕНТ ============================ */
 const AUTH_TOKEN = localStorage.getItem('oncocore_token') || '';
@@ -38,7 +40,7 @@ const api = {
 
 /* ============================ СОСТОЯНИЕ ============================ */
 const S = {
-  view: 'datasets',
+  view: 'radar',
   samples: [],
   jobs: [],
   health: null,
@@ -697,21 +699,49 @@ function openJobbar() {
 
 /* ============================ НАВИГАЦИЯ / ПАЛИТРА ============================ */
 const VIEW_TITLES = {
-  datasets: 'Когорты и загрузка', genome: 'Геномная карта опухоли',
-  drivers: 'Драйверы и сигнатуры', proteins: 'Белки, химия (WT/Mut) и 3D',
-  onco: 'Онкофармакология и КР МЗ РФ', stats: 'Статистика и экспорт',
+  radar: 'Радар и выпуск (US/JP/CN)', rd_dossier: 'Досье кандидатов',
+  market: 'Калькулятор рынка РФ', registries: 'Реестры и патенты',
+  audit: 'Аудит и экспорт', molecular: 'Молекулярный движок',
+  datasets: 'Когорты', genome: 'Карта генома', drivers: 'Драйверы',
+  proteins: 'Белки и 3D', onco: 'КР МЗ РФ', stats: 'Статистика',
 };
 
 function setView(view) {
   S.view = view;
   $$('#nav .nav-item').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
-  $$('#views .view').forEach((v) => { v.hidden = v.id !== `view-${view}`; });
+  // RADAR-вкладки и старые oncocore-вкладки — взаимоисключающие группы
+  const radarViews = ['radar', 'rd_dossier', 'market', 'registries', 'audit', 'molecular'];
+  const isRadarView = radarViews.includes(view);
+  $$('#views .view').forEach((v) => {
+    const vid = v.id.replace('view-', '');
+    if (isRadarView) {
+      // скрываем все старые oncocore-вьюхи, показываем только выбранную radar-вьюху
+      const oldViews = ['datasets', 'genome', 'drivers', 'proteins', 'onco', 'stats'];
+      v.hidden = oldViews.includes(vid) ? true : v.id !== `view-${view}`;
+    } else {
+      // старая вкладка: показываем её и скрываем все radar-вьюхи
+      const radarViewIds = radarViews.map((r) => `view-${r}`);
+      v.hidden = radarViewIds.includes(v.id) ? true : v.id !== `view-${view}`;
+    }
+  });
   $('#crumb-view').textContent = VIEW_TITLES[view] || view;
   if (view === 'genome' && !S.genomeOverview) loadGenomeOverview();
   if (view === 'drivers') { loadDrivers(); loadSignatures(); }
   if (view === 'proteins') loadProteins();
   if (view === 'onco') loadOnco();
   if (view === 'stats') loadStats();
+  if (view === 'radar') loadRadarIssue();
+  if (view === 'rd_dossier') initRadarDossier();
+  if (view === 'market') { initMarket(document.getElementById('market-molecule')?.value || 'mol-saruparib'); }
+  if (view === 'audit') loadRadarQuality();
+  if (view === 'registries') loadRegistries();
+  if (view === 'molecular') {
+    // показываем первую старую вкладку (datasets) как суб-выбор
+    const sub = localStorage.getItem('molecular_sub') || 'datasets';
+    setView(sub);
+    S.view = 'molecular';  // возврат в molecular после суб-переключения
+    $('#crumb-view').textContent = 'Молекулярный движок';
+  }
 }
 
 const KEY_ONCOGENES = ['EGFR', 'KRAS', 'BRAF', 'TP53', 'BRCA1', 'BRCA2', 'ERBB2',
@@ -932,6 +962,36 @@ function wireUI() {
   $('#command-palette .cp-backdrop').addEventListener('click', closePalette);
   $('#palette-input').addEventListener('input', () => renderPalette($('#palette-input').value));
 
+  /* molecular sub-tab switching */
+  $$('.molecular-sub').forEach((b) => b.addEventListener('click', () => {
+    const sub = b.dataset.sub;
+    localStorage.setItem('molecular_sub', sub);
+    // скрываем molecular-контейнер, показываем старую вкладку
+    $$('#views .view').forEach((v) => {
+      const vid = v.id.replace('view-', '');
+      const radarViews = ['radar', 'rd_dossier', 'market', 'registries', 'audit', 'molecular'];
+      v.hidden = radarViews.includes(vid) ? true : v.id !== `view-${sub}`;
+    });
+    $$('.molecular-sub').forEach((x) => x.classList.toggle('active', x.dataset.sub === sub));
+    S.view = sub;  // внутренне переключаемся для обработки событий
+    if (sub === 'genome' && !S.genomeOverview) loadGenomeOverview();
+    if (sub === 'drivers') { loadDrivers(); loadSignatures(); }
+    if (sub === 'proteins') loadProteins();
+    if (sub === 'onco') loadOnco();
+  }));
+
+  /* radar */
+  $('#btn-radar-load')?.addEventListener('click', () => loadRadarIssue());
+  $('#radar-country')?.addEventListener('change', () => loadRadarIssue());
+  $('#radar-phase')?.addEventListener('change', () => loadRadarIssue());
+  $('#radar-negative-only')?.addEventListener('change', () => loadRadarIssue());
+  $('#market-molecule')?.addEventListener('change', () => initMarket($('#market-molecule').value));
+  $('#btn-export-xlsx')?.addEventListener('click', () => {
+    const mid = $('#market-molecule')?.value || 'mol-saruparib';
+    api.download(`/api/radar/export/market_model:${mid}`);
+  });
+  document.addEventListener('radar-open-dossier', (ev) => initRadarDossier(ev.detail?.molecule_id));
+
   /* global search */
   let searchTimer = null;
   $('#global-search').addEventListener('keydown', (ev) => {
@@ -939,6 +999,8 @@ function wireUI() {
   });
 
   /* export grid */
+  $$('#radar-export-grid .export-btn').forEach((b) =>
+    b.addEventListener('click', () => api.download(`/api/radar/export/${b.dataset.rkind}`)));
   $$('#export-grid .export-btn').forEach((b) =>
     b.addEventListener('click', () => api.download(b.dataset.kind)));
 
@@ -967,6 +1029,88 @@ function wireResizer(handle, container) {
   document.addEventListener('mouseup', () => { dragging = false; document.body.style.cursor = ''; });
 }
 
+async function initRadarDossier(moleculeId) {
+  const sel = document.getElementById('dossier-molecule');
+  if (!sel) return;
+  if (!sel.options.length) {
+    try {
+      const issue = await api.get('/api/radar/issue');
+      sel.innerHTML = '<option value="">— выберите —</option>' +
+        (issue.candidates || []).map((c) =>
+          `<option value="${esc(c.molecule_id)}">${esc(c.canonical_name)} (${esc(c.current_max_phase || '')})</option>`).join('');
+    } catch (e) { return; }
+  }
+  if (moleculeId) sel.value = moleculeId;
+  const mid = sel.value;
+  if (!mid) return;
+  try {
+    const d = await api.get(`/api/radar/dossier/${mid}`);
+    renderRadarDossier(d);
+    const b3d = $('#btn-dossier-3d');
+    const bmk = $('#btn-dossier-market');
+    if (b3d) { b3d.hidden = !d.protein_id; b3d.dataset.mid = mid; }
+    if (bmk) bmk.hidden = false;
+  } catch (e) { toast(`Досье: ${e.message}`, 'error'); }
+}
+
+function renderRadarDossier(d) {
+  const el = document.getElementById('dossier-body');
+  if (!el) return;
+  el.classList.remove('muted');
+  const blocks = [
+    ['01. Когорта пациентов', d.block1_cohort],
+    ['02. Препарат и альтернативы в РФ', d.block2_regimen_ru],
+    ['03. Клинические доказательства', d.clinical_block],
+    ['04. Рынок РФ (сводка)', d.market_result || d.market_result_json],
+    ['05. Продуктовая гипотеза', d.hypothesis_block],
+  ];
+  el.innerHTML = blocks.map(([title, data]) => `
+    <div class="panel" style="margin-bottom:14px">
+      <div class="panel-row table-tools"><span class="panel-label">${esc(title)}</span></div>
+      <pre class="mono muted" style="font-size:11px;white-space:pre-wrap;max-height:200px;overflow:auto">${esc(JSON.stringify(data, null, 2))}</pre>
+    </div>`).join('')
+    + `<div class="ruo-strip"><b>Проверяемость.</b> Пробелы: ${esc(JSON.stringify(d.data_gaps || []))} · Противоречия: ${esc(JSON.stringify(d.conflicts || []))}</div>`;
+}
+
+async function loadRadarQuality() {
+  try {
+    const q = await api.get('/api/radar/quality');
+    const el = document.getElementById('radar-quality-block');
+    if (el) el.innerHTML = `
+      <p><b>Охват 3 стран:</b> ${q.countries_coverage_ok ? 'да' : 'нет'}
+      (US: ${q.countries_coverage?.US || 0}, JP: ${q.countries_coverage?.JP || 0}, CN: ${q.countries_coverage?.CN || 0})</p>
+      <p>Полнота тройных дат: <b>${q.dates_completeness_pct}%</b> ·
+      Полнота source_url: <b>${q.source_url_completeness_pct}%</b></p>
+      <p>Дубликаты: ${q.dedup?.events_duplicate || 0} из ${q.dedup?.events_total || 0} ·
+      Уникальных пациентов: ${q.dedup?.patients_unique_total || 0}</p>
+      <p>Пробелов: ${q.data_gaps?.length || 0} · Противоречий: ${q.conflicts?.length || 0}</p>
+      <p>Время сбора: ${q.duration_sec}s · Стоимость: $${q.estimated_cost_usd} ·
+      Ручных правок: ${q.manual_fixes_count}</p>
+      <p class="muted">Следующие шаги: ${(q.next_steps || []).map((s) => `<li>${esc(s)}</li>`).join('')}</p>`;
+  } catch (e) { /* тихо */ }
+}
+
+async function loadRegistries() {
+  try {
+    const dedup = await api.get('/api/radar/dedup');
+    const dtb = document.getElementById('dedup-tbody');
+    if (dtb) {
+      dtb.innerHTML = (dedup.duplicates || []).map((d) => `
+        <tr><td class="mono">${esc(d.molecule_id)}</td><td>${esc(d.registry)}</td>
+        <td class="mono">${esc(d.registry_id)}</td><td>${esc(d.country)}</td>
+        <td class="muted">${esc(d.duplicate_reason || '')}</td></tr>`).join('');
+    }
+    const pat = await api.get('/api/radar/patents');
+    const ptb = document.getElementById('patents-tbody');
+    if (ptb) {
+      ptb.innerHTML = (pat.patents || []).map((p) => `
+        <tr><td>${esc(p.jurisdiction)}</td><td class="mono">${esc(p.patent_number)}</td>
+        <td>${esc(p.patent_type)}</td><td>${esc(p.holder)}</td>
+        <td class="mono">${esc(p.expiry_date)}</td><td>${esc(p.fto_risk)}</td></tr>`).join('');
+    }
+  } catch (e) { /* тихо */ }
+}
+
 async function init() {
   const theme = localStorage.getItem('oncocore_theme');
   if (theme) document.documentElement.dataset.theme = theme;
@@ -976,7 +1120,7 @@ async function init() {
   setInterval(pollHealth, 5000);
   await loadConfig();
   refreshDatasetsQuiet();
-  setView('datasets');
+  setView('radar');
 }
 
 init();

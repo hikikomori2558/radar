@@ -590,3 +590,276 @@ def export(conn, kind: str, data_dir: Path) -> Path:
     else:
         path.write_text(builder(conn), encoding="utf-8")
     return path
+
+
+# ===========================================================================
+# RADAR «Изварино Фарма» (Фаза 4): Excel-модель с ЖИВЫМИ формулами [GUARD-1],
+# автономный HTML-выпуск, срезы/диффы/CSV/отчёт качества
+# ===========================================================================
+def _assumption_rows(a: dict, meta: dict) -> list[tuple]:
+    """(№, Параметр, Значение, Единица, Источник, Дата, Тип) — редактируемые."""
+    src = lambda k: (meta.get(k) or {}).get("source", "допущение на защите")
+    dt = lambda k: (meta.get(k) or {}).get("source_date", "")
+    is_a = lambda k: "Допущение" if (meta.get(k) or {}).get("is_assumption", True) else "Факт"
+    rows = []
+    if a.get("eligible_patients_year"):
+        rows.append(("eligible", "Численность подходящей когорты (в год)",
+                     a["eligible_patients_year"], "пациентов",
+                     src("eligible_patients_year"), dt("eligible_patients_year"),
+                     is_a("eligible_patients_year")))
+    else:
+        rows.append(("rf_incidence", "Заболеваемость РФ (в год)", a.get("rf_incidence_year"),
+                     "пациентов", src("rf_incidence_year"), dt("rf_incidence_year"),
+                     is_a("rf_incidence_year")))
+        rows.append(("stage_pct", "Доля целевой стадии/метастазов",
+                     a.get("metastatic_or_target_stage_pct"), "%",
+                     src("metastatic_or_target_stage_pct"), dt("metastatic_or_target_stage_pct"),
+                     is_a("metastatic_or_target_stage_pct")))
+        rows.append(("line_pct", "Доля линии терапии", a.get("line_pct"), "%",
+                     src("line_pct"), dt("line_pct"), is_a("line_pct")))
+        rows.append(("biom_pct", "Доля биомаркера", a.get("biomarker_prevalence_pct"), "%",
+                     src("biomarker_prevalence_pct"), dt("biomarker_prevalence_pct"),
+                     is_a("biomarker_prevalence_pct")))
+    rows += [
+        ("access", "Доступ к терапии", a.get("access_rate"), "доля",
+         src("access_rate"), dt("access_rate"), is_a("access_rate")),
+        ("share", "Доля назначений", a.get("prescription_share"), "доля",
+         src("prescription_share"), dt("prescription_share"), is_a("prescription_share")),
+        ("duration", "Длительность курса", a.get("treatment_duration_months"), "мес.",
+         src("treatment_duration_months"), dt("treatment_duration_months"),
+         is_a("treatment_duration_months")),
+        ("ppm", "Упаковок на пациента в мес.", a.get("packs_per_month"), "уп./мес.",
+         src("packs_per_month"), dt("packs_per_month"), is_a("packs_per_month")),
+        ("price", "Чистая цена упаковки", a.get("net_price_rub"), "₽",
+         src("net_price_rub"), dt("net_price_rub"), is_a("net_price_rub")),
+        ("launch", "Год запуска в РФ", a.get("launch_year"), "год",
+         src("launch_year"), dt("launch_year"), is_a("launch_year")),
+        ("invest", "Инвестиции компании", a.get("company_investment_rub_mln"), "млн ₽",
+         "оценка на защите", "", "Допущение"),
+    ]
+    return rows
+
+
+def export_radar_market_model_xlsx(dossier: dict, path: Path) -> Path:
+    """Редактируемая Excel-модель РФ: 4 листа, ЖИВЫЕ ФОРМУЛЫ Excel [GUARD-1].
+
+    Лист 1 «Входные допущения» — редактируемые ячейки (подсветка) + Источник/
+    Дата/Тип. Лист 2 «Помесячная модель РФ» — все расчёты ФОРМУЛАМИ со ссылками
+    на лист допущений. Лист 3 «Сценарии» — Низкий/База/Высокий на формулах
+    =IF(...) и окупаемость. Лист 4 «Сравнение с РФ» — альтернативы ГРЛС/КР+LOE.
+    """
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill, Alignment
+
+    from .rf_market_model import MarketAssumptions, three_scenarios
+
+    block4 = dossier["block4_market"]
+    a = MarketAssumptions(**block4["assumptions"])
+    a_dict = block4["assumptions"]
+    meta = block4["assumptions_meta"]
+    alt_rows = dossier["block2_regimen_ru"]["alternatives_ru"]
+    patents = dossier["block5_hypothesis"]["patents"]
+
+    wb = Workbook()
+    head_font = Font(bold=True, color="FFFFFF")
+    head_fill = PatternFill("solid", fgColor="1D4ED8")
+    edit_fill = PatternFill("solid", fgColor="FFF3C4")   # жёлтая подсветка допущений
+    fact_fill = PatternFill("solid", fgColor="E8F4EA")
+
+    # ---------------- Лист 1: Входные допущения ----------------
+    ws = wb.active
+    ws.title = "Входные допущения"
+    ws.append(["Параметр", "Значение", "Единица", "Источник", "Дата", "Тип"])
+    for c in ws[1]:
+        c.font = head_font
+        c.fill = head_fill
+    rows = _assumption_rows(a.to_dict(), meta)
+    for i, (key, label, value, unit, srcname, dt, kind) in enumerate(rows, start=2):
+        ws.append([label, value, unit, srcname, dt, kind])
+        cell = ws.cell(row=i, column=2)
+        cell.fill = edit_fill if kind == "Допущение" else fact_fill
+    ws.freeze_panes = "A2"
+    # адреса ячеек по ключу для формул других листов
+    addr = {rows[i][0]: f"'Входные допущения'!$B${i+1}" for i in range(len(rows))}
+
+    eligible_formula_addr = None
+    if "rf_incidence" in addr:  # воронка: заболеваемость × стадии × линии × биомаркер
+        ws.append([])
+        r = ws.max_row + 1
+        ws.append(["Когорта (расчёт по воронке)", None, "пациентов"])
+        ws.cell(row=r + 1, column=1).font = Font(bold=True)
+        f = (f"={addr['rf_incidence']}*{addr['stage_pct']}/100"
+             f"*{addr['line_pct']}/100*{addr['biom_pct']}/100")
+        ws.cell(row=r + 1, column=2).value = f
+        ws.cell(row=r + 1, column=2).font = Font(bold=True)
+        eligible_formula_addr = f"'Входные допущения'!$B${r+1}"
+        addr["eligible"] = eligible_formula_addr
+    if "eligible" not in addr:
+        addr["eligible"] = addr.get("eligible", "'Входные допущения'!$B$2")
+
+    # ---------------- Лист 2: Помесячная модель РФ ----------------
+    ws2 = wb.create_sheet("Помесячная модель РФ")
+    months = [f"Мес. {m}" for m in range(1, 13)] + ["Итого за год"]
+    ws2.append(["Показатель", *months])
+    for c in ws2[1]:
+        c.font = head_font
+        c.fill = head_fill
+
+    # строка 2: новые пациенты = Когорта × доступ × доля / 12 (с ramp-up по мес.)
+    new_formula = (f"={addr['eligible']}*{addr['access']}*{addr['share']}/12")
+    ws2.append(["Новые пациенты"])
+    for m in range(1, 13):
+        cell = ws2.cell(row=2, column=m + 1)
+        if a_dict.get("ramp_up_months", 0) and m <= a_dict["ramp_up_months"]:
+            cell.value = f"={new_formula[1:]}*{m}/{a_dict['ramp_up_months']}"
+        else:
+            cell.value = f"={new_formula[1:]}"
+    ws2.cell(row=2, column=13).value = "=SUM(B2:M2)"
+
+    # строка 3: продолжающие — хвост курса (пред. месяцы в пределах длительности)
+    ws2.append(["Продолжающие пациенты"])
+    for m in range(1, 13):
+        refs = []
+        for k in range(1, int(a_dict["treatment_duration_months"])):
+            col = m - k
+            if col >= 1:
+                refs.append(f"{chr(64+col)}2")
+        ws2.cell(row=3, column=m + 1).value = \
+            ("=" + "+".join(refs)) if refs else "=0"
+    ws2.cell(row=3, column=13).value = "=AVERAGE(B3:M3)*0"  # итог продолжающих не суммируется
+
+    # строка 4: всего активных = новые + продолжающие
+    ws2.append(["Всего активных пациентов"])
+    for m in range(1, 13):
+        ws2.cell(row=4, column=m + 1).value = f"={chr(64+m)}2+{chr(64+m)}3"
+
+    # строка 5: упаковки = активные × уп./мес.
+    ws2.append(["Потребность в упаковках"])
+    for m in range(1, 13):
+        ws2.cell(row=5, column=m + 1).value = f"={chr(64+m)}4*{addr['ppm']}"
+    ws2.cell(row=5, column=13).value = "=SUM(B5:M5)"
+
+    # строка 6: выручка = упаковки × цена
+    ws2.append(["Выручка, ₽"])
+    for m in range(1, 13):
+        ws2.cell(row=6, column=m + 1).value = f"={chr(64+m)}5*{addr['price']}"
+    ws2.cell(row=6, column=13).value = "=SUM(B6:M6)"
+
+    # строка 7: выручка, млн ₽
+    ws2.append(["Выручка, млн ₽"])
+    for m in range(1, 14):
+        col = chr(64 + m) if m <= 12 else "M"
+        ws2.cell(row=7, column=m + 1).value = f"={col}6/1000000"
+
+    # ---------------- Лист 3: Сценарии ----------------
+    ws3 = wb.create_sheet("Сценарии (Низкий-Баз-Выс)")
+    ws3.append(["Параметр", "Низкий", "База", "Высокий"])
+    for c in ws3[1]:
+        c.font = head_font
+        c.fill = head_fill
+    price, share, launch = addr["price"], addr["share"], addr["launch"]
+    ws3.append(["Множитель цены", 0.8, 1.0, 1.1])
+    ws3.append(["Множитель доли", 0.65, 1.0, 1.35])
+    ws3.append(["Сдвиг запуска, лет", 1, 0, 0])
+    ws3.append(["Цена (факт)", None, None, None])
+    for col, letter in ((2, "B"), (3, "C"), (4, "D")):
+        ws3.cell(row=5, column=col).value = f"={price}*{letter}2"
+    ws3.append(["Доля (факт)", None, None, None])
+    for col, letter in ((2, "B"), (3, "C"), (4, "D")):
+        ws3.cell(row=6, column=col).value = f"=MIN(1,{share}*{letter}3)"
+    ws3.append(["Выручка, млн ₽", None, None, None])
+    for col, letter in ((2, "B"), (3, "C"), (4, "D")):
+        ws3.cell(row=7, column=col).value = (
+            f"={addr['eligible']}*{addr['access']}*{letter}6/12"
+            f"*MIN({addr['duration']},12)*{addr['ppm']}*{letter}5/1000000")
+    ws3.append(["Окупаемость инвестиций, лет", None, None, None])
+    inv = addr.get("invest")
+    for col in ("B", "C", "D"):
+        ws3.cell(row=8, column={"B": 2, "C": 3, "D": 4}[col]).value = \
+            f"=IF({col}7>0,{inv}/{col}7,\"—\")"
+    ws3.append(["Статус привлекательности", None, None, None])
+    for col in ("B", "C", "D"):
+        ws3.cell(row=9, column={"B": 2, "C": 3, "D": 4}[col]).value = (
+            f"=IF({col}7>=300,\"Высокая\",IF({col}7>=150,\"Средняя\","
+            f"IF({col}7>=50,\"Наблюдение\",\"Низкая\")))")
+
+    # ---------------- Лист 4: Сравнение с РФ (ГРЛС-КР + LOE) ----------------
+    ws4 = wb.create_sheet("Сравнение с РФ (ГРЛС-КР)")
+    ws4.append(["Альтернативы в РФ (ГРЛС / КР МЗ РФ)"])
+    ws4.append(["INN", "Торговые наименования", "Статус ГРЛС", "Линия КР МЗ РФ",
+                "ЖНВЛП", "Стоимость курса, ₽", "Финансирование"])
+    for c in ws4[2]:
+        c.font = head_font
+        c.fill = head_fill
+    for row in alt_rows:
+        ws4.append([row.get("inn_ru"), row.get("trade_names_ru"),
+                    row.get("grls_status"), row.get("kr_mz_line"),
+                    "да" if row.get("is_znvlp") else "нет",
+                    row.get("course_cost_rub"), row.get("funding_source")])
+    ws4.append([])
+    ws4.append(["Патентный ландшафт РФ/ЕАПВ и срок LOE"])
+    ws4.append(["Юрисдикция", "Номер", "Тип", "Держатель", "Истекает",
+                "FTO-риск"])
+    for c in ws4[ws4.max_row]:
+        c.font = head_font
+        c.fill = head_fill
+    for row in patents:
+        ws4.append([row.get("jurisdiction"), row.get("patent_number"),
+                    row.get("patent_type"), row.get("holder"),
+                    row.get("expiry_date"), row.get("fto_risk")])
+
+    wb.save(path)
+    return path
+
+
+def export_radar_issue_html(snapshots: dict, path: Path) -> Path:
+    """Автономный русскоязычный HTML-выпуск радара (без CDN, встроенные SVG)."""
+    import html as _html
+    t1 = snapshots.get("t1") or {}
+    t2 = snapshots.get("t2") or {}
+    diff = snapshots.get("diff") or {}
+    issue_rows = []
+    for m in t2.get("molecules", []):
+        mid = m.get("molecule_id", "")
+        gaps = [g for g in t2.get("data_gaps", []) if g.get("molecule_id") == mid]
+        issue_rows.append({
+            "id": mid, "name": m.get("canonical_name"), "modality": m.get("modality"),
+            "phase": m.get("current_max_phase"), "indication": m.get("indication_ru"),
+            "negative": bool(m.get("has_negative_signal")), "gaps": gaps,
+        })
+    doc = f"""<!doctype html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>Выпуск радара — Изварино Фарма (RUO)</title>
+<style>
+ body{{font-family:'IBM Plex Sans',Inter,system-ui,sans-serif;margin:0;background:#F4F5F7;color:#111827}}
+ .wrap{{max-width:1100px;margin:0 auto;padding:32px}}
+ h1{{font-size:22px}} h2{{font-size:15px;margin-top:36px;border-bottom:1px solid #DFE3E8;padding-bottom:6px}}
+ table{{border-collapse:collapse;width:100%;font-size:12.5px;background:#fff}}
+ th,td{{border:1px solid #DFE3E8;padding:5px 8px;text-align:left}}
+ th{{background:#F9FAFB;font-weight:600}}
+ .muted{{color:#525C68;font-size:12px}}
+ .neg{{color:#B91C1C;font-weight:600}}
+ .ruo-strip{{border:1px solid #B45309;background:#FFFBEB;padding:10px 14px;border-radius:6px;font-size:12px;margin:12px 0}}
+</style></head><body><div class="wrap">
+<h1>Выпуск радара перспективных молекул (US / JP / CN → РФ)</h1>
+<div class="ruo-strip"><b>RUO.</b> Информационно-аналитический выпуск; не является
+медицинским изделием и не заменяет решений врачебных комиссий и бизнес-комитетов.</div>
+<p class="muted">Срез A: {_html.escape(str(t1.get('label', '—')))} ·
+Срез B: {_html.escape(str(t2.get('label', '—')))}</p>
+<h2>Кандидаты выпуска</h2>
+<table><tr><th>Молекула</th><th>Модальность</th><th>Фаза</th><th>Нозология</th>
+<th>Негативный сигнал</th><th>Пробелы данных</th></tr>
+{''.join(f"<tr><td>{_html.escape(str(r['name']))}</td><td>{_html.escape(str(r['modality']))}</td><td>{_html.escape(str(r['phase']))}</td><td>{_html.escape(str(r['indication']))}</td><td>{'<span class=\"neg\">да</span>' if r['negative'] else 'нет'}</td><td>{len(r['gaps'])}</td></tr>"
+ for r in issue_rows)}</table>
+<h2>Дельта срезов</h2>
+<p class="muted">{_html.escape(json.dumps(diff.get('events_added_by_country', {}),
+ensure_ascii=False))} · новых кандидатов: {len(diff.get('molecules_added', []))}</p>
+<h2>Следующие шаги</h2>
+<ul>
+<li>живые данные jRCT/PMDA и CDE/NMPA (обход geo-ограничений на VM)</li>
+<li>подтверждение OS по флагманам (сейчас незрелая)</li>
+<li>наполнение справочника альтернатив ГРЛС актуальными ценами</li>
+</ul>
+</div></body></html>"""
+    path.write_text(doc, encoding="utf-8")
+    return path

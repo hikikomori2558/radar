@@ -299,6 +299,140 @@ CREATE TABLE IF NOT EXISTS app_settings (
     k TEXT PRIMARY KEY,
     v TEXT
 );
+
+-- ------------------------------------------------------------------
+-- RADAR «Изварино Фарма» (кейс: перспективные молекулы US/JP/CN → РФ)
+-- Аддитивный домен: существующие таблицы oncocore не затрагиваются.
+-- ------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS radar_snapshots (
+    snapshot_id      TEXT PRIMARY KEY,
+    label            TEXT,
+    period_start     TEXT,
+    period_end       TEXT,
+    fetched_at       TEXT,
+    countries_json   TEXT,
+    source_health_json TEXT,
+    stats_json       TEXT,
+    duration_sec     REAL,
+    estimated_cost_usd REAL,
+    manual_fixes_count INTEGER DEFAULT 0,
+    file_path        TEXT
+);
+
+CREATE TABLE IF NOT EXISTS radar_molecules (
+    molecule_id      TEXT PRIMARY KEY,
+    canonical_name   TEXT,
+    inn              TEXT,
+    aliases_json     TEXT,
+    modality         TEXT,
+    target_gene      TEXT,
+    mechanism_ru     TEXT,
+    therapeutic_area TEXT,
+    indication_ru    TEXT,
+    icd10            TEXT,
+    biomarker_req    TEXT,
+    originator       TEXT,
+    current_max_phase TEXT,
+    has_negative_signal INTEGER DEFAULT 0,
+    priority_score   REAL,
+    priority_tier    TEXT,
+    recommended_action TEXT,
+    status_ru        TEXT,
+    updated_at       TEXT
+);
+
+CREATE TABLE IF NOT EXISTS radar_events (
+    event_id         TEXT PRIMARY KEY,
+    snapshot_id      TEXT,
+    molecule_id      TEXT,
+    country          TEXT,
+    registry         TEXT,
+    registry_id      TEXT,
+    linked_registry_ids_json TEXT,
+    phase            TEXT,
+    event_category   TEXT,
+    event_type       TEXT,
+    is_negative      INTEGER DEFAULT 0,
+    title_ru         TEXT,
+    summary_ru       TEXT,
+    indication_raw   TEXT,
+    cohort_criteria_json TEXT,
+    n_patients       INTEGER,
+    endpoints_json   TEXT,
+    efficacy_json    TEXT,
+    safety_json      TEXT,
+    event_date       TEXT,
+    publication_date TEXT,
+    fetched_at       TEXT,
+    source_url       TEXT,
+    dedup_cluster_id TEXT,
+    is_duplicate     INTEGER DEFAULT 0,
+    duplicate_reason TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_radar_events_snapshot ON radar_events(snapshot_id);
+CREATE INDEX IF NOT EXISTS idx_radar_events_mol ON radar_events(molecule_id);
+
+CREATE TABLE IF NOT EXISTS radar_dossiers (
+    molecule_id      TEXT PRIMARY KEY,
+    snapshot_id      TEXT,
+    cohort_block_json TEXT,
+    regimen_ru_block_json TEXT,
+    clinical_block_json TEXT,
+    comparability_json TEXT,
+    market_assumptions_json TEXT,
+    market_result_json TEXT,
+    hypothesis_block_json TEXT,
+    patents_json     TEXT,
+    data_gaps_json   TEXT,
+    conflicts_json   TEXT,
+    score_breakdown_json TEXT,
+    updated_at       TEXT
+);
+
+CREATE TABLE IF NOT EXISTS radar_patents (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    molecule_id      TEXT,
+    jurisdiction     TEXT,
+    patent_number    TEXT,
+    patent_type      TEXT,
+    holder           TEXT,
+    filing_date      TEXT,
+    expiry_date      TEXT,
+    status           TEXT,
+    fto_risk         TEXT,
+    source_name      TEXT,
+    source_url       TEXT,
+    checked_at       TEXT
+);
+
+CREATE TABLE IF NOT EXISTS radar_ru_alternatives (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    indication_key   TEXT,
+    molecule_id      TEXT,
+    inn_ru           TEXT,
+    trade_names_ru   TEXT,
+    grls_status      TEXT,
+    grls_reg_number  TEXT,
+    kr_mz_line       TEXT,
+    kr_mz_ref        TEXT,
+    is_znvlp         INTEGER DEFAULT 0,
+    monthly_cost_rub REAL,
+    course_cost_rub  REAL,
+    funding_source   TEXT,
+    source_name      TEXT,
+    source_url       TEXT,
+    source_date      TEXT
+);
+
+CREATE TABLE IF NOT EXISTS radar_market_runs (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    molecule_id      TEXT,
+    created_at       TEXT,
+    assumptions_json TEXT,
+    result_json      TEXT,
+    recommended_action TEXT,
+    decision_change_note TEXT
+);
 """
 
 _local = threading.local()
@@ -344,6 +478,13 @@ def _migrate(conn: sqlite3.Connection) -> None:
     ).fetchone():
         add_column("samples", "ploidy", "REAL")
         add_column("samples", "tissue_group", "TEXT")
+
+    # RADAR (кейс Изварино Фарма): forward-hooks для будущих колонок срезов.
+    if conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name='radar_events'"
+    ).fetchone():
+        add_column("radar_events", "cohort_overlap_warning", "INTEGER DEFAULT 0")
+        add_column("radar_events", "sponsor", "TEXT")
 
 
 @contextmanager

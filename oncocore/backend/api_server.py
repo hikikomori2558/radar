@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import numpy as np
-from fastapi import (FastAPI, File, Form, HTTPException, Request,
+from fastapi import (APIRouter, FastAPI, File, Form, HTTPException, Request,
                      UploadFile, WebSocket, WebSocketDisconnect)
 from fastapi.responses import (FileResponse, PlainTextResponse)
 from fastapi.staticfiles import StaticFiles
@@ -64,6 +64,14 @@ def create_app(settings: Settings) -> FastAPI:
         app.add_middleware(ProxyHeadersMiddleware, trusted_hosts="*")
 
     register_routes(app, settings, manager)
+
+    # RADAR «Изварино Фарма» (/api/radar/*): маршруты + автозагрузка срезов
+    from . import radar_api as radar_module
+    seed_radar = radar_module.seed_radar_if_empty
+    seed_radar(db_path, log=lambda msg: None)  # молча при старте
+    radar_router = APIRouter(prefix="/api/radar", tags=["radar"])
+    radar_module.register_radar_routes(radar_router, db_path)
+    app.include_router(radar_router)
     frontend_dir = Path(__file__).resolve().parent.parent / "frontend"
     if frontend_dir.exists():
         app.mount("/", StaticFiles(directory=str(frontend_dir), html=True),

@@ -24,7 +24,31 @@
     <span class="brand-name">OncoCore <em>Workbench</em></span>
   </div>
   <nav id="nav">
-    <button class="nav-item" data-view="datasets">
+    <button class="nav-item" data-view="radar">
+      <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="7"/><path d="M8 8l4-4M8 8l5 2M8 8l-4 4"/></svg>
+      <span class="nav-label">Радар и выпуск</span>
+    </button>
+    <button class="nav-item" data-view="rd_dossier">
+      <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="2" width="12" height="12" rx="1"/><path d="M5 5h6M5 8h4M5 11h6"/></svg>
+      <span class="nav-label">Досье кандидатов</span>
+    </button>
+    <button class="nav-item" data-view="market">
+      <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 13V6M6 13V3M10 13V7M14 13V4"/><path d="M2 5l4-3 4 3 4-2"/></svg>
+      <span class="nav-label">Калькулятор РФ</span>
+    </button>
+    <button class="nav-item" data-view="registries">
+      <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5"><ellipse cx="8" cy="4" rx="6" ry="2.4"/><path d="M2 4v8c0 1.3 2.7 2.4 6 2.4s6-1.1 6-2.4V4"/><path d="M2 8c0 1.3 2.7 2.4 6 2.4s6-1.1 6-2.4"/></svg>
+      <span class="nav-label">Реестры и патенты</span>
+    </button>
+    <button class="nav-item" data-view="audit">
+      <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 14h12M4 14v-4M8 14V6M12 14V3"/></svg>
+      <span class="nav-label">Аудит и экспорт</span>
+    </button>
+    <div class="nav-sep" style="border-top:1px solid var(--border);margin:8px 12px"></div>
+    <button class="nav-item" data-view="molecular">
+      <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 13c0-3 2-4 4-5s3-2 3-4"/><path d="M13 3c0 3-2 4-4 5s-3 2-3 4"/><circle cx="3" cy="13" r="1.4"/><circle cx="13" cy="3" r="1.4"/></svg>
+      <span class="nav-label">Молекулярный движок</span>
+    </button>
       <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5"><ellipse cx="8" cy="4" rx="6" ry="2.4"/><path d="M2 4v8c0 1.3 2.7 2.4 6 2.4s6-1.1 6-2.4V4"/><path d="M2 8c0 1.3 2.7 2.4 6 2.4s6-1.1 6-2.4"/></svg>
       <span class="nav-label">Когорты и загрузка данных</span>
     </button>
@@ -80,6 +104,166 @@
   </header>
 
   <main id="views">
+
+    <!-- ============ 0. РАДАР И ВЫПУСК ============ -->
+    <section class="view" id="view-radar" hidden>
+      <div class="readout-ribbon" id="ribbon-radar"></div>
+      <div class="view-head">
+        <div><h2>Радар перспективных молекул (US / JP / CN → РФ)</h2>
+        <p class="muted">Детерминированный скрейпинг реестров КИ и регуляторных событий трёх стран,
+           Entity Resolution, дедупликация мультирегиональных КИ, скоринг и выпуск.</p></div>
+      </div>
+      <div class="panel">
+        <div class="panel-row table-tools">
+          <select id="radar-snapshot" class="input">
+            <option value="radar-t2-2026q1">Срез 2 — 2026-Q1</option>
+            <option value="radar-t1-2025q4">Срез 1 — 2025-Q4</option>
+          </select>
+          <button class="btn btn-primary" id="btn-radar-load">Загрузить выпуск</button>
+          <span class="flex-spacer"></span>
+          <select id="radar-country" class="input">
+            <option value="">Все страны</option>
+            <option value="US">США</option><option value="JP">Япония</option><option value="CN">Китай</option>
+          </select>
+          <select id="radar-phase" class="input">
+            <option value="">Все фазы</option>
+            <option value="Phase I">Phase I</option><option value="Phase I/II">Phase I/II</option>
+            <option value="Phase II">Phase II</option><option value="Phase II/III">Phase II/III</option>
+            <option value="Phase III">Phase III</option><option value="Approved">Одобрено</option>
+          </select>
+          <label class="check"><input type="checkbox" id="radar-negative-only"> <span>только негативные</span></label>
+        </div>
+        <div class="table-wrap" style="max-height:42vh">
+          <table class="data-table" id="radar-events-table">
+            <thead><tr><th>Молекула</th><th>Страна</th><th>Реестр</th><th>Фаза</th>
+            <th>Событие</th><th>Дата события</th><th>Публикация</th><th>Загрузка</th>
+            <th>Негатив</th><th>Дедуп</th></tr></thead>
+            <tbody id="radar-events-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel-row table-tools"><span class="panel-label">Кандидаты выпуска</span>
+          <span class="flex-spacer"></span><span class="muted mono" id="radar-candidates-count"></span></div>
+        <div class="table-wrap" style="max-height:32vh">
+          <table class="data-table" id="radar-candidates-table">
+            <thead><tr><th>Молекула</th><th>Модальность</th><th>Фаза</th><th>Нозология</th>
+            <th>Приоритет</th><th>Тир</th><th>Действие</th><th></th></tr></thead>
+            <tbody id="radar-candidates-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel-row table-tools"><span class="panel-label">Здоровье источников</span></div>
+        <div id="radar-source-health" class="bar-list"></div>
+      </div>
+    </section>
+
+    <!-- ============ 0b. ДОСЬЕ КАНДИДАТОВ ============ -->
+    <section class="view" id="view-rd_dossier" hidden>
+      <div class="view-head">
+        <div><h2>Досье кандидата (5 блоков)</h2>
+        <p class="muted">Когорта → Препарат и альтернативы → Клинические доказательства →
+           Рынок РФ → Продуктовая гипотеза + пробелы и противоречия.</p></div>
+        <div class="view-head-actions">
+          <select id="dossier-molecule" class="input">
+            <option value="">— выберите кандидата —</option>
+          </select>
+          <button class="btn btn-sm" id="btn-dossier-3d" hidden>Открыть мишень в 3D</button>
+          <button class="btn btn-sm" id="btn-dossier-market" hidden>Перейти к расчёту</button>
+        </div>
+      </div>
+      <div id="dossier-body" class="muted">Выберите кандидата.</div>
+    </section>
+
+    <!-- ============ 0c. КАЛЬКУЛЯТОР РФ ============ -->
+    <section class="view" id="view-market" hidden>
+      <div class="view-head">
+        <div><h2>Калькулятор рынка РФ (помесячная модель)</h2>
+        <p class="muted">Редактируемые допущения + мгновенный пересчёт + 3 сценария +
+           продуктовая гипотеза. Экспорт в Excel с живыми формулами.</p></div>
+        <div class="view-head-actions">
+          <select id="market-molecule" class="input">
+            <option value="mol-saruparib">Saruparib (PARP1, РПЖ)</option>
+            <option value="mol-ivonescimab">Ivonescimab (PD-1/VEGF, НМРЛ)</option>
+            <option value="mol-equecabtagene">Equecabtagene (BCMA CAR-T)</option>
+            <option value="mol-divarasib">Divarasib (KRAS G12C)</option>
+            <option value="mol-tiragolumab">Tiragolumab (TIGIT, негатив)</option>
+          </select>
+        </div>
+      </div>
+      <div class="readout-ribbon" id="ribbon-market"></div>
+      <div class="split split-40">
+        <div class="panel">
+          <div class="panel-row table-tools"><span class="panel-label">Допущения (редактируемые)</span></div>
+          <div id="market-assumptions"></div>
+        </div>
+        <div class="panel">
+          <div class="panel-row table-tools"><span class="panel-label">Пересчёт (мгновенный)</span></div>
+          <div class="readout-ribbon" id="ribbon-market-kpi"></div>
+          <div id="market-change-note" class="ruo-strip" hidden></div>
+          <div id="chart-monthly" class="chart-holder"></div>
+          <div id="chart-scenarios" class="chart-holder"></div>
+          <div class="panel-row" style="margin-top:8px">
+            <span class="flex-spacer"></span>
+            <button class="btn btn-sm btn-primary" id="btn-export-xlsx">Скачать Excel (.xlsx)</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 0d. РЕЕСТРЫ И ПАТЕНТЫ ============ -->
+    <section class="view" id="view-registries" hidden>
+      <div class="view-head"><div><h2>Реестры, дедупликация и патенты</h2>
+        <p class="muted">Entity Resolution: склейка кодов US/JP/CN в одну молекулу;
+           отфильтрованные дубликаты КИ; патентный ландшафт РФ/ЕАПВ.</p></div></div>
+      <div class="panel"><div class="panel-row table-tools"><span class="panel-label">Дедуплицированные КИ</span></div>
+        <div id="dedup-table" class="table-wrap"><table class="data-table"><thead><tr><th>Молекула</th><th>Реестр</th><th>ID</th><th>Страна</th><th>Причина</th></tr></thead><tbody id="dedup-tbody"></tbody></table></div>
+      </div>
+      <div class="panel"><div class="panel-row table-tools"><span class="panel-label">Патентный ландшафт (РФ/ЕАПВ/US/JP/CN)</span></div>
+        <div id="patents-table" class="table-wrap"><table class="data-table"><thead><tr><th>Юрисдикция</th><th>Номер</th><th>Тип</th><th>Держатель</th><th>Истекает</th><th>FTO-риск</th></tr></thead><tbody id="patents-tbody"></tbody></table></div>
+      </div>
+    </section>
+
+    <!-- ============ 0e. АУДИТ И ЭКСПОРТ ============ -->
+    <section class="view" id="view-audit" hidden>
+      <div class="view-head"><div><h2>Проверка качества и экспорт</h2>
+        <p class="muted">Отчёт проверки качества кейса (слайд 14–15) + центр экспорта всех материалов.</p></div></div>
+      <div class="panel"><div id="radar-quality-block" class="stat-block"></div></div>
+      <div class="panel">
+        <div class="panel-row table-tools"><span class="panel-label">Экспорт радара (Изварино Фарма)</span></div>
+        <div class="export-grid" id="radar-export-grid">
+          <button class="btn export-btn" data-rkind="market_model:mol-saruparib">Saruparib модель.xlsx</button>
+          <button class="btn export-btn" data-rkind="market_model:mol-ivonescimab">Ivonescimab модель.xlsx</button>
+          <button class="btn export-btn" data-rkind="issue_html">Выпуск.html (автономный)</button>
+          <button class="btn export-btn" data-rkind="snapshot_t1">Срез T1.json</button>
+          <button class="btn export-btn" data-rkind="snapshot_t2">Срез T2.json</button>
+          <button class="btn export-btn" data-rkind="diff_json">Diff.json</button>
+        </div>
+        <div class="panel-row table-tools" style="margin-top:8px"><span class="panel-label">Экспорт OncoCore (старый)</span></div>
+        <div class="export-grid" id="export-grid">
+          <button class="btn export-btn" data-kind="wt_mut_fasta">wt_mut_proteins.fasta</button>
+          <button class="btn export-btn" data-kind="xlsx">oncocore_analysis.xlsx</button>
+          <button class="btn export-btn" data-kind="json">oncocore_snapshot.json</button>
+          <button class="btn export-btn" data-kind="html">oncocore_report.html</button>
+        </div>
+      </div>
+    </section>
+
+
+    <!-- ============ 5. МОЛЕКУЛЯРНЫЙ ДВИЖОК (контейнер старых oncocore вкладок) ============ -->
+    <section class="view" id="view-molecular" hidden>
+      <div class="panel">
+        <div class="panel-row presets">
+          <span class="panel-label">Модуль</span>
+          <button class="btn preset-btn molecular-sub active" data-sub="datasets">Когорты и загрузка</button>
+          <button class="btn preset-btn molecular-sub" data-sub="genome">Геномная карта</button>
+          <button class="btn preset-btn molecular-sub" data-sub="drivers">Драйверы и сигнатуры</button>
+          <button class="btn preset-btn molecular-sub" data-sub="proteins">Белки и 3D</button>
+          <button class="btn preset-btn molecular-sub" data-sub="onco">КР МЗ РФ</button>
+        </div>
+      </div>
+    </section>
 
     <!-- ============ 1. КОГОРТЫ И ЗАГРУЗКА ============ -->
     <section class="view" id="view-datasets" hidden>
