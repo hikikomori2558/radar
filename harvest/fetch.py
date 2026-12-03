@@ -18,6 +18,7 @@ from typing import Any
 import httpx
 
 from harvest.breaker import CircuitBreaker, CircuitOpenError, FetchError, FetchResponse
+from harvest.captcha import detect_captcha
 from harvest.proxy import ProxyPool
 from harvest.report import HarvestReport
 from harvest.store import PageState, RawStore, now_iso
@@ -219,6 +220,18 @@ class FetchClient:
                 proxy=proxy,
             )
         if response.status_code == 200:
+            challenge = detect_captcha(response.content, dict(response.headers), str(response.url))
+            if challenge is not None:
+                self._note(source, captchas=1, latency_ms=latency)
+                self._remember_failure(
+                    url,
+                    source,
+                    attempts=cumulative,
+                    status=200,
+                    error=f"captcha:{challenge.kind}",
+                    delay=self._delay(attempt),
+                )
+                raise FetchError(f"captcha required ({challenge.kind})", url=url, status=200, kind="captcha")
             digest = self.store.put(source, response.content, ext=ext)
             self.store.save_state(
                 PageState(
