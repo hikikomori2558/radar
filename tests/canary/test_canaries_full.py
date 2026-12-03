@@ -217,10 +217,17 @@ def test_c10_launch_year_changes_horizon_and_action(tmp_path: Path) -> None:
     base = _run(snaps, tmp_path / "base", "c10-base", reference_dir=REFERENCE)
     alt = _run(snaps, tmp_path / "alt", "c10-alt", reference_dir=REFERENCE, assumptions_path=cfg / "calc_defaults.yml")
     sized = {pk for pk, d in base.step_outputs["calc"]["demands"].items() if d["eligible_source"] != "missing"}
-    changed = [pk for pk in sized & set(base.decisions) if base.decisions[pk]["action"] != alt.decisions[pk]["action"]]
-    assert changed, "год запуска за горизонтом обязан менять действие sized-программы"
     from decimal import Decimal
 
-    for pk in changed:
+    for pk in sized:
         assert Decimal(str(alt.decisions[pk]["facts"]["revenue_horizon_total"])) == 0
-        assert alt.decisions[pk]["action"] == "deprioritize"
+    # C11 может удерживать обе стороны в WATCH (механизм не подтверждён), поэтому
+    # канарейка требует изменения действия ИЛИ основания: горизонт обнулён — решение
+    # не может остаться текстуально тем же.
+    changed = [
+        pk
+        for pk in sized & set(base.decisions)
+        if base.decisions[pk]["action"] != alt.decisions[pk]["action"]
+        or base.decisions[pk]["primary_basis"] != alt.decisions[pk]["primary_basis"]
+    ]
+    assert changed, "год запуска за горизонтом обязан менять решение sized-программы"
