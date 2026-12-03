@@ -33,6 +33,7 @@ from harvest.breaker import FetchError  # noqa: E402
 from harvest.browser import CamoufoxRunner  # noqa: E402
 from harvest.chictr import collect_chictr  # noqa: E402
 from harvest.fetch import FetchClient  # noqa: E402
+from harvest.outcome import CollectorOutcome  # noqa: E402
 from harvest.proxy import ProxyPool  # noqa: E402
 from harvest.report import HarvestReport  # noqa: E402
 from harvest.store import RawStore  # noqa: E402
@@ -46,7 +47,8 @@ FIELDS = (
     "LeadSponsorName|PrimaryOutcomeMeasure|LastUpdatePostDate|PrimaryCompletionDate|"
     "CompletionDate|StartDate|SecondaryId|SecondaryIdType|SecondaryIdDomain"
 )
-UNAVAILABLE_SOURCES = ("jrct", "jprn", "cde", "nmpa", "purple_book", "pmda", "fda", "publications")
+CANONICAL_SOURCES = ("ctgov", "chictr", "cde", "nmpa", "jrct", "ictrp")
+UNAVAILABLE_SOURCES = ("jprn", "purple_book", "pmda", "fda", "publications")
 EMPTY_SHA = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 
 
@@ -105,52 +107,26 @@ def build_manifest(
     as_of: date,
     created_at: datetime,
     backfilled: bool,
-    terms: list[str],
-    pages: int,
-    synth: dict[str, Any],
-    chictr_count: int = 0,
-    chictr_note: str = "",
+    outcomes: dict[str, CollectorOutcome],
 ) -> SnapshotManifest:
-    """Манифест среза: ctgov ok; chictr ok при записях (иначе unavailable с причиной)."""
-    sources = [
-        SnapshotSource(
-            source_id="ctgov",
-            coverage_from=None,
-            coverage_to=as_of,
-            status=SourceStatus.OK,
-            record_count=0,
-            file_sha256="0" * 64,
-            how_obtained=f"ClinicalTrials.gov API v2, query.term ∈ {sorted(terms)}, "
-            f"LastUpdatePostDate ≤ {as_of.isoformat()}, pages≤{pages}, "
-            f"studies={synth['studies']}",
-            tool_version="harvest_snapshot-0.1",
+    """Манифест из outcomes: статус каждого источника — факт сбора, без дублей и OK-заглушек."""
+    sources: list[SnapshotSource] = []
+    for source_id in (*CANONICAL_SOURCES, *UNAVAILABLE_SOURCES):
+        outcome = outcomes.get(source_id)
+        if outcome is None:
+            outcome = CollectorOutcome(source_id, SourceStatus.UNAVAILABLE, [], "not collected in this pass")
+        sources.append(
+            SnapshotSource(
+                source_id=source_id,
+                coverage_from=None,
+                coverage_to=as_of if outcome.status is SourceStatus.OK else None,
+                status=outcome.status,
+                record_count=0,
+                file_sha256="0" * 64 if outcome.status is not SourceStatus.UNAVAILABLE else EMPTY_SHA,
+                how_obtained=outcome.note or f"records={outcome.count}",
+                tool_version="harvest_snapshot-0.1",
+            )
         )
-    ]
-    sources.append(
-        SnapshotSource(
-            source_id="chictr",
-            coverage_from=None,
-            coverage_to=as_of if chictr_count else None,
-            status=SourceStatus.OK if chictr_count else SourceStatus.UNAVAILABLE,
-            record_count=0,
-            file_sha256="0" * 64 if chictr_count else EMPTY_SHA,
-            how_obtained=chictr_note or f"ChiCTR XML cards: {chictr_count}",
-            tool_version="harvest_snapshot-0.1",
-        )
-    )
-    sources.extend(
-        SnapshotSource(
-            source_id=source_id,
-            coverage_from=None,
-            coverage_to=None,
-            status=SourceStatus.UNAVAILABLE,
-            record_count=0,
-            file_sha256=EMPTY_SHA,
-            how_obtained="not collected in this pass",
-            tool_version="harvest_snapshot-0.1",
-        )
-        for source_id in UNAVAILABLE_SOURCES
-    )
     return SnapshotManifest(
         snapshot_id=as_of.isoformat(),
         as_of_date=as_of,
@@ -181,13 +157,17 @@ async def harvest(
     store = RawStore(raw_root)
     report = HarvestReport()
     client = FetchClient(store=store, report=report, proxies=proxies, transport=transport)
-    try:
-        studies, synth = await harvest_ctgov(client, as_of=as_of, terms=terms, pages=pages, report=report)
-    finally:
-        await client.close()
+    studies, synth = await harvest_ctgov(client, as_of=as_of, terms=terms, pages=pages, report=report)
     records = [ctgov_record(study, as_of=as_of, ingest_date=now.date()) for study in studies]
     report.source("ctgov").observe(records=len(records))
-    chictr_records = []
+    outcomes: dict[str, CollectorOutcome] = {
+        "ctgov": CollectorOutcome(
+            "ctgov",
+            SourceStatus.OK if records else SourceStatus.UNAVAILABLE,
+            records,
+            note=f"ClinicalTrials.gov v2: studies={synth['studies']}, terms={len(terms)}, pages≤{pages}",
+        )
+    }
     if chictr:
         runner = CamoufoxRunner(geo="CN", proxy=os.environ.get("RADAR_PROXY_CN") or None)
         chictr_records = await asyncio.to_thread(
@@ -201,17 +181,19 @@ async def harvest(
             ingest_date=now.date(),
             max_records=chictr_max,
         )
+        source_report = report.source("chictr")
+        status = SourceStatus.OK if chictr_records else SourceStatus.UNAVAILABLE
+        outcomes["chictr"] = CollectorOutcome(
+            "chictr",
+            status,
+            chictr_records,
+            note=source_report.error or f"ChiCTR XML cards: {len(chictr_records)}",
+        )
         records.extend(chictr_records)
-    manifest = build_manifest(
-        as_of=as_of,
-        created_at=now,
-        backfilled=backfilled,
-        terms=terms,
-        pages=pages,
-        synth=synth,
-        chictr_count=len(chictr_records),
-        chictr_note=report.source("chictr").error or f"ChiCTR XML cards: {len(chictr_records)}",
-    )
+    else:
+        outcomes["chictr"] = CollectorOutcome("chictr", SourceStatus.UNAVAILABLE, [], "not requested (--chictr off)")
+    await client.close()
+    manifest = build_manifest(as_of=as_of, created_at=now, backfilled=backfilled, outcomes=outcomes)
     target = out_root / as_of.isoformat()
     write_snapshot(target, manifest, records)
     report.meta.update({"snapshot": target.as_posix(), "as_of": as_of.isoformat(), **synth})

@@ -261,8 +261,18 @@ def write_snapshot(snapshot_dir: str | Path, manifest: SnapshotManifest, records
                 "tool_version": src.tool_version,
             }
         )
-        if src.status is SourceStatus.OK:
-            atomic_write_text(d / src.source_id / "records.jsonl", lines)
+        source_file = d / src.source_id / "records.jsonl"
+        if src.status is SourceStatus.UNAVAILABLE:
+            if recs:
+                raise SnapshotError(f"{src.source_id}: статус unavailable, но переданы записи")
+            # stale-файл прошлого прогона сделал бы срез нечитаемым — удаляем
+            if source_file.exists():
+                source_file.unlink()
+            source_dir = d / src.source_id
+            if source_dir.exists() and not any(source_dir.iterdir()):
+                source_dir.rmdir()
+        else:  # OK и PARTIAL: loader требует файл для любого не-unavailable статуса
+            atomic_write_text(source_file, lines)
     m = dict(manifest.model_dump(mode="json"))
     m["sources"] = sources
     atomic_write_json(d / "manifest.json", m)
