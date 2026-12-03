@@ -344,7 +344,8 @@ def test_control_point_one_candidate_through_pipeline(snapshots: Path, tmp_path:
         assert decision["cohort_key"] == res.step_outputs["cohort"]["cohorts"][pk]["cohort_key"]
     decision = res.decisions[primary]
     assert decision["facts"]["evidence_grade"] == evidence["grade"]
-    assert decision["facts"]["competitor_count"] == competitors["world_programs_count"]
+    crowding = res.step_outputs["mechanism"]["programs"][primary]["crowding"]
+    assert decision["facts"]["competitor_count"] == crowding["count"]  # D-03: per-program crowding
     # C4 (Волна 5): у primary есть негативное событие (T6b → terminated в B) —
     # приоритетный блок строго DEPRIORITIZE, перекрывает и unknown-права
     assert decision["action"] == "deprioritize"
