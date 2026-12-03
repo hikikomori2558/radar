@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from radar.provenance.atomic import atomic_write_json  # noqa: E402
 from scripts.harvest_snapshot import harvest  # noqa: E402
 
 
@@ -54,23 +55,21 @@ async def run(args: argparse.Namespace) -> dict[str, object]:
         ictrp_terms=["jRCT* cancer"],
         ictrp_max=1,
     )
-    payload = json.loads((target / "harvest-report.json").read_text(encoding="utf-8"))
+    manifest = json.loads((target / "manifest.json").read_text(encoding="utf-8"))
     summary = {
         "as_of": args.as_of,
         "snapshot": str(target),
         "sources": {
             item["source_id"]: {
                 "status": item.get("status"),
-                "records": item.get("records", 0),
-                "errors": item.get("errors", 0),
-                "captchas": item.get("captchas", 0),
-                "error": item.get("error"),
+                "records": item.get("record_count", 0),
+                "how_obtained": item.get("how_obtained"),
             }
-            for item in payload.get("sources", [])
+            for item in manifest.get("sources", [])
         },
     }
     if args.json:
-        Path(args.json).write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        atomic_write_json(Path(args.json), summary)
     print(json.dumps(summary, ensure_ascii=False))
     return summary
 

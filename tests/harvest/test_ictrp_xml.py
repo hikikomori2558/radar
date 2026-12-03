@@ -13,8 +13,8 @@ from harvest.ictrp_xml import collect_ictrp_xml, parse_ictrp_xml
 from harvest.report import HarvestReport
 from harvest.store import RawStore
 
-XML = b"""<Trials><Trial><MainID>JPRN-jRCT1</MainID><PublicTitle>T</PublicTitle>
-<LastRefreshed>29 June 2026</LastRefreshed><SecondaryID>NCT00000001</SecondaryID></Trial></Trials>"""
+XML = b"""<NewDataSet><Table><MainID>JPRN-jRCT1</MainID><PublicTitle>T</PublicTitle>
+<LastRefreshed>29 June 2026</LastRefreshed><SecondaryID>NCT00000001</SecondaryID></Table></NewDataSet>"""
 
 
 def test_parse_xml_payload() -> None:
@@ -45,7 +45,7 @@ def test_credentials_and_mock_transport(tmp_path: Path, monkeypatch) -> None:
     seen: list[str] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
-        seen.append(request.headers.get("authorization", ""))
+        seen.append(request.content.decode())
         return httpx.Response(200, content=XML)
 
     async def _no_sleep(_seconds: float) -> None:
@@ -63,4 +63,5 @@ def test_credentials_and_mock_transport(tmp_path: Path, monkeypatch) -> None:
         collect_ictrp_xml(client, trial_ids=["JPRN-jRCT1"], as_of=date(2026, 12, 3), report=HarvestReport())
     )
     assert records[0].record_id == "ictrp:JPRN-jRCT1"
-    assert seen and seen[0].startswith("Basic ")
+    assert seen and "<username>u</username>" in seen[0] and "<password>p</password>" in seen[0]
+    assert "u:p" not in str(seen[0]) or "<username>" in seen[0]
