@@ -29,7 +29,7 @@ from contracts.enums import ChainRecordType
 from radar.mechanism.snapshot import oncocore_snapshot_digest
 from radar.orchestrator.cache import ArtifactRef, cache_key, load_artifact, store_artifact
 from radar.orchestrator.dag import DEPS, topological_order
-from radar.paths import data_dir, run_dir, source_root
+from radar.paths import data_dir, project_root, run_dir, source_root
 from radar.pipeline_steps import STEPS, StepContext
 from radar.plugins.loader import knowledge_snapshot_digest, plugins_digest
 from radar.provenance.atomic import atomic_write_json, atomic_write_text
@@ -69,6 +69,7 @@ class RunResult:
     step_outputs: dict[str, dict[str, Any]] = field(default_factory=dict)
     enrich_status: dict[str, str] = field(default_factory=dict)  # program_key → статус COMPUTED-фактов (W7-1)
     mechanism_status: dict[str, str] = field(default_factory=dict)  # program_key → статус механизма (W2)
+    model_status: dict[str, Any] = field(default_factory=dict)  # B4: served|rule_only|unavailable
 
 
 class PipelineError(RuntimeError):
@@ -138,7 +139,9 @@ def _reference_hash(ref_dir: Path) -> str:
     return digest.hexdigest()
 
 
-def _step_config_hashes(assumptions: Path, rules: Path, ref_dir: Path, lexicon: Path) -> dict[str, str]:
+def _step_config_hashes(
+    assumptions: Path, rules: Path, ref_dir: Path, lexicon: Path, models: str = ""
+) -> dict[str, str]:
     """Хэш конфига ТОЛЬКО шагам, которые его читают (F7.2, input_classes из graph.py).
 
     Правка допущений не трогает ingest (C7), правка ГРЛС — не трогает calc,
@@ -151,6 +154,9 @@ def _step_config_hashes(assumptions: Path, rules: Path, ref_dir: Path, lexicon: 
         "assumptions": _hash_path(assumptions),
         "reference": _reference_hash(ref_dir),
         "lexicon": _hash_path(lexicon),
+        # B4: digest сервисных моделей — вход resolve; смена модели инвалидирует
+        # resolve (и потомков), добавление plumbing-кандидата digest не меняет
+        "models": models,
         # W7-1 (ADR-0014): снапшот знаний и состав плагинов — входы шага enrich;
         # их смена пересчитывает только enrich → dossier (семантика C7)
         "knowledge_snapshot": knowledge_snapshot_digest(),
@@ -183,11 +189,11 @@ def _imported_project_modules(step_name: str) -> list[str]:
     modules: set[str] = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom) and node.module:
-            if node.module.split(".")[0] in {"radar", "contracts", "eval"}:
+            if node.module.split(".")[0] in {"radar", "contracts", "eval", "nets"}:
                 modules.add(node.module)
         elif isinstance(node, ast.Import):
             for alias in node.names:
-                if alias.name.split(".")[0] in {"radar", "contracts", "eval"}:
+                if alias.name.split(".")[0] in {"radar", "contracts", "eval", "nets"}:
                     modules.add(alias.name)
     return sorted(modules)
 
@@ -350,6 +356,7 @@ def run_pipeline(
     chain: HashChain | None = None,
     run_id: str | None = None,
     code_version: str = "v2",
+    models_registry: Path | str | None = None,
 ) -> RunResult:
     """Прогон DAG по паре снимков. Без сети; детерминирован (тот же вход → те же хэши)."""
     from_dir = resolve_snapshot(str(snapshot_from))
@@ -357,6 +364,10 @@ def run_pipeline(
     assumptions = Path(assumptions_path or (source_root() / "config" / "calc_defaults.yml")).resolve()
     ref_dir = Path(reference_dir or (data_dir() / "reference")).resolve()
     rules = Path(assumptions.parent / "decide_rules.yml").resolve()
+    models_path = Path(models_registry).resolve() if models_registry else project_root() / "models" / "registry.json"
+    from nets.registry import models_digest
+
+    models_hash = models_digest(models_path)
     if not assumptions.exists():
         raise PipelineError(f"конфиг допущений не найден: {assumptions}")
     if not rules.exists():
@@ -369,7 +380,7 @@ def run_pipeline(
     snapshot_ids = [from_dir.name, to_dir.name]
     config_hash = config_hash_for(_config_bundle(assumptions, rules, ref_dir))
     lexicon = source_root() / "verticals" / "prostate" / "lexicon.yml"
-    step_config = _step_config_hashes(assumptions, rules, ref_dir, lexicon)
+    step_config = _step_config_hashes(assumptions, rules, ref_dir, lexicon, models_hash)
     chain = chain or HashChain(data_dir() / "artifacts" / "chain.jsonl")
 
     for path in (from_dir, to_dir):
@@ -388,6 +399,7 @@ def run_pipeline(
         reference_dir=str(ref_dir),
         calc_config=_calc_config(assumptions),
         out_dir=out,
+        models_registry_path=str(models_path),
     )
     # Прямые входы шагов-источников: содержимое снимков (не имена!)
     source_inputs = {
@@ -470,6 +482,8 @@ def run_pipeline(
         "decisions": decisions,
         "enrich_status": enrich_status,
         "mechanism_status": mechanism_status,
+        "models_registry": str(models_path),
+        "model_status": run.outputs["resolve"].get("model", {}),
     }
     atomic_write_text(out / "run_result.json", canonical_json(result_payload))
 
@@ -486,4 +500,5 @@ def run_pipeline(
         step_outputs=run.outputs,
         enrich_status=enrich_status,
         mechanism_status=mechanism_status,
+        model_status=run.outputs["resolve"].get("model", {}),
     )

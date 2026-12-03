@@ -127,8 +127,14 @@ def test_served_skips_plumbing_record(tmp_path: Path) -> None:
 def test_f104_registry_does_not_change_pipeline(tmp_path: Path) -> None:
     """F10.4: кандидат в реестре (НЕ прошедший гейт) — артефакты прогона байт-идентичны."""
     snaps = _snapshots(tmp_path)
+    registry = tmp_path / "registry.json"
     base = run_pipeline(
-        snaps / SNAPSHOT_A, snaps / SNAPSHOT_B, reference_dir=FIXTURES, out_dir=tmp_path / "base", run_id="f104-base"
+        snaps / SNAPSHOT_A,
+        snaps / SNAPSHOT_B,
+        reference_dir=FIXTURES,
+        out_dir=tmp_path / "base",
+        run_id="f104-base",
+        models_registry=registry,
     )
     # реестр с кандидатом: EXPLORATORY-метрика гейт не пройдёт → ER остаётся rule-only
     from nets.registry import register_model
@@ -152,7 +158,13 @@ def test_f104_registry_does_not_change_pipeline(tmp_path: Path) -> None:
         registry_path=tmp_path / "registry.json",
     )
     with_registry = run_pipeline(
-        snaps / SNAPSHOT_A, snaps / SNAPSHOT_B, reference_dir=FIXTURES, out_dir=tmp_path / "reg", run_id="f104-reg"
+        snaps / SNAPSHOT_A,
+        snaps / SNAPSHOT_B,
+        reference_dir=FIXTURES,
+        out_dir=tmp_path / "reg",
+        run_id="f104-reg",
+        models_registry=registry,
     )
     assert base.artifacts == with_registry.artifacts  # ни один шаг не изменился
-    assert served_model("er-encoder", registry_path=tmp_path / "registry.json") is None
+    assert with_registry.model_status["status"] == "rule_only"
+    assert served_model("er-encoder", registry_path=registry) is None

@@ -71,6 +71,7 @@ def run(
     to_snapshot: str = typer.Option(..., "--to", help="snapshot_id конца периода"),
     out: str = typer.Option("", "--out", help="каталог прогона (по умолчанию data/run/<run_id>)"),
     reference: str = typer.Option("", "--reference", help="каталог справочников (иначе data/reference)"),
+    models_registry: str = typer.Option("", "--models-registry", help="реестр микросетей (иначе models/registry.json)"),
 ) -> None:
     """Прогон пайплайна по паре снимков: реальные шаги DAG + честные stub-статусы."""
     from radar.pipeline import PipelineError, run_pipeline
@@ -78,7 +79,11 @@ def run(
     typer.echo(f"run {from_snapshot} -> {to_snapshot}")
     try:
         res = run_pipeline(
-            from_snapshot, to_snapshot, out_dir=out or None, reference_dir=Path(reference) if reference else None
+            from_snapshot,
+            to_snapshot,
+            out_dir=out or None,
+            reference_dir=Path(reference) if reference else None,
+            models_registry=models_registry or None,
         )
     except PipelineError as e:
         typer.echo(f"ошибка: {e}", err=True)
@@ -227,6 +232,7 @@ def recalc(
             assumptions_path=cfg_dir / "calc_defaults.yml",
             reference_dir=prev_result.get("reference_dir") or None,
             out_dir=out,
+            models_registry=prev_result.get("models_registry") or None,
         )
     except PipelineError as e:
         typer.echo(f"ошибка: {e}", err=True)

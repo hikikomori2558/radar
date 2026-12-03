@@ -35,6 +35,7 @@ def ctx(tmp_path: Path) -> StepContext:
             "ramp_months": 6,
             "survival_kind": "fixed",
         },
+        models_registry_path=str(tmp_path / "models-registry.json"),  # нет реестра → rule-only
     )
 
 
@@ -51,9 +52,31 @@ def test_ingest_normalize_resolve_real(ctx: StepContext) -> None:
     assert resolve["stage"] == "real"
     assert resolve["trial_key"] and resolve["program_key"]
     assert resolve["reference_status"] == "ok"  # D-02: справочник есть — не молча
+    # B4: без сервисной модели — честный rule-only, рёбра с basis
+    assert resolve["model"]["status"] == "rule_only"
+    assert all({"basis", "score", "model_version"} <= set(edge) for edge in resolve["edges"])
     # F5.13/W3-5: права — dict mol_id → статус (из справочника патентов)
     assert set(resolve["rights_status"].values()) <= {"known", "unknown", "blocked"}
     assert resolve["rights_gaps"] == [] or all(g["status"] == "ok" for g in resolve["rights_gaps"])
+
+
+def test_resolve_reports_served_model(ctx: StepContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """B4: сервисный scorer подключён — статус served с версией/порогом (без torch)."""
+    from nets import scorer as scorer_mod
+
+    class _FakeScorer:
+        version = "v9"
+        threshold = 0.7
+
+        def candidates(self, records: dict[str, object]) -> list[object]:
+            del records
+            return []
+
+    monkeypatch.setattr(scorer_mod, "scorer_for_registry", lambda _path: (_FakeScorer(), "served"))
+    ingest = json.loads(STEPS["ingest"]({}, ctx))
+    normalize = json.loads(STEPS["normalize"]({"ingest": ingest}, ctx))
+    resolve = json.loads(STEPS["resolve"]({"normalize": normalize}, ctx))
+    assert resolve["model"] == {"status": "served", "version": "v9", "score_threshold": 0.7}
 
 
 def test_calc_three_scenarios_distinct(ctx: StepContext) -> None:

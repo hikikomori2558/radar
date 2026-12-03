@@ -38,6 +38,7 @@ def test_every_step_has_input_classes() -> None:
     assert "config:decide_rules.yml" in STEPS["decide"].input_classes
     assert "reference" in STEPS["competitors"].input_classes
     assert "lexicon" in STEPS["cohort"].input_classes
+    assert "models" in STEPS["resolve"].input_classes  # B4: смена сервисной модели → resolve
 
 
 def test_enrich_is_not_an_input_of_decide() -> None:

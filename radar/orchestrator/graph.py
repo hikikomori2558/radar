@@ -56,9 +56,10 @@ STEPS: dict[str, StepSpec] = {
         deps=("normalize",),
         requires=("cpu",),
         # C7-фикс: resolve читает molecules.csv/rights из reference → смена справочника
-        # обязана пересчитать resolve (иначе канонические mol_id застревают в кэше)
-        input_classes=frozenset({"snapshots", "reference"}),
-        note="S2: entity resolution, rule-only",
+        # обязана пересчитать resolve (иначе канонические mol_id застревают в кэше);
+        # B4: сервисная модель (digest PASS-записей) — вход resolve, смена → пересчёт
+        input_classes=frozenset({"snapshots", "reference", "models"}),
+        note="S2: entity resolution, rule-only или микросеть после гейта",
     ),
     "enrich": StepSpec(
         deps=("resolve",),  # НЕ вход decide: плагин не меняет решение (МП §8)
