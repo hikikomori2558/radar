@@ -52,3 +52,4 @@ uv run --no-sync python scripts/mutate.py --all --max-wave 8   # slow
 - `enrich`: `ok=9`, `no_targets=222`, `not_applicable=3` — плагин читает v2.
 - `mechanism`: `no_rules`/`no_targets` (мишени есть у 12 программ; правил КР для них нет).
 - 3 досье × (json/md/xlsx); `verify-chain`: 237 записей, chain ЦЕЛА.
+- Мутации: `scripts/mutate.py --all --max-wave 8` → 27/27 PASS (RED→GREEN).
