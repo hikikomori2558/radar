@@ -24,12 +24,20 @@ from contracts.plugins import CandidateEnricher, EnrichmentFact
 from radar.paths import data_dir
 from radar.provenance.chain import canonical_json, sha256_hex
 
-# Офлайн-снапшот знаний OncoCore (ADR-0012; LD-12 — артефакты в data/artifacts/).
-KNOWLEDGE_SNAPSHOT_RELPATH = "artifacts/oncocore-snapshot-v1.json"
+# Офлайн-снапшот знаний OncoCore (ADR-0012/0017; LD-12 — артефакты в data/artifacts/).
+KNOWLEDGE_SNAPSHOT_RELPATHS = (
+    "artifacts/oncocore-snapshot-v2.json",
+    "artifacts/oncocore-snapshot-v1.json",
+)
+KNOWLEDGE_SNAPSHOT_RELPATH = KNOWLEDGE_SNAPSHOT_RELPATHS[-1]  # compat: v1 по умолчанию
 
 
 def knowledge_snapshot_path() -> Path:
-    """Явный путь к снапшоту знаний — от корня состояния (RADAR_HOME), не от cwd."""
+    """Явный путь к снапшоту знаний: v2, иначе v1, иначе v1-путь (missing)."""
+    for rel in KNOWLEDGE_SNAPSHOT_RELPATHS:
+        candidate = data_dir() / rel
+        if candidate.is_file():
+            return candidate
     return data_dir() / KNOWLEDGE_SNAPSHOT_RELPATH
 
 
