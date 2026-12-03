@@ -9,9 +9,7 @@ from radar.resolve.molecules import MoleculeIndex
 
 def test_modality_optional_column(tmp_path: Path) -> None:
     (tmp_path / "molecules.csv").write_text(
-        "name,kind,mol_id,targets,modality\n"
-        "drugx,inn,mol-1,AR,small_molecule\n"
-        "drugy,inn,mol-2,BRCA1,\n",
+        "name,kind,mol_id,targets,modality\ndrugx,inn,mol-1,AR,small_molecule\ndrugy,inn,mol-2,BRCA1,\n",
         encoding="utf-8",
     )
     index = MoleculeIndex.load(tmp_path)

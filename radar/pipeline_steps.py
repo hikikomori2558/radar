@@ -636,6 +636,25 @@ def _cohort_payload_for(program: str, deps: dict[str, Any], ctx: StepContext) ->
     # F6.5: relations объявляют parent как ПРИЗНАК когорты (mcrpc), не program_key;
     # совпадение по признакам, не по идентификатору программы
     matched = [rel for rel in relations if str(rel.get("parent")) in features]
+    from radar.mechanism.biomarkers import midpoint_population, prevalence_entry, token_for_subgroup
+    from radar.mechanism.snapshot import load_index
+
+    index = load_index()
+    icd10 = str(ex.cohort.tumor or "")
+    cancer_type = (index.vocab or {}).get("icd10_to_oncotree", {}).get(icd10) if index.available else None
+    prevalence_leaves: list[dict[str, Any]] = []
+    for rel in matched:
+        node_features = frozenset({*features, str(rel["subgroup"])})
+        if node_population(node_features, sizes) is not None or parent.population is None:
+            continue
+        token = token_for_subgroup(str(rel["subgroup"]))
+        entry = prevalence_entry(index, cancer_type, token) if token else None
+        if entry is None:
+            continue
+        sizes[feature_key(node_features)] = midpoint_population(parent.population, entry)
+        prevalence_leaves.append(
+            {"features": sorted(node_features), "token": token, "source": entry["source"].get("citation")}
+        )
     subgroup_nodes = [
         CohortNode(
             name=str(rel["subgroup"]),
@@ -663,6 +682,7 @@ def _cohort_payload_for(program: str, deps: dict[str, Any], ctx: StepContext) ->
         "source_record_id": rid,
         "trial_keys": [resolve_payload["trial_key"].get(r, r) for r, _p in trials],
         "cohort": cohort_doc,
+        "prevalence_leaves": prevalence_leaves,
         "cohort_features": sorted(features),
         "leaves": [
             {"name": leaf.name, "features": sorted(leaf.features), "population": leaf.population}
