@@ -24,6 +24,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      network: host  # apt/uv на сервере: bridge-DNS не резолвит deb.debian.org
     profiles: ["pipeline"]
     network_mode: none  # ядро без сети (LOCKED); модель и срезы в образе
     volumes:
