@@ -159,6 +159,8 @@ class FetchClient:
         state: PageState | None,
         breaker: CircuitBreaker,
         semaphore: asyncio.Semaphore,
+        method: str = "GET",
+        body: bytes | None = None,
     ) -> FetchResponse | Exception:
         """Один HTTP-заход; FetchResponse — успех/кэш, Exception — повод для retry."""
         proxy = self.proxies.acquire(host) if self.proxies is not None else None
@@ -166,7 +168,12 @@ class FetchClient:
             await self._throttle(host)
             started = self._clock()
             try:
-                response = await self._client_for(proxy).get(url, headers=headers)
+                client = self._client_for(proxy)
+                response = (
+                    await client.post(url, headers=headers, content=body)
+                    if method == "POST"
+                    else await client.get(url, headers=headers)
+                )
             except httpx.TransportError as exc:
                 breaker.failure()
                 if self.proxies is not None and proxy is not None:
@@ -325,4 +332,42 @@ class FetchClient:
             last_error = result
             await self._pause(attempt)
 
+        raise FetchError(f"retries exhausted ({self.retries})", url=url, kind="exhausted") from last_error
+
+    async def post(
+        self,
+        url: str,
+        *,
+        body: bytes,
+        source: str,
+        ext: str = "xml",
+        headers: Mapping[str, str] | None = None,
+    ) -> FetchResponse:
+        """POST без условного GET; тело/креды не попадают в URL-ключ состояния."""
+        host = httpx.URL(url).host or ""
+        breaker = self._breaker(source)
+        if not breaker.allow():
+            raise CircuitOpenError(source)
+        semaphore = self._semaphores.setdefault(host, asyncio.Semaphore(self.concurrency))
+        request_headers = {**self._base_headers, **dict(headers or {})}
+        last_error: Exception | None = None
+        for attempt in range(1, self.retries + 1):
+            result = await self._attempt(
+                url=url,
+                source=source,
+                host=host,
+                ext=ext,
+                headers=request_headers,
+                attempt=attempt,
+                cumulative=attempt,
+                state=None,
+                breaker=breaker,
+                semaphore=semaphore,
+                method="POST",
+                body=body,
+            )
+            if isinstance(result, FetchResponse):
+                return result
+            last_error = result
+            await self._pause(attempt)
         raise FetchError(f"retries exhausted ({self.retries})", url=url, kind="exhausted") from last_error

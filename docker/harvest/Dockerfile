@@ -23,7 +23,7 @@ COPY config ./config
 COPY scripts ./scripts
 
 RUN python -m pip install --no-cache-dir --upgrade pip \
-    && python -m pip install --no-cache-dir "camoufox[geoip]>=0.4" "ddddocr>=1.5" "pdfplumber>=0.11" \
+    && python -m pip install --no-cache-dir "camoufox[geoip]>=0.4" "ddddocr>=1.5" "pdfplumber>=0.11" "httpx>=0.27" "pydantic>=2.9" "pyyaml>=6.0" \
     && python -m camoufox fetch
 
 USER harvester

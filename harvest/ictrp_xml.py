@@ -1,30 +1,29 @@
-"""ICTRP XML (WHO TrialService) — опциональный канал с кредами.
+"""ICTRP XML (WHO TrialService SOAP) — только с кредами ICTRP_USERNAME/PASSWORD.
 
-Анонимный HTML остаётся основным; XML включается только при
-ICTRP_XML_URL + ICTRP_USERNAME/ICTRP_PASSWORD. Без кредов — unavailable,
-без подмены. Формат зависит от WHO; парсер принимает простые <Trial> записи
-(MainID/PublicTitle/SecondaryID/...), тесты — на фикстуре.
+Анонимный HTML остаётся основным. XML: SOAP POST GetTrialDetails по WSDL
+TrialService.asmx; креды идут в теле, не в URL. Без даты публикации запись
+отвергается (PIT), без кредов — честный unavailable.
 """
 
 from __future__ import annotations
 
-import base64
 import hashlib
 import os
 import xml.etree.ElementTree as ET
 from datetime import date
 from typing import Any
-from urllib.parse import quote
 
 from contracts.snapshot import SourceRecord
 from radar.ingest.adapters import AdapterError, provenance
-from radar.ingest.parsers.ictrp import parse_ictrp_date
+from radar.ingest.parsers.ictrp import normalize_secondary_ids, parse_ictrp_date
 
 from harvest.breaker import FetchError
 from harvest.fetch import FetchClient
 from harvest.report import HarvestReport
 
-DEFAULT_XML_URL = "https://trialsearch.who.int/TrialService.asmx/GetTrial"
+DEFAULT_XML_URL = "https://trialsearch.who.int/TrialService.asmx"
+SOAP_NS = "http://schemas.xmlsoap.org/soap/envelope/"
+SERVICE_NS = "https://trialsearch.who.int/"
 FIELD_MAP = {
     "MainID": "TrialID",
     "TrialID": "TrialID",
@@ -34,40 +33,55 @@ FIELD_MAP = {
     "Intervention": "Interventions",
     "Phase": "Phase",
     "Sponsor": "Primary sponsor",
+    "PrimarySponsor": "Primary sponsor",
     "LastRefreshed": "Last refreshed",
     "DateOfRegistration": "Date of registration",
 }
+SECONDARY_TAGS = {"SecondaryID", "SecondaryId", "SecondaryIDnum"}
 
 
-def _text(node: ET.Element, names: tuple[str, ...]) -> str:
-    for child in node:
-        tag = child.tag.rsplit("}", 1)[-1]
-        if tag in names and (child.text or "").strip():
-            return str(child.text).strip()
-    return ""
+def _guard_xml(xml: bytes) -> None:
+    upper = xml[:4096].upper()
+    if b"<!DOCTYPE" in upper or b"<!ENTITY" in upper:
+        raise AdapterError("ictrp XML: DOCTYPE/ENTITY запрещены")
 
 
 def parse_ictrp_xml(xml: bytes) -> list[dict[str, Any]]:
-    root = ET.fromstring(xml)  # noqa: S314 — WHO XML, DTD/ENTITY не разрешаем
+    _guard_xml(xml)
+    root = ET.fromstring(xml)  # noqa: S314 — после DOCTYPE/ENTITY guard
     records: list[dict[str, Any]] = []
     for node in root.iter():
-        if node.tag.rsplit("}", 1)[-1] not in ("Trial", "TrialRecord"):
+        children = list(node)
+        tags = {child.tag.rsplit("}", 1)[-1] for child in children}
+        if not (tags & {"MainID", "TrialID"}):
             continue
         payload: dict[str, Any] = {}
-        for tag in node:
+        for tag in children:
             name = tag.tag.rsplit("}", 1)[-1]
             if name in FIELD_MAP and (tag.text or "").strip():
                 payload[FIELD_MAP[name]] = (tag.text or "").strip()
         secs = [
             str(child.text).strip()
-            for child in node
-            if child.tag.rsplit("}", 1)[-1] in ("SecondaryID", "SecondaryId") and (child.text or "").strip()
+            for child in children
+            if child.tag.rsplit("}", 1)[-1] in SECONDARY_TAGS and child.text
         ]
         if secs:
-            payload["SecondaryIds"] = secs
+            payload["SecondaryIds"] = normalize_secondary_ids(" ".join(secs))
         if payload.get("TrialID"):
             records.append(payload)
     return records
+
+
+def _esc(value: str) -> str:
+    return value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def _soap_body(trial_id: str, username: str, password: str) -> bytes:
+    return f"""<?xml version="1.0" encoding="utf-8"?>
+<soap:Envelope xmlns:soap="{SOAP_NS}"><soap:Body>
+<GetTrialDetails xmlns="{SERVICE_NS}">
+<TrialIDnum>{_esc(trial_id)}</TrialIDnum><username>{_esc(username)}</username><password>{_esc(password)}</password>
+</GetTrialDetails></soap:Body></soap:Envelope>""".encode()
 
 
 def xml_record(
@@ -106,32 +120,38 @@ async def collect_ictrp_xml(
 ) -> list[SourceRecord]:
     username = os.environ.get("ICTRP_USERNAME", "")
     password = os.environ.get("ICTRP_PASSWORD", "")
-    base = os.environ.get("ICTRP_XML_URL", DEFAULT_XML_URL)
+    url = os.environ.get("ICTRP_XML_URL", DEFAULT_XML_URL)
     source = report.source("ictrp")
     if not username or not password:
         source.status = "unavailable"
         source.error = "ICTRP_USERNAME/PASSWORD не заданы"
         return []
-    token = base64.b64encode(f"{username}:{password}".encode()).decode()
-    headers = {"Authorization": f"Basic {token}"}
     out: list[SourceRecord] = []
+    headers = {
+        "Content-Type": "text/xml; charset=utf-8",
+        "SOAPAction": f'"{SERVICE_NS}GetTrialDetails"',
+    }
     for trial_id in sorted(dict.fromkeys(trial_ids)):
-        url = f"{base}?id={quote(trial_id)}"
         try:
-            response = await client.get(url, source="ictrp", ext="xml", headers=headers)
+            response = await client.post(
+                url, body=_soap_body(trial_id, username, password), source="ictrp", ext="xml", headers=headers
+            )
         except FetchError as exc:
             source.observe(errors=1)
             source.error = f"{trial_id}: {exc.kind}"
             continue
         try:
-            for payload in parse_ictrp_xml(response.content):
+            parsed = parse_ictrp_xml(response.content)
+            if not parsed:
+                raise AdapterError("ictrp XML: пустой ответ")
+            for payload in parsed:
                 out.append(
                     xml_record(payload, source_url=url, raw=response.content, as_of=as_of, ingest_date=ingest_date)
                 )
                 source.observe(pages=1, records=1)
-        except ET.ParseError as exc:
+        except (ET.ParseError, AdapterError) as exc:
             source.observe(errors=1)
-            source.error = f"{trial_id}: XML {exc}"
+            source.error = f"{trial_id}: {exc}"
     if not out and source.status == "ok":
         source.status = "unavailable"
         source.error = "0 записей в XML"

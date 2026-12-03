@@ -1,11 +1,11 @@
 # ctgov → промежуточная форма (МП §7 п.2, FIX F8.2).
 #
 # Пути CT.gov API v2 (protocolSection.*) идут ПЕРВЫМИ, плоские ключи v1 — запасной
-# путь для фикстур. verified: false — структура сверена с публичной документацией
-# v2 и образцом data/fixtures/payload_samples/ctgov_v2_NCT00000000.json, но НЕ с
-# живым API (парсеры ещё не подключены). После первых реальных ответов — verified: true.
+# путь для фикстур. verified: true — структура сверена с ответом живого API v2
+# (NCT02794571, 2026-12-03) и полным образцом
+# data/fixtures/payload_samples/ctgov_v2_real_NCT02794571.json.
 source: ctgov
-verified: false
+verified: true
 source_ref: "CT.gov API v2 protocolSection (https://clinicaltrials.gov/data-api/api)"
 
 fields:
