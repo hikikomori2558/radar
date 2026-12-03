@@ -404,7 +404,7 @@ def step_calc(deps: dict[str, Any], ctx: StepContext) -> str:
     return canonical_json({"stage": "real", "demands": demands})
 
 
-def step_decide(deps: dict[str, Any], ctx: StepContext) -> str:
+def step_decide(deps: dict[str, Any], ctx: StepContext) -> str:  # noqa: PLR0915
     """S8 (W4-1): решение для КАЖДОЙ программы-кандидата (F2.4).
 
     Числа facts — из calc программы, права/владелец — по mol_id программы
@@ -472,6 +472,10 @@ def step_decide(deps: dict[str, Any], ctx: StepContext) -> str:
         primary_mol = mol_ids[0] if mol_ids else None
         # W0-g/D-03a: грейд и сопоставимость — СВОЕЙ программы (не глобальные)
         program_evidence = deps["evidence"]["programs"].get(program, {})
+        mech = mechanism.get(program, {})
+        mech_rules = list(mech.get("rules") or [])
+        rf_rules = list(mech.get("rf_practice") or [])
+        tiers = sorted({str(rule.get("escat_tier")) for rule in rf_rules if rule.get("escat_tier")})
         inp = DecisionInput(
             program_key=program,
             cohort_key=str(cohorts[program]["cohort_key"]),
@@ -491,6 +495,11 @@ def step_decide(deps: dict[str, Any], ctx: StepContext) -> str:
             price_per_pack_base=price_base,
             prescribing_share_base=share_base,
             reg_event_negative=negative.get(program),
+            guideline_alternatives_count=len(rf_rules),
+            guideline_best_tier=tiers[0] if tiers else None,
+            target_crowding=(mech.get("crowding") or {}).get("level"),
+            resistance_flag=bool(mech.get("resistance")),
+            rules_verified=(all(rule.get("verified_by") for rule in mech_rules) if mech_rules else None),
         )
         decision = decide(inp, rules)
         decisions[program] = json.loads(decision.model_dump_json())
