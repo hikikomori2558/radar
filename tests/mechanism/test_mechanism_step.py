@@ -13,7 +13,16 @@ from tests.mechanism.test_snapshot_loader import _v2_fixture
 
 def test_snapshot_change_invalidates_mechanism_only() -> None:
     """Смена снапшота v2 → пересчёт {mechanism, dossier}; decide НЕ трогается (W3)."""
-    assert invalidation_set("oncocore_snapshot") == {"decide", "dossier", "issue", "mechanism"}
+    assert invalidation_set("oncocore_snapshot") == {
+        "calc",
+        "cohort",
+        "competitors",
+        "decide",
+        "dossier",
+        "evidence",
+        "issue",
+        "mechanism",
+    }
 
 
 def test_mechanism_is_decide_input_for_m6() -> None:

@@ -163,6 +163,18 @@ def _validate_targets(snap: dict[str, Any], strict_provenance: bool) -> None:
                 _check_provenance(prov, where, snapshot_id)
 
 
+def _validate_prevalence(snap: dict[str, Any]) -> None:
+    for entry in snap.get("prevalence", []):
+        if not isinstance(entry, dict) or entry.get("status") not in ("known", "unknown"):
+            raise SnapshotError("prevalence: запись без status known|unknown")
+        if entry.get("status") == "known":
+            if not (entry.get("source") or {}).get("citation"):
+                raise SnapshotError("prevalence: known без source.citation (C13)")
+            low, high = entry.get("value_low"), entry.get("value_high")
+            if low is None or high is None or not (0 <= float(low) <= float(high) <= 100):
+                raise SnapshotError("prevalence: known без валидного value_low<=value_high")
+
+
 def _validate_v2(snap: dict[str, Any]) -> None:
     """v2-секции: rule_index (с source_doc/gene_set), drug_index_ru, vocab/prevalence."""
     for section in KNOWN_SCHEMA_SECTIONS["2.0"]:
@@ -179,6 +191,7 @@ def _validate_v2(snap: dict[str, Any]) -> None:
             raise SnapshotError(f"drug_index_ru/{rule_id}: битая запись")
     if not isinstance(snap.get("biomarker_vocab"), dict) or not isinstance(snap.get("prevalence"), list):
         raise SnapshotError("v2: biomarker_vocab/prevalence битые")
+    _validate_prevalence(snap)
 
 
 def load_snapshot(path: Path | None = None, strict_provenance: bool = True) -> dict[str, Any]:
