@@ -67,3 +67,20 @@ def test_singular_secondary_id_still_supported() -> None:
         }
     )
     assert len(build_triplets(a, b)) == 1
+
+
+def test_same_trial_country_variants_never_negative() -> None:
+    """EUCTR-варианты одной страны — одно исследование; негатив из другого (иначе утечка)."""
+    snapshot = _snapshot(
+        {
+            "NCT1": _trial("NCT00000001"),
+            "E1": _trial("EUCTR-1", plural=["NCT00000001"]),
+            "E2": _trial("EUCTR-2", plural=["NCT00000001"]),
+            "E3": _trial("EUCTR-3", molecule="OtherDrug"),
+        }
+    )
+    triplets = build_triplets(snapshot, snapshot)
+    by_anchor = {t.anchor_id: t for t in triplets}
+    assert by_anchor["E1"].negative_id == "E3"
+    assert by_anchor["E2"].negative_id == "E3"
+    assert all(t.negative_id not in {"E1", "E2", "NCT1"} for t in triplets if t.anchor_id in {"E1", "E2"})
