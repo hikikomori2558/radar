@@ -16,6 +16,7 @@ from radar.ingest.loader import SnapshotError, apply_mapping, load_mapping
 from radar.normalize.engine import normalize_record
 
 SAMPLE = Path("data/fixtures/payload_samples/ctgov_v2_NCT00000000.json")
+REAL_SAMPLE = Path("data/fixtures/payload_samples/ctgov_v2_real_NCT02794571.json")
 
 
 @pytest.fixture(scope="module")
@@ -63,13 +64,40 @@ def test_mapping_extracts_v2_fields(v2_record: SourceRecord) -> None:
     assert "Inclusion Criteria" in mapped["eligibility"]
 
 
-def test_mapping_is_marked_unverified(v2_record: SourceRecord) -> None:
-    """До живого API mapping честно помечен verified: false (МП П1)."""
+def test_mapping_is_marked_verified(v2_record: SourceRecord) -> None:
+    """Mapping сверен с живым API v2 (NCT02794571) → verified: true (МП П1)."""
     mapping = load_mapping("ctgov")
-    assert mapping["verified"] is False
+    assert mapping["verified"] is True
     assert mapping["source_ref"]
     mapped = apply_mapping(v2_record, mapping)
-    assert mapped["mapping_verified"] is False
+    assert mapped["mapping_verified"] is True
+
+
+def test_real_api_v2_sample_extracts_design_and_eligibility() -> None:
+    """Полный ответ API v2: критерии, дизайн, руки — извлекаются, не выдумываются."""
+    record = SourceRecord(
+        record_id="NCT02794571",
+        source_id="ctgov",
+        kind="trial",
+        payload=json.loads(REAL_SAMPLE.read_text(encoding="utf-8")),
+        provenance={
+            "source_id": "ctgov",
+            "record_locator": "NCT02794571",
+            "event_date": None,
+            "publication_date": "2024-12-05",
+            "ingest_date": "2026-12-03",
+            "raw_sha256": "d" * 64,
+            "snapshot_id": "2026-12-03",
+        },
+    )
+    mapped = apply_mapping(record, load_mapping("ctgov"))
+    assert mapped["mapping_verified"] is True
+    assert "Inclusion Criteria" in mapped["eligibility"]
+    assert mapped["allocation"] == "NON_RANDOMIZED"
+    assert mapped["intervention_model"] == "PARALLEL"
+    assert mapped["masking"] == "NONE"
+    assert len(mapped["arm_labels"]) == 12
+    assert mapped["primary_endpoints"][0]["measure"].startswith("Percentage of Participants")
 
 
 def test_normalize_keeps_v2_payload_fields(v2_record: SourceRecord) -> None:

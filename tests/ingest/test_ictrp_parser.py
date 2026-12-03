@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 from datetime import date
 
 from radar.ingest.parsers.ictrp import (
@@ -10,6 +11,7 @@ from radar.ingest.parsers.ictrp import (
     ictrp_record,
     normalize_secondary_ids,
     parse_ictrp_date,
+    parse_ictrp_fields,
     parse_ictrp_lines,
 )
 
@@ -81,3 +83,14 @@ def test_record_dates_and_payload() -> None:
     assert record.provenance.publication_date == date(2026, 6, 29)
     assert record.provenance.event_date == date(2026, 1, 8)
     assert record.provenance.raw_sha256 == hashlib.sha256(HTML.encode()).hexdigest()
+
+
+def test_contacts_are_not_whitelisted_into_payload() -> None:
+    """PII контактов не попадает в payload: секции contacts нет в белом списке."""
+    html = HTML.replace(
+        "<div>Age minimum:</div>",
+        "<div>Contact:</div><div>Иван +7 999 a@b.c</div><div>Age minimum:</div>",
+    )
+    payload = parse_ictrp_fields(parse_ictrp_lines(html_to_lines(html)))
+    text = json.dumps(payload, ensure_ascii=False)
+    assert "Иван" not in text and "+7 999" not in text and "a@b.c" not in text
