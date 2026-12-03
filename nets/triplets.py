@@ -186,6 +186,14 @@ def build_triplets(mapped_a: MappedSnapshot, mapped_b: MappedSnapshot) -> list[T
         if record.get("kind") == "trial" and code:
             a_by_code.setdefault(code, (rid, record))
     components = _components(mapped_a, mapped_b)
+    by_condition: dict[str, list[tuple[str, dict[str, Any]]]] = {}
+    by_molecule: dict[str, list[tuple[str, dict[str, Any]]]] = {}
+    for rid, record in b_trials:
+        molecule = _molecule_key(record)
+        if molecule:
+            by_molecule.setdefault(molecule, []).append((rid, record))
+        for token in _condition_tokens(record):
+            by_condition.setdefault(token, []).append((rid, record))
     triplets: list[Triplet] = []
     for rid_b, record_b in b_trials:
         sec_ids = _secondary_ids(record_b)
@@ -198,12 +206,23 @@ def build_triplets(mapped_a: MappedSnapshot, mapped_b: MappedSnapshot) -> list[T
         own_conditions = _condition_tokens(record_b)
         # негатив — ДРУГОЕ исследование (не та же страна/реестр) и, по возможности,
         # та же молекула/болезнь; выбор детерминированно-разнообразный
-        candidates = [
-            (rid, record) for rid, record in b_trials if rid != rid_b and components.get(rid, rid) != anchor_root
+        same_molecule = (
+            [(rid, record) for rid, record in by_molecule.get(own_molecule, []) if rid != rid_b] if own_molecule else []
+        )
+        condition_candidates: dict[str, tuple[str, dict[str, Any]]] = {}
+        for token in own_conditions:
+            for rid, record in by_condition.get(token, []):
+                condition_candidates.setdefault(rid, (rid, record))
+        pool_candidates = same_molecule or list(condition_candidates.values()) or b_trials[:200]
+        pool = [
+            (rid, record) for rid, record in pool_candidates if rid != rid_b and components.get(rid, rid) != anchor_root
         ]
-        same_molecule = [item for item in candidates if own_molecule and _molecule_key(item[1]) == own_molecule]
-        same_condition = [item for item in candidates if _condition_tokens(item[1]) & own_conditions]
-        pool = same_molecule or same_condition or candidates
+        if not pool:  # все кандидаты того же исследования — берём детерминированный запас
+            pool = [
+                (rid, record)
+                for rid, record in b_trials[:200]
+                if rid != rid_b and components.get(rid, rid) != anchor_root
+            ]
         if not pool:
             continue
         negative = min(pool, key=lambda item: sha256_hex(f"{rid_b}|{item[0]}"))

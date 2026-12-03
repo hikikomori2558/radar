@@ -75,8 +75,11 @@ docker compose --profile harvest run --rm harvest --check
 
 Калибровка (2026-12-03): JPRN даёт ~11% записей со secondary ID (в основном
 UMIN/jRCT), ISRCTN/ACTRN ~3%, CT.gov cancer studies ~0.4%; EUCTR — 22.5% NCT.
-Полный прогон crawl15: 9000 Trial2 → 8919 записей, 401 NCT, 396 кластеров,
-**1447 пар** (train 878 / val 328 / test 241) → gate PASS.
+Полный прогон crawl15: 11000 Trial2 → 10911 записей, 500 NCT, 494 кластера;
+после JPRN-добора (800 карточек) — **1765 пар**, split 1092/**369**/**304** →
+gate PASS (target 1500 и test 300 достигнуты). Живой ICTRP↔ICTRP (jRCT↔UMIN)
+на выборке 800 дал 1 связь; путь закрыт fixture-тестом, полный JPRN-краул —
+отдельная длинная операция.
 
 ```bash
 uv run python scripts/mine_pairs.py --crawl-ranges 15 --max-trials 9000 \
