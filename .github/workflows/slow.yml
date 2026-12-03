@@ -27,4 +27,4 @@ jobs:
       - name: "Traceability check (F9.4): ✅ строка обязана указывать на существующий тест"
         run: uv run --no-sync python scripts/check_traceability.py
       - name: "Mutations: каждая обязана валить ≥1 тест (RED) и зеленеть после отката"
-        run: uv run --no-sync python scripts/mutate.py --all --max-wave 7
+        run: uv run --no-sync python scripts/mutate.py --all --max-wave 8

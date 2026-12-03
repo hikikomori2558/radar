@@ -30,7 +30,7 @@ def _suspicious(m: MetricRecord) -> str | None:
 class CanaryRow:
     """Строка canary-таблицы отчёта (FIX F9.5): канарейка → тест → статус."""
 
-    canary_id: str  # C1..C10
+    canary_id: str  # C1..C18
     what: str
     test: str  # селектор pytest
     level: str  # pipeline | eval  (через run_pipeline или канарейка эвала)
@@ -108,10 +108,64 @@ CANARY_TABLE: list[CanaryRow] = [
     ),
     CanaryRow(
         "C10",
-        "год запуска меняет horizon_total и действие",
+        "год запуска меняет horizon_total и решение",
         "tests/canary/test_canaries_full.py::test_c10_launch_year_changes_horizon_and_action",
         "pipeline",
         "c10-launch-year",
+    ),
+    CanaryRow(
+        "C11",
+        "нет мишени/снапшота/правил → WATCH",
+        "tests/canary/test_canaries_mechanism.py::test_c11_no_targets_caps_watch",
+        "decide",
+    ),
+    CanaryRow(
+        "C12",
+        "непроверенное правило → WATCH",
+        "tests/canary/test_canaries_mechanism.py::test_c12_unverified_rule_caps_watch",
+        "decide",
+        "m-verified",
+    ),
+    CanaryRow(
+        "C13",
+        "prevalence known только с citation",
+        "tests/canary/test_canaries_mechanism.py::test_c13_prevalence_requires_citation",
+        "mechanism",
+        "m-prevalence-source",
+    ),
+    CanaryRow(
+        "C14",
+        "записи одной программы не растят crowding",
+        "tests/canary/test_canaries_mechanism.py::test_c14_duplicate_records_do_not_grow_crowding",
+        "mechanism",
+        "m-crowding-records",
+    ),
+    CanaryRow(
+        "C15",
+        "нет положительного биомаркера → нет prevalence-листа",
+        "tests/canary/test_canaries_mechanism.py::test_c15_negative_biomarker_does_not_unlock_leaf",
+        "mechanism",
+        "m-skip-exclusion",
+    ),
+    CanaryRow(
+        "C16",
+        "смена снапшота инвалидирует mechanism",
+        "tests/canary/test_canaries_mechanism.py::test_c16_snapshot_change_invalidates_mechanism",
+        "pipeline",
+        "m-mechanism-cache",
+    ),
+    CanaryRow(
+        "C17",
+        "нет численности → not_defined",
+        "tests/canary/test_canaries_mechanism.py::test_c17_missing_cohort_size_is_not_defined",
+        "calc",
+        "m-eligible-default",
+    ),
+    CanaryRow(
+        "C18",
+        "мишени программы — join по молекуле",
+        "tests/canary/test_canaries_mechanism.py::test_c18_target_join_uses_molecule_targets",
+        "mechanism",
     ),
 ]
 
@@ -142,7 +196,7 @@ class EvalReport:
             lines.append("## ⚠ Подозрительные метрики (П8)")
             lines.extend(f"- {s}" for s in self.suspicious)
         lines.append("")
-        lines.append("## Канарейки C1–C10 (МП §12, issue #59)")
+        lines.append("## Канарейки C1–C18 (МП §12, issue #59)")
         lines.append("")
         lines.append("| id | что проверяет | уровень | тест · мутация |")
         lines.append("|---|---|---|---|")
