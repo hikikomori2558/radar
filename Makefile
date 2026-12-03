@@ -1,4 +1,4 @@
-.PHONY: install sync lint fmt typecheck test verify verify-fast export-schemas chain-verify run demo demo-empty package clean
+.PHONY: install sync lint fmt typecheck test verify verify-fast export-schemas chain-verify run demo demo-empty package clean docker-build docker-prod
 
 PY ?= uv run
 
@@ -40,8 +40,13 @@ demo: run       ## сценарий защиты (3 шага, МП §13)
 	bash scripts/demo.sh
 
 demo-empty:     ## сборка и smoke контейнера без данных
-	docker compose build
-	docker compose run --rm radar make verify-fast
+	docker compose --profile pipeline build
+
+docker-build:   ## боевой образ: Debian testing + CPU-torch + модель/срезы
+	docker compose --profile pipeline build
+
+docker-prod:    ## боевой C-прогон в контейнере без сети (результат в data/run)
+	docker compose --profile pipeline run --rm pipeline
 
 package:        ## пакет передачи заказчику (КС слайд 14)
 	uv run --no-sync python scripts/make_package.py

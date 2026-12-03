@@ -1,19 +1,53 @@
-# Сборка ядра «Радар». Кэш по хэшу входов и артефакты — volume, /tmp не используется (П11).
-FROM python:3.12-slim AS base
-ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
+# Боевой образ «Радар»: Debian testing + uv-Python 3.12, офлайн-пайплайн.
+# Модель (e5-small) и ER-голова запекаются в образ: запуск без сети.
+# syntax=docker/dockerfile:1.7
+FROM debian:testing-slim AS base
+
+ARG DEBIAN_FRONTEND=noninteractive
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    UV_PYTHON_INSTALL_DIR=/opt/python \
+    UV_LINK_MODE=copy \
+    UV_COMPILE_BYTECODE=1
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        ca-certificates curl git libgomp1 \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin sh \
+    && uv python install 3.12
+
 WORKDIR /app
 COPY pyproject.toml uv.lock README.md ./
 COPY radar/ radar/
 COPY contracts/ contracts/
 COPY eval/ eval/
+COPY nets/ nets/
 COPY scripts/ scripts/
-COPY tests/ tests/
-COPY Makefile .
-RUN pip install --no-cache-dir uv && uv sync --frozen --all-groups
+COPY config/ config/
+COPY verticals/ verticals/
+COPY oncocore-facts/ oncocore-facts/
+RUN uv venv --python 3.12 /app/.venv \
+    && uv pip install --python /app/.venv/bin/python --torch-backend cpu -e ".[nets]"
 
-FROM base AS verify
-CMD ["uv", "run", "--no-sync", "python", "-m", "pytest"]
+# Данные боевого среза и модель — в образе (воспроизводимость без volume).
+COPY models/ models/
+COPY data/snapshots/ data/snapshots/
+COPY data/reference-live/ data/reference-live/
 
-FROM base AS api
-EXPOSE 8080
-CMD ["uv", "run", "--no-sync", "python", "-m", "uvicorn", "radar.api.main:app", "--host", "0.0.0.0", "--port", "8080"]
+# Кэш энкодера запекается из hf-cache/ (скачан на машине сборки).
+# См. scripts/prepare_hf_cache.sh; рантайм работает строго офлайн.
+ENV HF_HOME=/opt/hf \
+    TOKENIZERS_PARALLELISM=false \
+    HF_HUB_OFFLINE=1 \
+    TRANSFORMERS_OFFLINE=1
+COPY hf-cache/ /opt/hf/
+RUN test -f /opt/hf/hub/models--intfloat--multilingual-e5-small/refs/main \
+    || (echo "hf-cache отсутствует: выполните scripts/prepare_hf_cache.sh" >&2; exit 1)
+RUN chmod -R a+rX /opt/hf
+
+CMD ["uv", "run", "--no-sync", "radar", "run", \
+     "--from", "2026-10-31", "--to", "2026-12-03", \
+     "--reference", "data/reference-live", \
+     "--models-registry", "models/registry.json", \
+     "--out", "data/run/docker"]

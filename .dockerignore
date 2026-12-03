@@ -9,9 +9,8 @@ dist
 build
 data/external
 data/artifacts
-data/snapshots
-data/reference
-data/snapshots
+data/run
+data/external
 *.md
 !README.md
 manual.md
