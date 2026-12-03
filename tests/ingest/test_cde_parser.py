@@ -49,3 +49,11 @@ def test_record_provenance_publication_and_raw_hash() -> None:
 def test_missing_publication_is_rejected() -> None:
     with pytest.raises(AdapterError, match="首次公示"):
         cde_record({"登记号": "CTR1"}, source_url="u", as_of=date(2026, 12, 3))
+
+
+def test_adversarial_contacts_are_not_extracted() -> None:
+    fields = dict(FIELDS)
+    fields.update({"联系人": "Иван", "联系人电话": "+7 999", "联系人Email": "a@b.c", "contact": "x"})
+    payload = parse_cde_fields(fields)
+    text = str(payload)
+    assert "Иван" not in text and "+7 999" not in text and "a@b.c" not in text

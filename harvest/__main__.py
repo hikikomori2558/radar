@@ -1,4 +1,8 @@
-"""Диагностика harvest-слоя без сети: ``python -m harvest --check``."""
+"""Harvest CLI: диагностика (`--check`) и реальный сбор (`collect`).
+
+Сеть разрешена только в этом слое; `collect` делегирует проверенный
+`scripts/harvest_snapshot.py` (Docker-образ копирует scripts/).
+"""
 
 from __future__ import annotations
 
@@ -9,15 +13,25 @@ from harvest.browser import CamoufoxRunner
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="harvest", description="Диагностика harvest-слоя (без сети)")
-    parser.add_argument("--check", action="store_true", help="проверить доступность Camoufox")
-    args = parser.parse_args(argv)
-    if args.check:
-        camoufox_ok = CamoufoxRunner().available
-        print(f"camoufox: {'ok' if camoufox_ok else 'нет (docker build или uv sync --extra harvest)'}")
-        return 0 if camoufox_ok else 1
-    parser.print_help()
-    return 2
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if not argv or argv[0].startswith("-"):
+        parser = argparse.ArgumentParser(prog="harvest", description="Диагностика/сбор harvest-слоя")
+        parser.add_argument("--check", action="store_true", help="проверить доступность Camoufox")
+        args, rest = parser.parse_known_args(argv)
+        if args.check:
+            camoufox_ok = CamoufoxRunner().available
+            print(f"camoufox: {'ok' if camoufox_ok else 'нет (docker build или uv sync --extra harvest)'}")
+            return 0 if camoufox_ok else 1
+        if rest:
+            parser.error(f"неизвестные аргументы: {rest}")
+        parser.print_help()
+        return 2
+    if argv[0] != "collect":
+        print(f"неизвестная команда: {argv[0]} (доступно: collect, --check)", file=sys.stderr)
+        return 2
+    from scripts.harvest_snapshot import main as harvest_main
+
+    return harvest_main(argv[1:])
 
 
 if __name__ == "__main__":

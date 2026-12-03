@@ -38,3 +38,11 @@ def test_partial_reg_event_without_indication() -> None:
 def test_action_date_required() -> None:
     with pytest.raises(AdapterError, match="action_date"):
         nmpa_record({"approval_number": "X"}, source_url="u", as_of=date(2026, 12, 3))
+
+
+def test_adversarial_contacts_are_not_extracted() -> None:
+    fields = dict(FIELDS)
+    fields.update({"contact": "Иван", "phone": "+7 999", "email": "a@b.c", "联系人": "Иван"})
+    record = nmpa_record(fields, source_url="https://datasearch.nmpa.gov.cn/x", as_of=date(2026, 12, 3), raw=b"{}")
+    text = str(record.payload)
+    assert "Иван" not in text and "+7 999" not in text and "a@b.c" not in text

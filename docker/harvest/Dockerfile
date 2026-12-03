@@ -20,6 +20,7 @@ COPY harvest ./harvest
 COPY radar ./radar
 COPY contracts ./contracts
 COPY config ./config
+COPY scripts ./scripts
 
 RUN python -m pip install --no-cache-dir --upgrade pip \
     && python -m pip install --no-cache-dir "camoufox[geoip]>=0.4" "ddddocr>=1.5" "pdfplumber>=0.11" \
