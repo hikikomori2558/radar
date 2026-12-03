@@ -39,3 +39,16 @@ make verify
 uv run --no-sync python scripts/check_traceability.py
 uv run --no-sync python scripts/mutate.py --all --max-wave 8   # slow
 ```
+
+## Боевой прогон 2026-12-04 (Debian testing, offline)
+
+- Образ: `radar-prod:20261204b` (Debian testing, uv Python 3.12, CPU torch, `[nets,enrich]`,
+  OncoCore v2, e5-small cache; `network_mode: none`).
+- Изолированный каталог сервера: `/opt/radar-prod-20261204b`; существующие контейнеры
+  (`compass_*`, `zc-*`) не перезапускались.
+- Два прогона `radar run --from 2026-10-31 --to 2026-12-03`:
+  `diff -rq run1/docker/steps run2/docker/steps` → пусто (побайтное равенство).
+- `model_status=served` (20261203152709), `stub_steps=[]`, 234 решения.
+- `enrich`: `ok=9`, `no_targets=222`, `not_applicable=3` — плагин читает v2.
+- `mechanism`: `no_rules`/`no_targets` (мишени есть у 12 программ; правил КР для них нет).
+- 3 досье × (json/md/xlsx); `verify-chain`: 237 записей, chain ЦЕЛА.
