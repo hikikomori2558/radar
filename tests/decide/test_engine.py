@@ -169,3 +169,16 @@ def test_identical_inputs_byte_identical_decision() -> None:
     d1 = decide(inp(), RULES)
     d2 = decide(inp(), RULES)
     assert d1.model_dump_json() == d2.model_dump_json()
+
+
+def test_unverified_mechanism_caps_watch() -> None:
+    """M6: непроверенные правила КР не дают высокого действия (ADR-0015)."""
+    d = decide(inp(rules_verified=False), RULES)
+    assert d.action is RecommendationAction.WATCH
+    assert "R-mechanism-unverified" in d.triggered_rule_ids
+
+
+def test_verified_mechanism_allows_develop() -> None:
+    """M8: verified GUIDELINE-факты совместимы с DEVELOP на полной цепочке."""
+    d = decide(inp(rules_verified=True), RULES)
+    assert d.action is RecommendationAction.DEVELOP

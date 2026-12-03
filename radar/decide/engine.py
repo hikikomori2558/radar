@@ -61,6 +61,13 @@ class DecisionInput:
     # База решателя break-even (F5.16): значения base-сценария
     price_per_pack_base: Decimal | None = None
     prescribing_share_base: Decimal | None = None
+    # M6: механизм как вход решения (только GUIDELINE/KB; unverified → WATCH)
+    guideline_alternatives_count: int | None = None
+    guideline_best_tier: str | None = None
+    target_crowding: str | None = None
+    resistance_flag: bool | None = None
+    biomarker_share_known: bool | None = None
+    rules_verified: bool | None = None
 
 
 def load_rules_config(path: str | Path | None = None) -> dict[str, Any]:
@@ -99,6 +106,7 @@ class _Predicates:
     pressure: str  # low | medium | high
     owner_available: str | None  # "true"/"false" — только когда известны
     tech_transfer: str | None
+    mechanism: str  # verified | unverified | unknown
 
 
 def _pressure(count: int | None, thresholds: dict[str, Any]) -> str:
@@ -157,6 +165,9 @@ def _predicates(inp: DecisionInput, rules: dict[str, Any]) -> _Predicates:
         pressure=_pressure(inp.competitor_count, rules["pressure_thresholds"]),
         owner_available=None if inp.rights_owner_available is None else str(inp.rights_owner_available).lower(),
         tech_transfer=str(inp.company_profile.tech_transfer).lower(),
+        mechanism=(
+            "verified" if inp.rules_verified is True else "unverified" if inp.rules_verified is False else "unknown"
+        ),
     )
 
 
@@ -170,6 +181,7 @@ def _match_row(when: dict[str, Any], pred: _Predicates) -> bool:
         "pressure": pred.pressure,
         "owner_available": pred.owner_available,
         "tech_transfer": pred.tech_transfer,
+        "mechanism": pred.mechanism,
     }
     for key, expected in when.items():
         actual = mapping.get(key)

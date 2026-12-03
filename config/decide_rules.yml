@@ -31,6 +31,9 @@ rules:
 #   tech_transfer: true | false
 #   pressure: low | medium | high              (от competitor_count по pressure_thresholds)
 action_table:
+  - rule_id: R-mechanism-unverified
+    when: {mechanism: unverified}
+    action: watch
   - rule_id: R-develop
     when: {rights: known, floors: met, evidence: strong, profile: developable, pressure: [low, medium]}
     action: develop
