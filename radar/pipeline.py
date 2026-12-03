@@ -70,6 +70,7 @@ class RunResult:
     enrich_status: dict[str, str] = field(default_factory=dict)  # program_key → статус COMPUTED-фактов (W7-1)
     mechanism_status: dict[str, str] = field(default_factory=dict)  # program_key → статус механизма (W2)
     model_status: dict[str, Any] = field(default_factory=dict)  # B4: served|rule_only|unavailable
+    recomputed: list[str] = field(default_factory=list)  # шаги, промахнувшие кэш в этом прогоне
 
 
 class PipelineError(RuntimeError):
@@ -501,4 +502,5 @@ def run_pipeline(
         enrich_status=enrich_status,
         mechanism_status=mechanism_status,
         model_status=run.outputs["resolve"].get("model", {}),
+        recomputed=sorted(run.recomputed),
     )

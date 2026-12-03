@@ -81,3 +81,20 @@ def _recalc_out() -> RecalcOutput:
             "survival_kind": "fixed",
         },
     )
+
+
+def test_run_result_api_exposes_model_status(tmp_path, monkeypatch) -> None:
+    import json
+
+    import radar.api.main as api
+    from fastapi.testclient import TestClient
+
+    run = tmp_path / "run-x"
+    run.mkdir()
+    (run / "run_result.json").write_text(
+        json.dumps({"model_status": {"status": "served", "version": "v1"}, "decisions": {}}), encoding="utf-8"
+    )
+    monkeypatch.setattr(api, "run_dir", lambda _rid: run)
+    response = TestClient(api.app).get("/api/run/run-x")
+    assert response.status_code == 200
+    assert response.json()["model_status"]["status"] == "served"
