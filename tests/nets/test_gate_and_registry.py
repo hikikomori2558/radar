@@ -79,6 +79,8 @@ def test_registry_limits_and_safetensors(tmp_path: Path) -> None:
         train_data_hash="b" * 64,
         trained_at="2026-11-28",
         code_version="dev",
+        gate_id="P5-test",
+        gate_verdict="pass",
     )
     validate_record(ok_enc)
     with pytest.raises(ValueError, match="лимита"):
