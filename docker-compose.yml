@@ -25,9 +25,9 @@ services:
       context: .
       dockerfile: Dockerfile
     profiles: ["pipeline"]
-    network_mode: none  # ядро без сети (LOCKED)
+    network_mode: none  # ядро без сети (LOCKED); модель и срезы в образе
     volumes:
-      - ./data:/app/data
+      - ./data/run:/app/data/run  # результаты на хост; входы не подменяются
     security_opt:
       - no-new-privileges:true
 

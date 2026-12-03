@@ -41,6 +41,22 @@ make demo                # сценарий защиты: выпуск → 2 д�
 | `eval/` | S14: эталоны, гейты, канарейки C1–C7 |
 | `data/` | Снимки, справочники, фикстуры, эталоны, артефакты (кроме фикстур/golden — вне git) |
 
+## Боевой запуск (Docker, Debian testing)
+
+Образ собирается на `debian:testing-slim` с uv-Python 3.12 и CPU-торчем; в него
+запекаются ER-голова (`models/`), живой срез (`data/snapshots/`) и справочник
+(`data/reference-live/`), поэтому пайплайн работает **без сети**.
+
+```bash
+bash scripts/prepare_hf_cache.sh   # один раз: скачать e5-small в hf-cache/ (~470 МБ)
+make docker-build                  # docker compose --profile pipeline build
+make docker-prod                   # офлайн-прогон C-среза; результат в data/run/docker
+```
+
+`pipeline` использует `network_mode: none`; модель проверяется по sha256 весов,
+`run_result.json` содержит `model_status=served`. Тесты и lint — на хосте:
+`make verify`.
+
 ## Статус
 
 Заготовка в сборке по фазам МП §16 (0–7). Текущая фаза — см. `docs/METHODOLOGY.md`
