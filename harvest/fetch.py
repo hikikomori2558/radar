@@ -24,7 +24,7 @@ from harvest.report import HarvestReport
 from harvest.store import PageState, RawStore, now_iso
 
 RETRYABLE = frozenset({500, 502, 503, 504})
-BLOCKED = frozenset({403, 429})
+BLOCKED = frozenset({403, 412, 429})
 
 
 class FetchClient:
