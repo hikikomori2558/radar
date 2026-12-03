@@ -24,3 +24,8 @@ limitations:
 - Данных о численности mHSPC, nmCRPC, mCRPC, молекулярных подгрупп и текущих линий
   в этой таблице нет.
 todo_human: найти цитируемую численность mCRPC в РФ (реестр/когортное исследование)
+sources_checked:
+  - kaprin_2024_table51
+  - pubmed_eutils
+  - crossref
+  - globocan_not_connected
