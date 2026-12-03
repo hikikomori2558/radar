@@ -106,6 +106,24 @@ def test_403_rotates_proxy(tmp_path: Path) -> None:
     assert proxies_seen == ["http://a:1", "http://b:1"]
 
 
+def test_captcha_challenge_is_reported(tmp_path: Path) -> None:
+    def challenged(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            content=b"<html><div class='g-recaptcha' data-sitekey='k1'></div></html>",
+            headers={"content-type": "text/html"},
+        )
+
+    client, _store, report = _make(tmp_path, challenged)
+    try:
+        asyncio.run(client.get("https://example.test/x", source="chictr"))
+    except FetchError as exc:
+        assert exc.kind == "captcha"
+    else:
+        raise AssertionError("ожидалась FetchError(captcha)")
+    assert report.source("chictr").captchas == 1
+
+
 def test_404_no_retry_and_breaker_opens(tmp_path: Path) -> None:
     def not_found(_request: httpx.Request) -> httpx.Response:
         return httpx.Response(404, content=b"nf", headers={"content-type": "text/html"})
