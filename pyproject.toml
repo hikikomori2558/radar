@@ -70,7 +70,7 @@ packages = ["radar", "contracts"]
 [tool.ruff]
 line-length = 120
 target-version = "py312"
-src = ["radar", "contracts", "eval", "nets", "tests", "scripts"]
+src = ["radar", "contracts", "eval", "nets", "harvest", "tests", "scripts"]
 
 [tool.ruff.lint]
 select = [
