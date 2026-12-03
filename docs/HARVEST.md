@@ -57,3 +57,20 @@ docker compose --profile harvest run --rm harvest --check
 строк для этих признаков — расчёт честно даёт `not_defined`, а не выдуманное
 число. `cohort_sizes.csv.meta.yml` имеет `strict: true`: `known`/`derived` без
 `source` (а `derived` без `formula`) отвергаются при загрузке.
+
+## Пары ER без WHO-кредов (B2b)
+
+`scripts/mine_pairs.py` добывает объективные must-link пары через ICTRP:
+
+- crawl-страницы ICTRP (`--crawl-ranges`), фильтр по реестру на стороне скрипта;
+- EUCTR-записи часто содержат NCT во вторичных ID (22.5% в калибровке) → пара
+  EUCTR↔CT.gov; JPRN даёт внутренние UMIN/jRCT-связи;
+- CT.gov studies добираются батчами по API; RawStore+SQLite дают resume;
+- split — cluster-aware 60/20/20 (union-find по must-link): одно исследование
+  не попадает в train и test одновременно;
+- стоп-гейт: `test ≥ 150` пар, иначе обучение не запускается.
+
+```bash
+uv run python scripts/mine_pairs.py --crawl-ranges 15 --max-trials 9000 \
+  --concurrency 10 --rate 12 --out data/artifacts/pairs
+```

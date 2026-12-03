@@ -51,6 +51,14 @@ def test_secondary_ids_normalize_prefixes() -> None:
     ]
 
 
+def test_secondary_ids_drop_non_id_tokens() -> None:
+    """«Nil»/«None»/«known» из секции Secondary ID — не ID (иначе мнимые пары)."""
+    assert normalize_secondary_ids("Nil\nknown\nNCT01104935; UMIN000029280") == [
+        "NCT01104935",
+        "UMIN000029280",
+    ]
+
+
 def test_parse_fields_sections() -> None:
     fields = parse_ictrp_lines(html_to_lines(HTML))
     assert fields["Main ID"] == "JPRN-jRCT2031250544"
