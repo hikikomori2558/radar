@@ -17,6 +17,7 @@ FIX F4 (v2):
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -26,7 +27,15 @@ from contracts.base import Candidate, Field, FieldStatus, Provenance
 from contracts.cohort import Cohort
 from contracts.enums import BiomarkerStatus
 
-from radar.cohort.text import Span, _biomarker_negative, _drop_subsumed, find_spans, parse_ecog, sectionize
+from radar.cohort.text import (
+    Span,
+    _biomarker_negative,
+    _drop_subsumed,
+    _is_negated,
+    find_spans,
+    parse_ecog,
+    sectionize,
+)
 
 LEXICON_PATH = Path(__file__).parent.parent.parent / "verticals" / "prostate" / "lexicon.yml"
 
@@ -71,15 +80,72 @@ def _field_from_hits(hits: list[tuple[str, Span]], provenance: list[Provenance])
     )
 
 
+def _biomarker_terms(lexicon: dict[str, Any], vocab: dict[str, Any] | None) -> dict[str, list[str]]:
+    """Термины биомаркеров: лексикон вертикали + biomarker_vocab снапшота (M2).
+
+    Гены BRCA1/BRCA2 сводятся к существующему токену brca1_2; прочие гены —
+    к нижнему символу. Паттерны обрабатываются отдельно (regex из снапшота).
+    """
+    terms: dict[str, list[str]] = {}
+    for key, entry in (lexicon.get("biomarkers") or {}).items():
+        for lang in ("en", "ru", "jp", "zh"):
+            terms.setdefault(str(key), []).extend(str(term) for term in entry.get(f"terms_{lang}", []))
+    for flag in (vocab or {}).get("flags") or []:
+        token = str(flag.get("token") or "")
+        if token:
+            terms.setdefault(token, []).extend(str(alias) for alias in [token, *(flag.get("aliases") or [])] if alias)
+    for gene in (vocab or {}).get("genes") or []:
+        symbol = str(gene.get("symbol") or "")
+        if not symbol:
+            continue
+        key = "brca1_2" if symbol in ("BRCA1", "BRCA2") else symbol.lower()
+        aliases = [str(alias) for alias in gene.get("aliases") or [] if alias]
+        terms.setdefault(key, []).extend([symbol, *aliases])
+    return terms
+
+
+def _pattern_hits(
+    vocab: dict[str, Any] | None,
+    segments: list[tuple[str, int, str]],
+    section: str,
+    negation_markers: list[str],
+) -> dict[str, list[tuple[Span, str]]]:
+    """Regex-паттерны biomarker_vocab → (span, polarity) по токенам (EN/RU)."""
+    out: dict[str, list[tuple[Span, str]]] = {}
+    for pattern in (vocab or {}).get("patterns") or []:
+        token = str(pattern.get("token") or "")
+        regex_text = str(pattern.get("regex") or "")
+        if not token or not regex_text:
+            continue
+        try:
+            regex = re.compile(regex_text)
+        except re.error:
+            continue
+        polarity = str(pattern.get("polarity") or "positive")
+        for segment_text, base, _kind in segments:
+            for match in regex.finditer(segment_text):
+                span = Span(
+                    text=match.group(0),
+                    offset=match.start() + base,
+                    length=len(match.group(0)),
+                    rule_id=f"LF-biomarker-pattern.{token}",
+                    section=section,
+                    negated=_is_negated(segment_text, match.start(), negation_markers),
+                )
+                out.setdefault(token, []).append((span, polarity))
+    return out
+
+
 # --- основной вход ---------------------------------------------------------
 
 
-def extract_cohort(  # noqa: PLR0912, PLR0915 — один проход правил LF (ветви = правила)
+def extract_cohort(  # noqa: PLR0912, PLR0915, PLR0917 — один проход правил LF
     eligibility_text: str,
     conditions: list[str] | None = None,
     lexicon: dict[str, Any] | None = None,
     provenance: list[Provenance] | None = None,
     cohort_key_seed: str = "",
+    vocab: dict[str, Any] | None = None,
 ) -> CohortExtraction:
     """Извлечение когорты из текста критериев (rule-LF, offset-провенанс, F4)."""
     lex = lexicon or load_lexicon()
@@ -147,20 +213,26 @@ def extract_cohort(  # noqa: PLR0912, PLR0915 — один проход прав
         if len({key for key, _span in pos}) > 1:
             conflicts.append(name)
 
-    # F4.6 биомаркеры: inclusion-упоминание → required_positive; негация → required_negative;
-    # упоминание в секции exclusion → EXCLUDED (в признаки когорты не идёт).
+    # F4.6/M2 биомаркеры: включение → required_positive; негация/negative-паттерн →
+    # required_negative; exclusion → EXCLUDED. Термины и regex — из лексикона и
+    # biomarker_vocab снапшота (единственный источник канонических токенов).
     biomarkers: dict[str, Field[BiomarkerStatus]] = {}
     exclusion_biomarkers: set[str] = set()
-    for key in lex.get("biomarkers", {}):
-        hits = scan_group("biomarkers", (key,))
-        in_exclusion: list[Span] = []
-        for lang in ("en", "ru", "jp", "zh"):
-            terms = lex["biomarkers"][key].get(f"terms_{lang}", [])
-            if terms:
-                in_exclusion.extend(scan_terms(exclude_segments, terms, f"LF-biomarkers.{key}.{lang}.excl"))
-        pos = [(key, span) for key, span in hits if not _biomarker_negative(text, span)]
-        neg = [(key, span) for key, span in hits if _biomarker_negative(text, span)]
-        if in_exclusion:
+    terms_by_key = _biomarker_terms(lex, vocab)
+    positive_patterns = _pattern_hits(vocab, include_segments, "inclusion", negations)
+    negative_patterns = _pattern_hits(vocab, exclude_segments, "exclusion", negations)
+    for key, terms in terms_by_key.items():
+        include_hits = [(key, span) for span in scan_terms(include_segments, terms, f"LF-biomarkers.{key}")]
+        in_exclusion = scan_terms(exclude_segments, terms, f"LF-biomarkers.{key}.excl")
+        pos = [(k, span) for k, span in include_hits if not _biomarker_negative(text, span)]
+        neg = [(k, span) for k, span in include_hits if _biomarker_negative(text, span)]
+        for span, polarity in positive_patterns.get(key, []):
+            spans.append(span)
+            (neg if span.negated or polarity == "negative" else pos).append((key, span))
+        for span, _polarity in negative_patterns.get(key, []):
+            spans.append(span)
+            neg.append((key, span))
+        if in_exclusion or any(span.section == "exclusion" for _k, span in neg):
             biomarkers[key] = Field(status=FieldStatus.KNOWN, value=BiomarkerStatus.EXCLUDED, provenance=prov)
             exclusion_biomarkers.add(key)
         elif pos:
@@ -175,7 +247,7 @@ def extract_cohort(  # noqa: PLR0912, PLR0915 — один проход прав
                 value=BiomarkerStatus.REQUIRED_NEGATIVE,
                 provenance=prov,
             )
-        else:
+        elif key in (lex.get("biomarkers") or {}):
             biomarkers[key] = Field(status=FieldStatus.UNKNOWN)
 
     # F4.7 ECOG (только из включения; exclusion-ECOG не признак когорты)

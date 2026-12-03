@@ -5,6 +5,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from contracts.base import FieldStatus
 from contracts.enums import BiomarkerStatus
 from radar.cohort.extractor import extract_cohort
@@ -116,3 +118,31 @@ def test_word_boundary_hyphen_prefix_not_a_match() -> None:
     hs = ex.cohort.hormone_sensitivity
     assert hs.value != "resistant"
     assert hs.status is FieldStatus.UNKNOWN
+
+
+def test_snapshot_biomarker_patterns_close_d12() -> None:
+    """D-12/M2: «BRCA wild-type» — negative-паттерн снапшота, а не UNKNOWN."""
+    from radar.mechanism.snapshot import load_index
+
+    vocab = load_index(Path("data/artifacts/oncocore-snapshot-v2.json")).vocab
+    ex = extract_cohort(
+        "Inclusion Criteria:\nPatients with BRCA wild-type tumors",
+        cohort_key_seed="d12",
+        provenance=PROV,
+        vocab=vocab,
+    )
+    assert ex.cohort.biomarkers["hrr"].value is BiomarkerStatus.REQUIRED_NEGATIVE
+    assert ex.cohort.biomarkers["hrr"].status is FieldStatus.KNOWN
+
+
+def test_snapshot_gene_terms_are_used() -> None:
+    """M2: ген из biomarker_vocab (ATM) извлекается, даже если его нет в лексиконе."""
+    from radar.mechanism.snapshot import load_index
+
+    ex = extract_cohort(
+        "Inclusion Criteria:\npathogenic ATM variant",
+        cohort_key_seed="vocab-gene",
+        provenance=PROV,
+        vocab=load_index(Path("data/artifacts/oncocore-snapshot-v2.json")).vocab,
+    )
+    assert ex.cohort.biomarkers["atm"].value is BiomarkerStatus.REQUIRED_POSITIVE

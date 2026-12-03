@@ -210,7 +210,7 @@ BIOMARKER_PATTERNS = [
      "token": "hrr", "polarity": "positive"},
     {"lang": "en", "regex": r"\b(TMB[-\s]?H|TMB[-\s]?high|high tumor mutational burden)\b",
      "token": "tmb_h", "polarity": "positive"},
-    {"lang": "en", "regex": r"\b(BRCA1?/2?\s+wild[-\s]?type|BRCA1?/2?\s+proficient)\b",
+    {"lang": "en", "regex": r"\b(BRCA(?:1/2|1|2)?\s+wild[-\s]?type|BRCA(?:1/2|1|2)?\s+proficient)\b",
      "token": "hrr", "polarity": "negative"},
     {"lang": "ru", "regex": r"(?i)BRCA\s*(дикого типа|без мутаций)",
      "token": "hrr", "polarity": "negative"},
