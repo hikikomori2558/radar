@@ -55,12 +55,60 @@ CONDITION_STOP = frozenset(
 )
 MOLECULE_STOP = frozenset(
     {
-        "the", "this", "that", "with", "without", "from", "study", "trial", "phase", "patients", "patient",
-        "open", "label", "multicenter", "multicentre", "randomized", "randomised", "double", "blind",
-        "placebo", "controlled", "safety", "efficacy", "dose", "oral", "human", "recombinant", "versus",
-        "compared", "evaluate", "evaluation", "single", "multiple", "ascending", "advanced", "metastatic",
-        "cancer", "carcinoma", "solid", "tumors", "tumour", "disease", "researchers", "think", "better",
-        "treat", "treatment", "therapy", "combination", "plus", "using", "after", "before", "first",
+        "the",
+        "this",
+        "that",
+        "with",
+        "without",
+        "from",
+        "study",
+        "trial",
+        "phase",
+        "patients",
+        "patient",
+        "open",
+        "label",
+        "multicenter",
+        "multicentre",
+        "randomized",
+        "randomised",
+        "double",
+        "blind",
+        "placebo",
+        "controlled",
+        "safety",
+        "efficacy",
+        "dose",
+        "oral",
+        "human",
+        "recombinant",
+        "versus",
+        "compared",
+        "evaluate",
+        "evaluation",
+        "single",
+        "multiple",
+        "ascending",
+        "advanced",
+        "metastatic",
+        "cancer",
+        "carcinoma",
+        "solid",
+        "tumors",
+        "tumour",
+        "disease",
+        "researchers",
+        "think",
+        "better",
+        "treat",
+        "treatment",
+        "therapy",
+        "combination",
+        "plus",
+        "using",
+        "after",
+        "before",
+        "first",
     }
 )
 CODE_RE = re.compile(r"\b[A-Z]{2,6}-?\d{2,6}[A-Z]?\b")
@@ -84,9 +132,7 @@ def _condition_tokens(record: dict[str, Any]) -> set[str]:
     """Значимые токены условий: негатив из той же болезни, но другого исследования."""
     text = field_text(record.get("conditions")).lower()
     return {
-        token.strip("(),;.")
-        for token in text.split()
-        if len(token) > 4 and token.strip("(),;.") not in CONDITION_STOP
+        token.strip("(),;.") for token in text.split() if len(token) > 4 and token.strip("(),;.") not in CONDITION_STOP
     }
 
 
@@ -153,9 +199,7 @@ def build_triplets(mapped_a: MappedSnapshot, mapped_b: MappedSnapshot) -> list[T
         # негатив — ДРУГОЕ исследование (не та же страна/реестр) и, по возможности,
         # та же молекула/болезнь; выбор детерминированно-разнообразный
         candidates = [
-            (rid, record)
-            for rid, record in b_trials
-            if rid != rid_b and components.get(rid, rid) != anchor_root
+            (rid, record) for rid, record in b_trials if rid != rid_b and components.get(rid, rid) != anchor_root
         ]
         same_molecule = [item for item in candidates if own_molecule and _molecule_key(item[1]) == own_molecule]
         same_condition = [item for item in candidates if _condition_tokens(item[1]) & own_conditions]
