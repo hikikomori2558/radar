@@ -1,0 +1,8 @@
+source: "ChEMBL REST (molecule search + detail)"
+license: "CC BY-SA 4.0"
+as_of: "2026-12-03"
+synthetic: false
+targets_status: "curated (known MoA; см. targets)"
+targets: {"saruparib": {"targets": ["PARP1", "PARP2"], "source_url": "https://www.ebi.ac.uk/chembl/compound_report_card/CHEMBL5095220/"}, "ivonescimab": {"targets": ["PDCD1", "VEGFA"], "source_url": "https://www.ebi.ac.uk/chembl/compound_report_card/CHEMBL6068451/"}, "equecabtagene": {"targets": ["TNFRSF17"], "source_url": "https://www.ebi.ac.uk/chembl/compound_report_card/CHEMBL5314674/"}, "divarasib": {"targets": ["KRAS"], "source_url": "https://www.ebi.ac.uk/chembl/compound_report_card/CHEMBL5314604/"}, "tiragolumab": {"targets": ["TIGIT"], "source_url": "https://platform.opentargets.org/drug/CHEMBL4298050"}}
+molecules: {"SARUPARIB": {"chembl_id": "CHEMBL5095220", "max_phase": "3.0"}, "IVONESCIMAB": {"chembl_id": "CHEMBL6068451", "max_phase": "3.0"}, "EQUECABTAGENE AUTOLEUCEL": {"chembl_id": "CHEMBL5314674", "max_phase": "2.0"}, "DIVARASIB ADIPATE": {"chembl_id": "CHEMBL5314604", "max_phase": "1.0"}, "TIRAGOLUMAB": {"chembl_id": "CHEMBL4298050", "max_phase": "3.0"}}
+fetched_at: "2026-12-03T07:40:46+00:00"
