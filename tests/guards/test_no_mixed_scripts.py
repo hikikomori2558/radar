@@ -26,5 +26,5 @@ def test_identifiers_do_not_mix_scripts() -> None:
                     getattr(node, "attr", None),
                 ):
                     if isinstance(name, str) and _bad(name):
-                        offenders.append(f"{path}:{name}")
+                        offenders.extend([f"{path}:{name}"])
     assert not offenders, f"смешанные кириллица+латиница в идентификаторах: {offenders[:5]}"
