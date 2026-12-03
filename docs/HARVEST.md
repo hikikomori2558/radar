@@ -57,3 +57,28 @@ docker compose --profile harvest run --rm harvest --check
 строк для этих признаков — расчёт честно даёт `not_defined`, а не выдуманное
 число. `cohort_sizes.csv.meta.yml` имеет `strict: true`: `known`/`derived` без
 `source` (а `derived` без `formula`) отвергаются при загрузке.
+
+## Пары ER без WHO-кредов (B2b)
+
+`scripts/mine_pairs.py` добывает объективные must-link пары через ICTRP:
+
+- crawl-страницы ICTRP (`--crawl-ranges`), фильтр по реестру на стороне скрипта;
+- EUCTR-записи часто содержат NCT во вторичных ID (22.5% в калибровке) → пара
+  EUCTR↔CT.gov; JPRN даёт внутренние UMIN/jRCT-связи;
+- CT.gov studies добираются батчами по API; RawStore+SQLite дают resume;
+- split — cluster-aware 60/20/20 (union-find по must-link): одно исследование
+  не попадает в train и test одновременно;
+- негативы — ДРУГОЕ исследование: компоненты must-link (включая страны одного
+  EUCTR-номера) исключаются; приоритет — та же молекула/болезнь, выбор
+  детерминированно-разнообразный (без «одного и того же негатива»);
+- стоп-гейт: `test ≥ 150` пар, иначе обучение не запускается.
+
+Калибровка (2026-12-03): JPRN даёт ~11% записей со secondary ID (в основном
+UMIN/jRCT), ISRCTN/ACTRN ~3%, CT.gov cancer studies ~0.4%; EUCTR — 22.5% NCT.
+Полный прогон crawl15: 9000 Trial2 → 8919 записей, 401 NCT, 396 кластеров,
+**1447 пар** (train 878 / val 328 / test 241) → gate PASS.
+
+```bash
+uv run python scripts/mine_pairs.py --crawl-ranges 15 --max-trials 9000 \
+  --concurrency 10 --rate 12 --out data/artifacts/pairs
+```

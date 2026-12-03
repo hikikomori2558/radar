@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import random
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -49,11 +50,126 @@ def _secondary_ids(record: dict[str, Any]) -> set[str]:
     return {item for item in found if item}
 
 
+CONDITION_STOP = frozenset(
+    {"cancer", "carcinoma", "patients", "study", "disease", "advanced", "solid", "tumors", "tumour", "phase"}
+)
+MOLECULE_STOP = frozenset(
+    {
+        "the",
+        "this",
+        "that",
+        "with",
+        "without",
+        "from",
+        "study",
+        "trial",
+        "phase",
+        "patients",
+        "patient",
+        "open",
+        "label",
+        "multicenter",
+        "multicentre",
+        "randomized",
+        "randomised",
+        "double",
+        "blind",
+        "placebo",
+        "controlled",
+        "safety",
+        "efficacy",
+        "dose",
+        "oral",
+        "human",
+        "recombinant",
+        "versus",
+        "compared",
+        "evaluate",
+        "evaluation",
+        "single",
+        "multiple",
+        "ascending",
+        "advanced",
+        "metastatic",
+        "cancer",
+        "carcinoma",
+        "solid",
+        "tumors",
+        "tumour",
+        "disease",
+        "researchers",
+        "think",
+        "better",
+        "treat",
+        "treatment",
+        "therapy",
+        "combination",
+        "plus",
+        "using",
+        "after",
+        "before",
+        "first",
+    }
+)
+CODE_RE = re.compile(r"\b[A-Z]{2,6}-?\d{2,6}[A-Z]?\b")
+EUCTR_BASE_RE = re.compile(r"^EUCTR(\d{4}-\d{6}-\d{2})-", re.IGNORECASE)
+
+
 def _molecule_key(record: dict[str, Any]) -> str:
-    """Первый токен вмешательства — замена «той же молекулы» для hard negatives."""
+    """Код/имя препарата из вмешательств (BN83495, pembrolizumab) — hard negatives."""
     text = field_text(record.get("interventions"))
-    tokens = [token.strip("(),;.").lower() for token in text.split() if len(token) > 2]
-    return tokens[0] if tokens else ""
+    codes = CODE_RE.findall(text)
+    if codes:
+        return codes[0].lower()
+    words = [word.lower() for word in re.findall(r"[A-Za-z][A-Za-z-]{4,}", text)]
+    for word in words:
+        if word not in MOLECULE_STOP:
+            return word
+    return ""
+
+
+def _condition_tokens(record: dict[str, Any]) -> set[str]:
+    """Значимые токены условий: негатив из той же болезни, но другого исследования."""
+    text = field_text(record.get("conditions")).lower()
+    return {
+        token.strip("(),;.") for token in text.split() if len(token) > 4 and token.strip("(),;.") not in CONDITION_STOP
+    }
+
+
+def _components(mapped_a: MappedSnapshot, mapped_b: MappedSnapshot) -> dict[str, str]:
+    """Компоненты must-link по вторичным ID (A+B): одна страна/реестр = одно исследование."""
+    merged = {**mapped_a.mapped, **mapped_b.mapped}
+    by_code = {
+        str(record.get("registry_code")): rid
+        for rid, record in sorted(merged.items())
+        if record.get("kind") == "trial" and record.get("registry_code")
+    }
+    parent: dict[str, str] = {}
+
+    def find(node: str) -> str:
+        parent.setdefault(node, node)
+        while parent[node] != node:
+            parent[node] = parent[parent[node]]
+            node = parent[node]
+        return node
+
+    bases: dict[str, str] = {}
+    for rid, record in sorted(merged.items()):
+        if record.get("kind") != "trial":
+            continue
+        code = str(record.get("registry_code") or "")
+        base = EUCTR_BASE_RE.match(code)
+        if base:  # страны одного EUCTR-исследования = один trial даже без NCT
+            root = bases.setdefault(base.group(1).lower(), rid)
+            left, right = find(rid), find(root)
+            if left != right:
+                parent[right] = left
+        for sec in _secondary_ids(record):
+            if sec in by_code:
+                left, right = find(rid), find(by_code[sec])
+                if left != right:
+                    parent[right] = left
+    return {rid: find(rid) for rid in parent}
 
 
 def build_triplets(mapped_a: MappedSnapshot, mapped_b: MappedSnapshot) -> list[Triplet]:
@@ -69,10 +185,7 @@ def build_triplets(mapped_a: MappedSnapshot, mapped_b: MappedSnapshot) -> list[T
         code = str(record.get("registry_code") or "")
         if record.get("kind") == "trial" and code:
             a_by_code.setdefault(code, (rid, record))
-    by_molecule: dict[str, list[tuple[str, dict[str, Any]]]] = {}
-    for rid, record in b_trials:
-        by_molecule.setdefault(_molecule_key(record), []).append((rid, record))
-
+    components = _components(mapped_a, mapped_b)
     triplets: list[Triplet] = []
     for rid_b, record_b in b_trials:
         sec_ids = _secondary_ids(record_b)
@@ -80,18 +193,21 @@ def build_triplets(mapped_a: MappedSnapshot, mapped_b: MappedSnapshot) -> list[T
         if positive is None:
             continue
         a_rid, record_a = positive
+        anchor_root = components.get(rid_b, rid_b)
         own_molecule = _molecule_key(record_b)
+        own_conditions = _condition_tokens(record_b)
+        # негатив — ДРУГОЕ исследование (не та же страна/реестр) и, по возможности,
+        # та же молекула/болезнь; выбор детерминированно-разнообразный
         candidates = [
-            (rid, record)
-            for rid, record in by_molecule.get(own_molecule, [])
-            if rid != rid_b and str(record.get("registry_code") or "") not in sec_ids
+            (rid, record) for rid, record in b_trials if rid != rid_b and components.get(rid, rid) != anchor_root
         ]
-        if not candidates:  # молекулы не совпали — берём первые детерминированные чужие
-            candidates = [(rid, record) for rid, record in b_trials if rid != rid_b][:20]
-        if not candidates:
+        same_molecule = [item for item in candidates if own_molecule and _molecule_key(item[1]) == own_molecule]
+        same_condition = [item for item in candidates if _condition_tokens(item[1]) & own_conditions]
+        pool = same_molecule or same_condition or candidates
+        if not pool:
             continue
+        negative = min(pool, key=lambda item: sha256_hex(f"{rid_b}|{item[0]}"))
         anchor_text = record_text(record_b)
-        negative = candidates[0]
         triplets.append(
             Triplet(
                 anchor_id=rid_b,

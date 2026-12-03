@@ -108,11 +108,15 @@ def parse_ictrp_lines(lines: list[str]) -> dict[str, Any]:
 
 
 def normalize_secondary_ids(raw: str) -> list[str]:
-    """Нативные ID из блока Secondary ID(s): JPRN-jRCT… → jRCT…, CTIS… → номер."""
+    """Нативные ID из блока Secondary ID(s): JPRN-jRCT… → jRCT…, CTIS… → номер.
+
+    Токены без цифр («Nil», «None», «known», служебные слова) — не ID и
+    отбрасываются: иначе они становятся мнимыми must-link кандидатами.
+    """
     found: list[str] = []
     for raw_token in re.split(r"[\s;,]+", raw or ""):
         token = raw_token.strip()
-        if not token:
+        if not token or not any(char.isdigit() for char in token):
             continue
         candidates = [token]
         if token.startswith("JPRN-"):
