@@ -5,7 +5,7 @@
 проверка. Шаг детерминирован, если один и тот же набор входов (снимки + конфиг +
 версия кода) даёт побайтно один и тот же результат (проверка хэшем, дважды).
 
-## Цепочка S0 → S11
+## Цепочка S0 → S16
 
 | Шаг | Вход | Правило/модель | Выход | Проверка |
 |---|---|---|---|---|
@@ -22,6 +22,11 @@
 | S9 issue | diff снимков | правила выпуска | выпуск + radar_candidates_log | e2e |
 | S10 dossier | всё выше | шаблонный рендер (+number-grounding) | JSON/MD/HTML/XLSX | grounding-валидатор |
 | S11 api | артефакты | FastAPI + 3 экрана | сценарий защиты | demo.sh |
+| S12 pipeline | решение S0–S10 | DAG + content-addressed кэш | run_result + steps | детерминизм x2 |
+| S13 provenance | все артефакты | hash-chain + run manifest | verify-chain | независимый verifier |
+| S14 eval | модели/канарейки | гейты P5/C1–C18 + мутации | отчёт эвала | slow CI |
+| S15 enrich | снапшот знаний | CandidateEnricher (COMPUTED, не вход решения) | enrich.json | W7 |
+| S16 mechanism | OncoCore v2 | M1–M6/M8, C11–C18 | mechanism.json + досье | mechanism-канарейки |
 
 ## Волна 1: единый пайплайн (F1) — как это работает
 

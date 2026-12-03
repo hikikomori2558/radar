@@ -59,6 +59,7 @@ make docker-prod                   # офлайн-прогон C-среза; р�
 
 ## Статус
 
-Заготовка в сборке по фазам МП §16 (0–7). Текущая фаза — см. `docs/METHODOLOGY.md`
-и issues в GitHub. Приёмку фаз объявляет EVAL-агент по матрице
-`docs/REQUIREMENTS_TRACEABILITY.md`, не автор кода.
+Прототип собран по фазам МП §16: пайплайн, ER-голова, механизм (M1–M6/M8),
+канарейки C1–C18, API на артефактах, Docker Debian testing. Статусы и внешние
+блокеры — `docs/PLAN_STATUS.md`; матрица требований — `docs/REQUIREMENTS_TRACEABILITY.md`.
+Приёмку объявляет EVAL-агент, не автор кода.
