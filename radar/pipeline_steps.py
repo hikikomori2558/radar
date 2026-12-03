@@ -32,6 +32,7 @@ class StepContext:
     reference_dir: str
     calc_config: dict[str, Any]
     out_dir: Path = Path("data/run/current")
+    models_registry_path: str = ""  # B4: реестр микросетей; пусто → models/registry.json
 
     def config_path(self, name: str) -> str:
         """Файл конфига рядом с calc_defaults.yml (не cwd-относительный)."""
@@ -106,7 +107,23 @@ def step_resolve(deps: dict[str, Any], ctx: StepContext) -> str:
         for rid, payload in sorted(deps["normalize"]["to"].items())
     }
     molecule_index = MoleculeIndex.load(ctx.reference_dir)
-    res = resolve(normalized, molecule_index=molecule_index)
+    net_candidates = []
+    model_status: dict[str, Any] = {"status": "rule_only", "version": None, "score_threshold": None}
+    from nets.scorer import scorer_for_registry
+
+    registry_path = Path(ctx.models_registry_path) if ctx.models_registry_path else None
+    scorer, status = scorer_for_registry(registry_path)
+    model_status["status"] = status
+    if scorer is not None:
+        model_status["version"] = scorer.version
+        model_status["score_threshold"] = scorer.threshold
+        try:
+            net_candidates = scorer.candidates(normalized)
+        except (ImportError, OSError, RuntimeError, ValueError):
+            # сбой весов/зависимостей — честная деградация, шаг не падает
+            model_status["status"] = "unavailable"
+            net_candidates = []
+    res = resolve(normalized, net_candidates=net_candidates, molecule_index=molecule_index)
     from radar.evidence.rights import gaps as rights_gaps
     from radar.evidence.rights import load_rights
 
@@ -124,8 +141,29 @@ def step_resolve(deps: dict[str, Any], ctx: StepContext) -> str:
         "mol_labels": res.mol_labels,
         "mol_id_reg": res.mol_id_reg,
         "trial_key_history": res.trial_key_history,
-        "review_queue": [{"a": i.a, "b": i.b, "reason": i.reason} for i in res.review_queue],
-        "edges": [{"a": e.a, "b": e.b, "rule_id": e.rule_id} for e in res.edges],
+        "review_queue": [
+            {
+                "a": i.a,
+                "b": i.b,
+                "reason": i.reason,
+                "score": i.score,
+                "model_version": i.model_version,
+            }
+            for i in res.review_queue
+        ],
+        "edges": [
+            {
+                "a": e.a,
+                "b": e.b,
+                "basis": e.basis,
+                "rule_id": e.rule_id,
+                "score": e.score,
+                "model_version": e.model_version,
+            }
+            for e in res.edges
+        ],
+        "veto_pairs": [{"a": a, "b": b, "reason": reason} for a, b, reason in res.veto_pairs],
+        "model": model_status,
         # F5.13/F5.10: права по справочнику патентов (нет справочника → честно unknown)
         "rights_status": {mol: rights.status_of(mol).value for mol in sorted({res.mol_id[r] for r in res.mol_id})},
         "rights_owner_available": {
