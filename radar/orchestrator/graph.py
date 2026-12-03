@@ -70,8 +70,8 @@ STEPS: dict[str, StepSpec] = {
     "cohort": StepSpec(
         deps=("resolve", "normalize"),
         requires=("cpu",),
-        input_classes=frozenset({"lexicon", "reference"}),
-        note="S3: rule-LF когорты (лексикон) + численности/отношения (справочники, F6.5)",
+        input_classes=frozenset({"lexicon", "reference", "oncocore_snapshot"}),
+        note="S3: rule-LF когорты (лексикон) + численности/отношения + prevalence (v2, C13)",
     ),
     "mechanism": StepSpec(
         deps=("resolve", "cohort", "normalize"),
