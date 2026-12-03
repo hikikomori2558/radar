@@ -219,6 +219,9 @@ def test_c10_launch_year_changes_horizon_and_action(tmp_path: Path) -> None:
     sized = {pk for pk, d in base.step_outputs["calc"]["demands"].items() if d["eligible_source"] != "missing"}
     from decimal import Decimal
 
+    assert any(Decimal(str(base.decisions[pk]["facts"]["revenue_horizon_total"])) > 0 for pk in sized), (
+        "в базовом прогоне sized-программа обязана иметь ненулевую выручку горизонта"
+    )
     for pk in sized:
         assert Decimal(str(alt.decisions[pk]["facts"]["revenue_horizon_total"])) == 0
     # C11 может удерживать обе стороны в WATCH (механизм не подтверждён), поэтому
