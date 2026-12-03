@@ -46,6 +46,8 @@ class ReviewItem:
     b: str
     reason: str
     default: str = "not_merged"  # по умолчанию НЕ сливать (МП §S2)
+    score: float | None = None  # кандидат микросети: сходство и версия модели
+    model_version: str | None = None
 
 
 @dataclass
@@ -133,7 +135,15 @@ def resolve(  # noqa: PLR0912, PLR0915 — один проход правил; �
         if r.fields.get("registry_code")
     }
 
-    def link(rid_a: str, rid_b: str, rule_id: str, objective_id: bool) -> None:
+    def link(
+        rid_a: str,
+        rid_b: str,
+        rule_id: str,
+        objective_id: bool,
+        *,
+        score: float | None = None,
+        model_version: str | None = None,
+    ) -> None:
         """Слияние одного исследования.
 
         МП §S2: veto («несовместимые фазы при совпадении только названия»,
@@ -141,7 +151,7 @@ def resolve(  # noqa: PLR0912, PLR0915 — один проход правил; �
         основаниями — объекТИВНЫЙ ID-якорь (П2) его не блокирует; расхождение
         полей у ID-пары фиксируется как потенциальный CONFLICT для S3.
         Микросетевые кандидаты, наоборот, обязаны пройти veto (МП: «score ≥
-        порог И нет veto»).
+        порог И нет veto»); score/версия сохраняются в ребре и очереди ревью.
         """
         lo, hi = sorted((rid_a, rid_b))
         reason = _veto_reason(records[rid_a], records[rid_b])
@@ -151,12 +161,26 @@ def resolve(  # noqa: PLR0912, PLR0915 — один проход правил; �
             else:
                 veto_pairs.append((lo, hi, reason))
                 review_queue.append(
-                    ReviewItem(a=lo, b=hi, reason=f"кандидат микросети, но veto: {reason}", default="not_merged")
+                    ReviewItem(
+                        a=lo,
+                        b=hi,
+                        reason=f"кандидат микросети, но veto: {reason}",
+                        default="not_merged",
+                        score=score,
+                        model_version=model_version,
+                    )
                 )
                 return
         uf.union(rid_a, rid_b)
         edges.append(
-            ResolutionEdge(a=rid_a, b=rid_b, basis="rule_id" if objective_id else "net_score", rule_id=rule_id)
+            ResolutionEdge(
+                a=rid_a,
+                b=rid_b,
+                basis="rule_id" if objective_id else "net_score",
+                rule_id=rule_id,
+                score=score,
+                model_version=model_version,
+            )
         )
 
     # R-ID-SECONDARY: любой secondary_id записи == registry_code записи другого реестра
@@ -191,10 +215,21 @@ def resolve(  # noqa: PLR0912, PLR0915 — один проход правил; �
                 if uf.find(head) != uf.find(b)
             )
 
-    # Микросеть-кандидаты: сливаются только при отсутствии veto
+    # Микросеть-кандидаты: сливаются только при отсутствии veto; уже объединённые
+    # (ID-правилами или другим кандидатом) пропускаются — без дублей рёбер.
     for cand in net_candidates:
         if cand.a in uf.parent and cand.b in uf.parent:
-            link(cand.a, cand.b, f"NET({cand.model_version})", objective_id=False)
+            if uf.find(cand.a) == uf.find(cand.b):
+                continue
+            model_version = cand.model_version or "unknown"
+            link(
+                cand.a,
+                cand.b,
+                f"NET({model_version})",
+                objective_id=False,
+                score=cand.score,
+                model_version=cand.model_version,
+            )
 
     clusters: dict[str, list[str]] = {}
     for rid in trial_ids:

@@ -16,6 +16,8 @@ from typing import Any
 from radar.ingest.loader import MappedSnapshot, load_snapshot_mapped
 from radar.provenance.chain import sha256_hex
 
+from nets.text import field_text, record_text
+
 
 @dataclass
 class Triplet:
@@ -29,44 +31,6 @@ class Triplet:
     @property
     def pair_id(self) -> str:
         return sha256_hex(f"{self.anchor_id}|{self.positive_id}")[:16]
-
-
-def _field_text(value: object) -> str:
-    """Строки/списки/списки-словари mapped-полей → компактный текст."""
-    if not value:
-        return ""
-    if isinstance(value, str):
-        return value
-    if isinstance(value, (list, tuple)):
-        parts: list[str] = []
-        for item in value:
-            if isinstance(item, dict):
-                parts.append(str(item.get("name") or item.get("label") or ""))
-            else:
-                parts.append(str(item))
-        return " ".join(part for part in parts if part)
-    if isinstance(value, dict):
-        return str(value.get("name") or value.get("label") or "")
-    return str(value)
-
-
-def _text(record: dict[str, Any]) -> str:
-    """Текст записи для эмбеддинга: БЕЗ кодов/вторичных ID (иначе утечка метки).
-
-    Используются только семантические поля: название, спонсор, условия,
-    вмешательства, критерии (первые 300 символов).
-    """
-    parts = [
-        _field_text(record.get("title")),
-        _field_text(record.get("title_official")),
-        _field_text(record.get("sponsor")),
-        _field_text(record.get("conditions")),
-        _field_text(record.get("interventions")),
-    ]
-    eligibility = _field_text(record.get("eligibility"))
-    if eligibility:
-        parts.append(eligibility[:300])
-    return " | ".join(part for part in parts if part)
 
 
 def _secondary_ids(record: dict[str, Any]) -> set[str]:
@@ -87,7 +51,7 @@ def _secondary_ids(record: dict[str, Any]) -> set[str]:
 
 def _molecule_key(record: dict[str, Any]) -> str:
     """Первый токен вмешательства — замена «той же молекулы» для hard negatives."""
-    text = _field_text(record.get("interventions"))
+    text = field_text(record.get("interventions"))
     tokens = [token.strip("(),;.").lower() for token in text.split() if len(token) > 2]
     return tokens[0] if tokens else ""
 
@@ -126,16 +90,16 @@ def build_triplets(mapped_a: MappedSnapshot, mapped_b: MappedSnapshot) -> list[T
             candidates = [(rid, record) for rid, record in b_trials if rid != rid_b][:20]
         if not candidates:
             continue
-        anchor_text = _text(record_b)
+        anchor_text = record_text(record_b)
         negative = candidates[0]
         triplets.append(
             Triplet(
                 anchor_id=rid_b,
                 anchor_text=anchor_text,
                 positive_id=a_rid,
-                positive_text=_text(record_a),
+                positive_text=record_text(record_a),
                 negative_id=negative[0],
-                negative_text=_text(negative[1]),
+                negative_text=record_text(negative[1]),
             )
         )
     return triplets
