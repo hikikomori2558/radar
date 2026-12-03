@@ -13,12 +13,12 @@ from tests.mechanism.test_snapshot_loader import _v2_fixture
 
 def test_snapshot_change_invalidates_mechanism_only() -> None:
     """Смена снапшота v2 → пересчёт {mechanism, dossier}; decide НЕ трогается (W3)."""
-    assert invalidation_set("oncocore_snapshot") == {"mechanism", "dossier"}
+    assert invalidation_set("oncocore_snapshot") == {"decide", "dossier", "issue", "mechanism"}
 
 
-def test_mechanism_is_not_decide_input() -> None:
-    """ADR-0015: mechanism не входит в deps decide — решение по-прежнему без GUIDELINE."""
-    assert "mechanism" not in STEPS["decide"].deps
+def test_mechanism_is_decide_input_for_m6() -> None:
+    """M6/ADR-0015: mechanism входит в decide; неverified правила ограничат WATCH."""
+    assert "mechanism" in STEPS["decide"].deps
 
 
 def _deps() -> dict:

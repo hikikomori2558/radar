@@ -74,9 +74,9 @@ STEPS: dict[str, StepSpec] = {
         note="S3: rule-LF когорты (лексикон) + численности/отношения (справочники, F6.5)",
     ),
     "mechanism": StepSpec(
-        deps=("resolve", "cohort"),
+        deps=("resolve", "cohort", "normalize"),
         requires=("cpu",),
-        input_classes=frozenset({"oncocore_snapshot"}),
+        input_classes=frozenset({"oncocore_snapshot", "config:mechanism_rules.yml"}),
         note="S16 (W2): механизм — правила КР по (опухоль, гены) из снапшота v2; "
         "НЕ вход decide (ADR-0015: подключение в W3/M6), в досье — справка RUO",
     ),
@@ -99,10 +99,10 @@ STEPS: dict[str, StepSpec] = {
         note="S7: расчёт спроса/выручки",
     ),
     "decide": StepSpec(
-        deps=("calc", "resolve", "evidence", "cohort", "competitors", "diff", "normalize"),
+        deps=("calc", "resolve", "evidence", "cohort", "competitors", "diff", "normalize", "mechanism"),
         requires=("cpu",),
         input_classes=frozenset({"assumptions", "config:decide_rules.yml", "config:company_profile.yml"}),
-        note="S8: решение по таблице правил + профилю компании + негативным событиям (C4)",
+        note="S8: решение по таблице правил + профилю + механизму (crowding/resistance) + негативам (C4)",
     ),
     "issue": StepSpec(
         deps=("decide", "diff", "resolve", "normalize"),

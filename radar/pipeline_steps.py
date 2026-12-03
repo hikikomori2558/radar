@@ -283,6 +283,7 @@ def step_mechanism(deps: dict[str, Any], ctx: StepContext) -> str:
     no_snapshot | no_targets | unknown_cancer_type | no_rules | ok. Падение
     загрузчика не валит пайплайн: отсутствие/битый снапшот — no_snapshot.
     """
+    from radar.mechanism.crowding import crowding, load_crowding_rules, program_phases
     from radar.mechanism.profile import target_profile
     from radar.mechanism.resistance import resistance_flags
     from radar.mechanism.rf_practice import rf_practice
@@ -310,6 +311,7 @@ def step_mechanism(deps: dict[str, Any], ctx: StepContext) -> str:
     cohorts = deps["cohort"]["cohorts"]
     icd10_map: dict[str, str] = (index.vocab or {}).get("icd10_to_oncotree", {}) if index.available else {}
     programs: dict[str, Any] = {}
+    phases_by_program = program_phases(resolve_payload, deps.get("normalize", {}).get("to", {}))
     for pk in sorted(mol_of_program):
         mol_id = mol_of_program[pk]
         genes = targets_of(mol_id)
@@ -344,6 +346,15 @@ def step_mechanism(deps: dict[str, Any], ctx: StepContext) -> str:
                 entry["rf_practice"] = rf_practice(index, cancer_type, genes)
                 entry["resistance"] = resistance_flags(index, cancer_type, genes)
         programs[pk] = entry
+    crowd_rules = load_crowding_rules(ctx.config_path("mechanism_rules.yml"))
+    crowd = crowding(
+        {pk: list(entry["genes"]) for pk, entry in programs.items()},
+        phases_by_program,
+        crowd_rules,
+        cancer_by_program={pk: str(entry.get("cancer_type") or "") for pk, entry in programs.items()},
+    )
+    for pk, entry in programs.items():
+        entry["crowding"] = crowd[pk]
     snapshot: dict[str, Any] = {
         "path": display_path,
         "sha256": oncocore_snapshot_digest(),
@@ -408,6 +419,7 @@ def step_decide(deps: dict[str, Any], ctx: StepContext) -> str:
 
     from radar.calc.inputs import load_assumptions, value_for
     from radar.decide.engine import DecisionInput, decide, load_company_profile, load_rules_config
+    from radar.resolve.molecules import MoleculeIndex
 
     calc = deps["calc"]
     resolve_payload = deps["resolve"]
@@ -416,6 +428,8 @@ def step_decide(deps: dict[str, Any], ctx: StepContext) -> str:
     values = load_assumptions(ctx.assumptions_path)
     rules = load_rules_config(ctx.config_path("decide_rules.yml"))
     profile = load_company_profile()
+    molecule_index = MoleculeIndex.load(ctx.reference_dir)
+    mechanism = deps.get("mechanism", {}).get("programs", {})
     price_base = value_for(values["price_per_pack"], _Scenario.BASE)
     share_base = value_for(values["prescribing_share"], _Scenario.BASE)
 
@@ -467,7 +481,12 @@ def step_decide(deps: dict[str, Any], ctx: StepContext) -> str:
             rights_status=RightsStatus(str(resolve_payload["rights_status"].get(primary_mol, "unknown"))),
             rights_owner_available=resolve_payload["rights_owner_available"].get(primary_mol),
             scenario_revenues=revenues,
-            competitor_count=int(deps["competitors"]["world_programs_count"]),
+            competitor_count=(
+                mechanism.get(program, {}).get("crowding", {}).get("count")
+                if mechanism.get(program, {}).get("crowding", {}).get("level") != "unknown"
+                else None
+            ),
+            modality=molecule_index.modality_of(primary_mol) if primary_mol else None,
             company_profile=profile,
             price_per_pack_base=price_base,
             prescribing_share_base=share_base,
