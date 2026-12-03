@@ -283,6 +283,9 @@ def step_mechanism(deps: dict[str, Any], ctx: StepContext) -> str:
     no_snapshot | no_targets | unknown_cancer_type | no_rules | ok. Падение
     загрузчика не валит пайплайн: отсутствие/битый снапшот — no_snapshot.
     """
+    from radar.mechanism.profile import target_profile
+    from radar.mechanism.resistance import resistance_flags
+    from radar.mechanism.rf_practice import rf_practice
     from radar.mechanism.snapshot import (
         default_snapshot_path,
         load_index,
@@ -321,8 +324,11 @@ def step_mechanism(deps: dict[str, Any], ctx: StepContext) -> str:
             "cancer_type": cancer_type,
             "status": "",
             "rules": [],
+            "profile": target_profile(index, genes) if index.available else {},
+            "rf_practice": [],
+            "resistance": [],
         }
-        if not index.available:
+        if not index.available or index.schema_version != "2.0":
             entry["status"] = "no_snapshot"
         elif not genes:
             entry["status"] = "no_targets"
@@ -335,6 +341,8 @@ def step_mechanism(deps: dict[str, Any], ctx: StepContext) -> str:
             else:
                 entry["status"] = "ok"
                 entry["rules"] = [_mechanism_rule(rule) for rule in rules]
+                entry["rf_practice"] = rf_practice(index, cancer_type, genes)
+                entry["resistance"] = resistance_flags(index, cancer_type, genes)
         programs[pk] = entry
     snapshot: dict[str, Any] = {
         "path": display_path,

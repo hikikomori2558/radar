@@ -215,6 +215,7 @@ class SnapshotIndex:
     by_token: dict[str, list[str]] = field(default_factory=dict)  # биомаркер-токен → rule_id
     vocab: dict[str, Any] = field(default_factory=dict)
     prevalence: list[dict[str, Any]] = field(default_factory=list)
+    targets: dict[str, Any] = field(default_factory=dict)  # M1: факты мишеней из targets
     licenses: dict[str, Any] = field(default_factory=dict)
     error: str | None = None
 
@@ -232,6 +233,7 @@ def load_index(path: Path | None = None) -> SnapshotIndex:
         source_version=snap.get("tool", {}).get("kb_version"),
         generated_at=snap.get("generated_at"),
         licenses=snap.get("licenses", {}),
+        targets=dict(snap.get("targets") or {}),
     )
     icd10_to_oncotree: dict[str, str] = {}
     for rule in snap.get("rule_index", []):
