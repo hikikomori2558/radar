@@ -5,11 +5,11 @@ default:
   - url: "${RADAR_PROXY_DEFAULT}"
     geo: any
 routes:
-  jrct.niph.go.jp:
+  jrct.mhlw.go.jp:
     geo: JP
     proxies:
       - "${RADAR_PROXY_JP}"
-  rctportal.niph.go.jp:
+  rctportal.mhlw.go.jp:
     geo: JP
     proxies:
       - "${RADAR_PROXY_JP}"
