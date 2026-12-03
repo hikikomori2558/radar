@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import platform
 import random
 import sys
@@ -21,12 +22,26 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import numpy as np  # noqa: E402
+from typing import TYPE_CHECKING  # noqa: E402
+
+if TYPE_CHECKING:
+    import numpy as np
 
 DEFAULT_MODEL = "intfloat/multilingual-e5-small"
 SEED = 13
 MARGIN = 0.3
 LR = 1e-3
+
+
+def _encoder_provenance(model_name: str) -> dict[str, Any]:
+    """Версия и sha256 файла весов замороженного энкодера (HF cache)."""
+    hf_home = Path(os.environ.get("HF_HOME", str(Path.home() / ".cache" / "huggingface")))
+    hub = hf_home / "hub" / f"models--{model_name.replace('/', '--')}"
+    refs = hub / "refs" / "main"
+    revision = refs.read_text(encoding="utf-8").strip() if refs.exists() else None
+    weights = hub / "snapshots" / revision / "model.safetensors" if revision else None
+    digest = hashlib.sha256(weights.read_bytes()).hexdigest() if weights is not None and weights.exists() else None
+    return {"revision": revision, "weights_sha256": digest}
 
 
 def _read_rows(path: Path) -> list[dict[str, Any]]:
@@ -38,6 +53,7 @@ def _texts(rows: list[dict[str, Any]]) -> list[str]:
 
 
 def _embed(texts: list[str], model_name: str) -> dict[str, np.ndarray]:
+    import numpy as np
     from sentence_transformers import SentenceTransformer
 
     model = SentenceTransformer(model_name)
@@ -46,6 +62,7 @@ def _embed(texts: list[str], model_name: str) -> dict[str, np.ndarray]:
 
 
 def _tensor(rows: list[dict[str, Any]], vectors: dict[str, np.ndarray], key: str) -> Any:
+    import numpy as np
     import torch
 
     return torch.tensor(np.stack([vectors[row[key]] for row in rows]))
@@ -72,6 +89,7 @@ def train(
     out_dir: Path,
     register: bool,
 ) -> dict[str, Any]:
+    import numpy as np
     import torch
     from nets.head import build_head, count_parameters
     from nets.registry import ModelRecord, register_model, weights_hash
@@ -102,7 +120,7 @@ def train(
         negative = head(_tensor([train_rows[i] for i in permutation], vectors, "negative_text"))
         loss = torch.nn.functional.triplet_margin_loss(anchor, positive, negative, margin=MARGIN)
         optimizer.zero_grad()
-        loss.backward()
+        loss.backward()  # type: ignore[no-untyped-call]
         optimizer.step()
         head.eval()
         score = _accuracy(val_rows, vectors, head)
@@ -133,10 +151,11 @@ def train(
         seed=SEED,
         max_length_p99=None,
         plumbing_only=True,
-        base_encoder={"name": model_name, "dim": dim},
+        base_encoder={"name": model_name, "dim": dim, **_encoder_provenance(model_name)},
     )
     meta = {
         "base_encoder": model_name,
+        "base_encoder_provenance": _encoder_provenance(model_name),
         "dim": dim,
         "params": params,
         "val_triplet_accuracy": round(best_val, 4),

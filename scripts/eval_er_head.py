@@ -24,13 +24,17 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import numpy as np  # noqa: E402
+from typing import TYPE_CHECKING  # noqa: E402
+
 from contracts.enums import GateVerdict, MetricStatus  # noqa: E402
 from contracts.metrics import MetricRecord  # noqa: E402
 from nets.gate import deploy_gate  # noqa: E402
 from nets.registry import promote_model  # noqa: E402
 from radar.paths import project_root  # noqa: E402
 from radar.provenance.chain import HashChain  # noqa: E402
+
+if TYPE_CHECKING:
+    import numpy as np
 
 CLASS_RE = re.compile(r"^(?:ictrp|ctgov|chictr|jrct):([A-Za-z]+)")
 
@@ -40,6 +44,7 @@ def _rows(path: Path) -> list[dict[str, Any]]:
 
 
 def _embed(texts: list[str], model_name: str) -> dict[str, np.ndarray]:
+    import numpy as np
     from sentence_transformers import SentenceTransformer
 
     model = SentenceTransformer(model_name)
@@ -48,6 +53,8 @@ def _embed(texts: list[str], model_name: str) -> dict[str, np.ndarray]:
 
 
 def _stack(rows: list[dict[str, Any]], vectors: dict[str, np.ndarray], key: str) -> np.ndarray:
+    import numpy as np
+
     return np.stack([vectors[row[key]] for row in rows])
 
 
@@ -76,6 +83,13 @@ def _candidate(registry_path: Path) -> dict[str, Any]:
     if not entries:
         raise SystemExit("нет plumbing-кандидата er-head: сначала train_head --register")
     return cast(dict[str, Any], entries[-1])
+
+
+def _margin_pairs(cand_pos: Any, cand_neg: Any, base_pos: Any, base_neg: Any) -> list[tuple[float, float]]:
+    """Парные margins (pos−neg): непрерывная метрика вместо 0/1 для bootstrap."""
+    return [
+        (float(cp - cn), float(bp - bn)) for cp, cn, bp, bn in zip(cand_pos, cand_neg, base_pos, base_neg, strict=True)
+    ]
 
 
 def _class_of(anchor_id: str) -> str:
@@ -108,6 +122,8 @@ def evaluate(*, pairs_dir: Path, registry_path: Path, chain_path: Path) -> dict[
     base_pos, base_neg = _cosine_scores(test_rows, vectors)
     cand_ok = cand_pos > cand_neg
     base_ok = base_pos > base_neg
+    cand_margin = cand_pos - cand_neg
+    base_margin = base_pos - base_neg
     accuracy = float(cand_ok.mean())
     baseline_accuracy = float(base_ok.mean())
     classes = Counter(_class_of(row["anchor_id"]) for row in test_rows)
@@ -136,7 +152,7 @@ def evaluate(*, pairs_dir: Path, registry_path: Path, chain_path: Path) -> dict[
         measured_at=measured,
         phase="B4-ER",
     )
-    paired = [(1.0 if c else 0.0, 1.0 if b else 0.0) for c, b in zip(cand_ok, base_ok, strict=True)]
+    paired = _margin_pairs(cand_pos, cand_neg, base_pos, base_neg)
     result = deploy_gate(
         candidate_metric,
         baseline_metric,
@@ -152,6 +168,8 @@ def evaluate(*, pairs_dir: Path, registry_path: Path, chain_path: Path) -> dict[
         "n": len(test_rows),
         "accuracy": round(accuracy, 4),
         "baseline_accuracy": round(baseline_accuracy, 4),
+        "mean_margin": round(float(cand_margin.mean()), 4),
+        "baseline_mean_margin": round(float(base_margin.mean()), 4),
         "per_class_n": per_class_n,
         "per_class_accuracy": {k: round(v, 4) for k, v in per_class_acc.items()},
         "worst_class_accuracy": round(worst, 4) if worst is not None else None,
@@ -161,6 +179,8 @@ def evaluate(*, pairs_dir: Path, registry_path: Path, chain_path: Path) -> dict[
     if result.verdict is GateVerdict.PASS:
         threshold = 0.5
         val_path = pairs_dir / "val.jsonl"
+        import numpy as np
+
         if val_path.exists():
             val_rows = _rows(val_path)
             if val_rows:

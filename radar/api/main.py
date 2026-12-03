@@ -13,17 +13,17 @@ from __future__ import annotations
 
 from decimal import Decimal
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from contracts.calc import DemandViewKind, Override, ScenarioKind
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.responses import HTMLResponse
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from radar.calc.engine import compute
 from radar.calc.inputs import load_assumptions, load_thresholds, value_for
 from radar.calc.recalc import recalc
-from radar.paths import config_dir
+from radar.paths import config_dir, run_dir
 from radar.provenance.chain import sha256_hex
 
 app = FastAPI(title="Радар — Изварино Фарма", version="0.1.0")
@@ -90,6 +90,17 @@ def run_screen(from_snapshot: str = "2026-09-30", to_snapshot: str = "2026-10-31
     return HTMLResponse(
         tpl.render(from_snapshot=from_snapshot, to_snapshot=to_snapshot, sources=sources, events=events[:10])
     )
+
+
+@app.get("/api/run/{run_id}")
+def run_result_api(run_id: str) -> dict[str, Any]:
+    """RunResult как JSON: model_status/механизм/решения (без HTML-скриншота)."""
+    import json
+
+    path = run_dir(run_id) / "run_result.json"
+    if not path.exists():
+        raise HTTPException(status_code=404, detail=f"прогон не найден: {run_id}")
+    return cast(dict[str, Any], json.loads(path.read_text(encoding="utf-8")))
 
 
 @app.get("/dossier/{dossier_id}", response_class=HTMLResponse)
