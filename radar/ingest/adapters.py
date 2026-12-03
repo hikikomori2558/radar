@@ -46,6 +46,7 @@ def provenance(
     ingest_date: date,
     snapshot_id: str,
     raw: Any,
+    raw_sha256: str | None = None,
 ) -> Provenance:
     """Провенанс записи: даты раздельно, хэш сырья, snapshot_id = as_of среза."""
     return Provenance(
@@ -55,7 +56,7 @@ def provenance(
         event_date=event_date,
         publication_date=publication_date,
         ingest_date=ingest_date,
-        raw_sha256=sha256_hex(canonical_json(raw)),
+        raw_sha256=raw_sha256 or sha256_hex(canonical_json(raw)),
         snapshot_id=snapshot_id,
     )
 
