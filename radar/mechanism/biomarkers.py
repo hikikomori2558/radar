@@ -4,6 +4,9 @@ from __future__ import annotations
 
 from typing import Any
 
+from contracts.base import FieldStatus
+from contracts.enums import BiomarkerStatus
+
 from radar.mechanism.snapshot import SnapshotIndex
 
 TOKEN_HINTS = (("HRR", "hrr"), ("BRCA", "hrr"), ("MSI", "msi_h"), ("TMB", "tmb_h"))
@@ -22,6 +25,21 @@ def prevalence_entry(index: SnapshotIndex, cancer_type: str | None, token: str) 
             continue
         return entry
     return None
+
+
+RELATED_POSITIVE_TOKENS = {"hrr": ("hrr", "brca1_2")}
+
+
+def biomarker_positive(biomarkers: dict[str, Any], token: str) -> bool:
+    """C15: биомаркер известен И required_positive (негативный/неизвестный не годится).
+
+    Для HRR-подгруппы BRCA1/2-мутация — валидное положительное основание.
+    """
+    for key in RELATED_POSITIVE_TOKENS.get(token, (token,)):
+        field = biomarkers.get(key)
+        if field is not None and field.status is FieldStatus.KNOWN and field.value is BiomarkerStatus.REQUIRED_POSITIVE:
+            return True
+    return False
 
 
 def token_for_subgroup(subgroup: str) -> str | None:

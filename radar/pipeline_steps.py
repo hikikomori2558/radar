@@ -621,11 +621,15 @@ def _cohort_payload_for(program: str, deps: dict[str, Any], ctx: StepContext) ->
     rid, record = max(trials, key=lambda item: (len(str(item[1]["fields"].get("eligibility") or "")), item[0]))
     text = str(record["fields"].get("eligibility") or "")
     provenance = [Provenance.model_validate(record["provenance"])]
+    from radar.mechanism.snapshot import load_index
+
+    index = load_index()
     ex = extract_cohort(
         text,
         conditions=list(record["fields"].get("conditions") or []),
         provenance=provenance,
         cohort_key_seed=program,
+        vocab=index.vocab if index.available else None,
     )
 
     # F6.5/F3.8: листья когорты + численности из справочника; cohort_key — по ПРИЗНАКАМ
@@ -648,10 +652,8 @@ def _cohort_payload_for(program: str, deps: dict[str, Any], ctx: StepContext) ->
     # F6.5: relations объявляют parent как ПРИЗНАК когорты (mcrpc), не program_key;
     # совпадение по признакам, не по идентификатору программы
     matched = [rel for rel in relations if str(rel.get("parent")) in features]
-    from radar.mechanism.biomarkers import midpoint_population, prevalence_entry, token_for_subgroup
-    from radar.mechanism.snapshot import load_index
+    from radar.mechanism.biomarkers import biomarker_positive, midpoint_population, prevalence_entry, token_for_subgroup
 
-    index = load_index()
     icd10 = str(ex.cohort.tumor or "")
     cancer_type = (index.vocab or {}).get("icd10_to_oncotree", {}).get(icd10) if index.available else None
     prevalence_leaves: list[dict[str, Any]] = []
@@ -661,9 +663,8 @@ def _cohort_payload_for(program: str, deps: dict[str, Any], ctx: StepContext) ->
             continue
         token = token_for_subgroup(str(rel["subgroup"]))
         entry = prevalence_entry(index, cancer_type, token) if token else None
-        biomarker = ex.cohort.biomarkers.get(token or "")
-        if entry is None or biomarker is None or biomarker.value is None:
-            continue  # C15: нет биомаркера в тексте — prevalence-лист не выдумываем
+        if entry is None or not token or not biomarker_positive(ex.cohort.biomarkers, token):
+            continue  # C15: нет известного ПОЛОЖИТЕЛЬНОГО биомаркера — лист не выдумываем
         sizes[feature_key(node_features)] = midpoint_population(parent.population, entry)
         prevalence_leaves.append(
             {"features": sorted(node_features), "token": token, "source": entry["source"].get("citation")}
