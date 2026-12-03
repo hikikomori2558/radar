@@ -18,6 +18,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 MATRIX = ROOT / "docs" / "REQUIREMENTS_TRACEABILITY.md"
+MECHANISM_STATUS = ROOT / "docs" / "mechanism_status.yml"
 
 TEST_NAME = re.compile(r"(test_[a-zA-Z0-9_]*)(\*)?")  # `test_metric_*` — префиксный матч (wildcard матрицы)
 
@@ -46,6 +47,18 @@ def matrix_rows() -> list[tuple[str, str, str]]:
     return rows
 
 
+def mechanism_rows() -> list[tuple[str, str]]:
+    """(id, pytest selector) для status=done в mechanism_status.yml (F9.4)."""
+    import yaml
+
+    data = yaml.safe_load(MECHANISM_STATUS.read_text(encoding="utf-8")) or {}
+    return [
+        (str(item.get("id")), str(item.get("test")))
+        for item in data.get("items", [])
+        if item.get("status") == "done" and "::" in str(item.get("test") or "")
+    ]
+
+
 def main() -> int:
     tests = collect_tests()
     broken: list[str] = []
@@ -64,7 +77,13 @@ def main() -> int:
         missing = [name for name, star in wanted if name != "test_" and not _exists(name, bool(star))]
         if missing:
             broken.append(f"{row_id}: тесты не существуют: {missing}")
-    print(f"трассировка: ✅-строк с тестами: {checked}, битых: {len(broken)}")
+    mech_checked = 0
+    for row_id, selector in mechanism_rows():
+        mech_checked += 1
+        name = selector.rsplit("::", 1)[-1]
+        if name not in tests:
+            broken.append(f"{row_id}: тест не существует: {name}")
+    print(f"трассировка: ✅-строк с тестами: {checked}, mechanism done: {mech_checked}, битых: {len(broken)}")
     for line in broken:
         print(f"  FAIL {line}")
     return 1 if broken else 0

@@ -17,9 +17,9 @@ items:
   - {id: D-11,            status: red, pr: "w0c..w0f", test: "tests/decide/test_engine.py::test_revisit_coherent_when_floors_met"}
   # --- ADR ---
   - {id: ADR-0018,        status: red, pr: "w0a-honest-numbers", test: "tests/e2e/test_mechanism_honesty.py::test_missing_cohort_is_not_defined"}
-  - {id: ADR-0015,        status: open, pr: "", test: "tests/mechanism/test_decision_inputs.py::test_unverified_rule_caps_watch"}
-  - {id: ADR-0016,        status: red, pr: "w2b-adr-docs", test: "tests/mechanism/test_snapshot_loader.py::test_no_oncocore_backend_import"}
-  - {id: ADR-0017,        status: red, pr: "w2b-adr-docs", test: "tests/mechanism/test_snapshot_loader.py::test_v2_accepted_and_rule_index_keeps_match"}
+  - {id: ADR-0015,        status: done, pr: "p10", test: "tests/decide/test_engine.py::test_unverified_mechanism_caps_watch"}
+  - {id: ADR-0016,        status: done, pr: "p10", test: "tests/mechanism/test_snapshot_loader.py::test_no_oncocore_backend_import"}
+  - {id: ADR-0017,        status: done, pr: "p10", test: "tests/mechanism/test_snapshot_loader.py::test_v2_accepted_and_rule_index_keeps_match"}
   # --- W1 ---
   - {id: W1-backfilled,   status: open, pr: "", test: ""}
   - {id: W1-v2-samples,   status: open, pr: "", test: "tests/ingest/test_mappings_v2.py::test_real_sample_normalizes"}
@@ -33,27 +33,27 @@ items:
   - {id: W2-mechanism-step, status: red, pr: "w2e-mechanism-step", test: "tests/mechanism/test_mechanism_step.py::test_snapshot_change_invalidates_mechanism"}
   - {id: W2-expert-review,  status: open, pr: "", test: "tests/mechanism/test_decision_inputs.py::test_unverified_rule_caps_watch"}
   # --- W3 ---
-  - {id: M1-profile,      status: open, pr: "", test: "tests/mechanism/test_profile.py::test_role_pathway_domains"}
+  - {id: M1-profile,      status: done, pr: "p7", test: "tests/mechanism/test_profile.py::test_role_pathway_domains"}
   - {id: M2-biomarker-leaves, status: open, pr: "", test: "tests/mechanism/test_biomarker_leaves.py::test_prevalence_leaf_sizing"}
-  - {id: M2-vocab-single-source, status: open, pr: "", test: "tests/guards/test_guards.py::test_no_duplicated_biomarker_regex"}
-  - {id: M3-rf-practice,  status: open, pr: "", test: "tests/mechanism/test_rf_practice.py::test_cohorts_get_different_rules"}
-  - {id: M4-crowding,     status: open, pr: "", test: "tests/mechanism/test_crowding.py::test_by_program_key"}
-  - {id: M5-resistance,   status: open, pr: "", test: "tests/mechanism/test_resistance.py::test_unknown_when_no_coverage"}
-  - {id: M6-decide-inputs, status: open, pr: "", test: "tests/decide/test_engine.py::test_mechanism_predicates_reachable"}
+  - {id: M2-vocab-single-source, status: done, pr: "p9", test: "tests/guards/test_biomarker_regex_guard.py::test_vocab_regex_not_duplicated_in_radar"}
+  - {id: M3-rf-practice,  status: done, pr: "p7", test: "tests/mechanism/test_rf_practice.py::test_cohorts_get_different_rules"}
+  - {id: M4-crowding,     status: done, pr: "p8", test: "tests/mechanism/test_crowding.py::test_duplicate_records_of_same_program_do_not_grow_count"}
+  - {id: M5-resistance,   status: done, pr: "p7", test: "tests/mechanism/test_resistance.py::test_coverage_distinguishes_no_rule_from_no_resistance"}
+  - {id: M6-decide-inputs, status: done, pr: "p10", test: "tests/decide/test_engine.py::test_new_predicates_are_matchable_in_table"}
   - {id: M7-novelty,      status: open, pr: "", test: ""}
-  - {id: M8-reachable,    status: open, pr: "", test: "tests/e2e/test_mechanism.py::test_non_watch_candidate"}
+  - {id: M8-reachable,    status: done, pr: "p10", test: "tests/e2e/test_mechanism_positive.py::test_verified_mechanism_positive_chain_develops"}
   # --- W4 ---
   - {id: W4-dossier,      status: open, pr: "", test: ""}
   - {id: W4-defense-demo, status: red, pr: "w0d-hygiene", test: "tests/e2e/test_cli.py::test_demo_script_invocations_are_valid"}
   # --- W5 ---
-  - {id: C11-no-target,   status: open, pr: "", test: "tests/canary/test_canaries_mechanism.py::test_c11"}
-  - {id: C12-unverified,  status: open, pr: "", test: "tests/canary/test_canaries_mechanism.py::test_c12"}
-  - {id: C13-prevalence,  status: open, pr: "", test: "tests/canary/test_canaries_mechanism.py::test_c13"}
-  - {id: C14-dup-target,  status: open, pr: "", test: "tests/canary/test_canaries_mechanism.py::test_c14"}
-  - {id: C15-no-biomarker, status: open, pr: "", test: "tests/canary/test_canaries_mechanism.py::test_c15"}
-  - {id: C16-snapshot-cache, status: open, pr: "", test: "tests/canary/test_canaries_mechanism.py::test_c16"}
-  - {id: C17-honest-size, status: open, pr: "", test: "tests/canary/test_canaries_mechanism.py::test_c17"}
-  - {id: C18-target-join, status: open, pr: "", test: "tests/canary/test_canaries_mechanism.py::test_c18"}
+  - {id: C11-no-target,   status: done, pr: "p11", test: "tests/canary/test_canaries_mechanism.py::test_c11_no_targets_caps_watch"}
+  - {id: C12-unverified,  status: done, pr: "p11", test: "tests/canary/test_canaries_mechanism.py::test_c12_unverified_rule_caps_watch"}
+  - {id: C13-prevalence,  status: done, pr: "p11", test: "tests/canary/test_canaries_mechanism.py::test_c13_prevalence_requires_citation"}
+  - {id: C14-dup-target,  status: done, pr: "p11", test: "tests/canary/test_canaries_mechanism.py::test_c14_duplicate_records_do_not_grow_crowding"}
+  - {id: C15-no-biomarker, status: done, pr: "p11", test: "tests/canary/test_canaries_mechanism.py::test_c15_negative_biomarker_does_not_unlock_leaf"}
+  - {id: C16-snapshot-cache, status: done, pr: "p11", test: "tests/canary/test_canaries_mechanism.py::test_c16_snapshot_change_invalidates_mechanism"}
+  - {id: C17-honest-size, status: done, pr: "p11", test: "tests/canary/test_canaries_mechanism.py::test_c17_missing_cohort_size_is_not_defined"}
+  - {id: C18-target-join, status: done, pr: "p11", test: "tests/canary/test_canaries_mechanism.py::test_c18_target_join_uses_molecule_targets"}
   - {id: D-15-remote,     status: open, pr: "", test: ""}
   # --- мутации W5 ---
   - {id: m-verified,      status: open, pr: "", test: "C12"}

@@ -1,6 +1,6 @@
 # ADR-0012: Внешний источник знаний OncoCore — контракт снапшота v1
 
-Статус: предложено (DRAFT — до приёмки ARCHITECT + EVAL) · Дата: 2026-11-29 · Владелец: BRIDGE/oncocore
+Статус: accepted; реализовано (v1/v2, loader/mechanism, PR5–PR11) · Дата: 2026-11-29 · Владелец: BRIDGE/oncocore
 
 ## Контекст
 
