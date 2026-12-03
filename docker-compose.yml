@@ -1,18 +1,35 @@
-# Локальный запуск для демо и CI-смоука. Сеть наружу не торчит (МП §10.1).
+# Профили: harvest (сеть) | pipeline (офлайн) | train (ML, опционально).
+# Секреты — только через env_file/.env (в git не попадают).
 services:
-  radar:
+  harvest:
     build:
       context: .
-      target: verify
+      dockerfile: docker/harvest/Dockerfile
+    profiles: ["harvest"]
+    env_file:
+      - path: .env.harvest
+        required: false
     volumes:
       - ./data:/app/data
-      - ./.git:/app/.git:ro
+      - ./config:/app/config:ro
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - harvest
 
-  api:
+  pipeline:
     build:
       context: .
-      target: api
-    ports:
-      - "127.0.0.1:8080:8080"
+      dockerfile: Dockerfile
+    profiles: ["pipeline"]
+    network_mode: none  # ядро без сети (LOCKED)
     volumes:
       - ./data:/app/data
+    security_opt:
+      - no-new-privileges:true
+
+networks:
+  harvest: {}

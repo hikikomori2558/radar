@@ -40,6 +40,13 @@ eval = [
 enrich = [
     "oncocore-facts>=1.0",
 ]
+# Harvest-слой (боевой сбор): Camoufox anti-detect browser, OCR капч, PDF-парсинг.
+# Ядро и CI работают без этого extra; установка — только на машине/контейнере сбора.
+harvest = [
+    "camoufox[geoip]>=0.4",
+    "ddddocr>=1.5",
+    "pdfplumber>=0.11",
+]
 
 [tool.uv.sources]
 oncocore-facts = { workspace = true }
