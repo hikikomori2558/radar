@@ -3,6 +3,15 @@
 <head><meta charset="utf-8"><title>Запуск — Радар</title>
 <style>body{font-family:-apple-system,sans-serif;margin:2rem;background:#0d1b2a;color:#e0e1dd}table{border-collapse:collapse}td,th{border:1px solid #33506a;padding:.4rem .8rem}.ok{color:#7dd87d}.partial{color:#e6c97a}.unavailable{color:#e77}</style></head>
 <body>
+{% if summary %}
+<h1>1. Запуск (артефакт {{ run_id }})</h1>
+<h2>Модель</h2>
+<p>model_status: <b>{{ summary.model_status.status or "unknown" }}</b>{% if summary.model_status.version %} · {{ summary.model_status.version }}{% endif %}</p>
+<h2>Решения по программам</h2>
+<table><tr><th>программа</th><th>действие</th><th>правило</th><th>механизм</th></tr>
+{% for pk, d in summary.decisions.items() %}<tr><td>{{ pk }}</td><td>{{ d.action }}</td><td>{{ d.triggered_rule_ids|join(", ") }}</td><td>{{ (summary.mechanism.get(pk) or {}).status or "—" }}</td></tr>{% endfor %}</table>
+<p><a href="/dossier/{{ (summary.dossiers.keys()|list|sort|first) if summary.dossiers else '' }}?run_id={{ run_id }}">→ досье первого кандидата</a></p>
+{% else %}
 <h1>1. Запуск поиска: {{ from_snapshot }} → {{ to_snapshot }}</h1>
 <h2>Индикаторы источников</h2>
 <table><tr><th>источник</th><th>статус</th></tr>
@@ -10,5 +19,6 @@
 <h2>События среза B (первые 10)</h2>
 <table><tr><th>запись</th><th>поле</th><th>было</th><th>стало</th></tr>
 {% for e in events %}<tr><td>{{ e.record_id }}</td><td>{{ e.field }}</td><td>{{ e.was }}</td><td>{{ e.now }}</td></tr>{% endfor %}</table>
+{% endif %}
 <p><a href="/">← назад</a></p>
 </body></html>

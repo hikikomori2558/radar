@@ -13,13 +13,15 @@ uv run --no-sync python -m radar.cli demo
 
 echo
 echo "== Шаг 2: Досье первого кандидата (из артефакта прогона demo) =="
-DOSSIER_PK="$(uv run --no-sync python -c "
+DOSSIER_PKS="$(uv run --no-sync python -c "
 import json
 from pathlib import Path
 dossiers = json.loads(Path('data/run/demo/steps/dossier.json').read_text())['dossiers']
-print(next(iter(sorted(dossiers))))
+print(' '.join(sorted(dossiers)[:2]))
 ")"
-uv run --no-sync python -m radar.cli dossier "$DOSSIER_PK" --run demo
+for DOSSIER_PK in $DOSSIER_PKS; do
+  uv run --no-sync python -m radar.cli dossier "$DOSSIER_PK" --run demo
+done
 
 echo
 echo "== Шаг 3: Проверить пересчёт (цена → вывод меняется обоснованно) =="
