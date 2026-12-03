@@ -85,3 +85,15 @@ gate PASS (target 1500 и test 300 достигнуты). Живой ICTRP↔ICT
 uv run python scripts/mine_pairs.py --crawl-ranges 15 --max-trials 9000 \
   --concurrency 10 --rate 12 --out data/artifacts/pairs
 ```
+
+## CLI, XML и живая канарейка
+
+```bash
+python -m harvest --check
+python -m harvest collect --as-of 2026-12-03 --terms prostate --out data/snapshots
+python scripts/live_canary.py --as-of 2026-12-03 --jrct-id jRCT2031210109
+```
+
+ICTRP XML включается только с `ICTRP_XML_URL` + `ICTRP_USERNAME/PASSWORD`; без
+кредов источник честно `unavailable`. Live canary не входит в CI (сеть только
+в harvest-слое); NMPA без `RADAR_PROXY_CN` остаётся `unavailable(waf_blocked)`.

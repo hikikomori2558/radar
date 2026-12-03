@@ -60,3 +60,18 @@ def test_record_provenance_and_raw_hash() -> None:
 def test_missing_publication_is_rejected() -> None:
     with pytest.raises(AdapterError, match="даты публикации"):
         jrct_record({"Trial ID": "jRCT1"}, source_url="u", as_of=date(2026, 12, 3))
+
+
+def test_adversarial_contacts_are_not_extracted() -> None:
+    from radar.ingest.parsers.jrct import parse_jrct_fields
+
+    fields = {
+        "Trial ID": "jRCT1",
+        "Last modified on": "Sept. 04, 2026",
+        "Contact": "Иван",
+        "电话": "+7 999",
+        "email": "a@b.c",
+    }
+    payload = parse_jrct_fields(fields)
+    text = str(payload)
+    assert "Иван" not in text and "+7 999" not in text and "a@b.c" not in text
