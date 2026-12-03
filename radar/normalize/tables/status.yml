@@ -75,3 +75,17 @@ status:
       unknown: unknown
       active not recruiting: active
       not yet recruiting: planned
+  ictrp:
+    verified: false
+    source_ref: ICTRP recruitment status
+    values:
+      planned: planned
+      recruiting: recruiting
+      active: active
+      completed: completed
+      terminated: terminated
+      withdrawn: withdrawn
+      suspended: suspended
+      unknown: unknown
+      active not recruiting: active
+      not yet recruiting: planned

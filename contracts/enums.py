@@ -204,6 +204,7 @@ class SourceId(StrEnum):
     PURPLE_BOOK = "purple_book"
     PMDA = "pmda"
     NMPA = "nmpa"
+    ICTRP = "ictrp"
     GRLS = "grls"
     ROSPATENT = "rospatent"
     EAPV = "eapv"

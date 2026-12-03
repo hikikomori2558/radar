@@ -1,0 +1,20 @@
+# ictrp → промежуточная форма: агрегатор WHO; registry_code = ICTRP TrialID,
+# нативные ID — в secondary_ids (resolve R-ID-SECONDARY). Первый непустой путь побеждает.
+source: ictrp
+verified: false
+fields:
+  registry_code: [TrialID]
+  title: [Public title, Scientific title]
+  phase: [Phase]
+  status: [Recruitment status]
+  sponsor: [Primary sponsor]
+  conditions: [Condition]
+  eligibility: [EligibilityCriteria]
+  enrollment: [Target size]
+  secondary_ids:
+    paths: [SecondaryIds]
+    many: true
+  interventions:
+    paths: [Interventions]
+    many: true
+    item_path: name

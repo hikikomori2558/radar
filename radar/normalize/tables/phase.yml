@@ -95,3 +95,18 @@ phase:
       phase1_2: phase1_2
       na: na
       early_phase1: early_phase1
+  ictrp:
+    verified: false
+    source_ref: 'ICTRP phase: строкой, например 1-2, 2, N/A'
+    values:
+      '1': phase1
+      '1-2': phase1_2
+      1/2: phase1_2
+      '2': phase2
+      '2-3': phase2_3
+      2/3: phase2_3
+      '3': phase3
+      '4': phase4
+      n/a: na
+      na: na
+      early phase 1: early_phase1
