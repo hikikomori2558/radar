@@ -6,32 +6,32 @@ atomic_write_text: tmp в том же каталоге → flush → fsync → r
 
 from __future__ import annotations
 
+import importlib
+import importlib.util
 import json
 import os
 import tempfile
 import types
 from decimal import Decimal
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
-try:
-    import numpy as np
-except ImportError:  # pragma: no cover — numpy опционален
-    np = None
-
-# D-06: numpy — МОДУЛЬ или None; аннотация держит mypy (assignment к модулю
-# запрещён под strict при установленных типизированных numpy-стабах)
-_numpy_module: types.ModuleType | None = np
+# D-06: numpy опционален; importlib+Any-cast одинаково чист под strict
+# и когда numpy установлен, и когда его нет (CI).
+_numpy_module: types.ModuleType | None = (
+    importlib.import_module("numpy") if importlib.util.find_spec("numpy") is not None else None
+)
 
 
 def _numpy_safe(obj: Any) -> Any:
     """Конвертация numpy-скаляров и спецтипов в нативные (default=float урок)."""
     if _numpy_module is not None:
-        if isinstance(obj, _numpy_module.integer):
+        numpy = cast(Any, _numpy_module)
+        if isinstance(obj, numpy.integer):
             return int(obj)
-        if isinstance(obj, _numpy_module.floating):
+        if isinstance(obj, numpy.floating):
             return float(obj)
-        if isinstance(obj, _numpy_module.bool_):
+        if isinstance(obj, numpy.bool_):
             return bool(obj)
         if isinstance(obj, _numpy_module.ndarray):
             return obj.tolist()
