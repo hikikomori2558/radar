@@ -40,12 +40,39 @@ def test_run_screen_missing_snapshot_is_honest() -> None:
     assert "снимок не найден" in r.text
 
 
-def test_dossier_screen_numbers_with_source() -> None:
-    """Экран «Досье»: у каждого числа — источник; дисклеймер обязателен."""
-    r = client.get("/dossier/demo")
+def test_dossier_screen_numbers_with_source(tmp_path: Path, monkeypatch) -> None:
+    """Экран «Досье»: только артефакт прогона; источник и дисклеймер."""
+    import json
+
+    import radar.api.main as api
+
+    run = tmp_path / "run-demo"
+    (run / "dossiers").mkdir(parents=True)
+    (run / "run_result.json").write_text(
+        json.dumps({"model_status": {"status": "served", "version": "v1"}, "decisions": {}}), encoding="utf-8"
+    )
+    (run / "dossiers" / "dossier-demo.json").write_text(
+        json.dumps(
+            {
+                "dossier_id": "demo",
+                "molecule": "ZX-1042",
+                "as_of": "2026-12-03",
+                "cohort": {"cohort_key": "c-demo"},
+                "evidence": {"grade": "B"},
+                "ru_demand": {"eligible": 1000},
+                "decision": {"action": "watch", "primary_basis": "x", "primary_risk": "y"},
+                "mechanism": {"status": "ok", "genes": ["AR"], "rules": []},
+                "disclaimer": "Аналитический инструмент бизнес-разведки",
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(api, "_run_path", lambda _rid: run)
+    r = client.get("/dossier/demo?run_id=run-demo")
     assert r.status_code == 200
     assert "бизнес-разведки" in r.text
     assert "источник" in r.text
+    assert "serve" in r.text or "served" in r.text or "model" in r.text
 
 
 def test_recalc_explanation_deterministic_and_no_llm() -> None:
@@ -94,7 +121,44 @@ def test_run_result_api_exposes_model_status(tmp_path, monkeypatch) -> None:
     (run / "run_result.json").write_text(
         json.dumps({"model_status": {"status": "served", "version": "v1"}, "decisions": {}}), encoding="utf-8"
     )
-    monkeypatch.setattr(api, "run_dir", lambda _rid: run)
+    monkeypatch.setattr(api, "_run_path", lambda _rid: run)
     response = TestClient(api.app).get("/api/run/run-x")
     assert response.status_code == 200
     assert response.json()["model_status"]["status"] == "served"
+
+
+def test_run_screen_reads_artifacts(tmp_path: Path, monkeypatch) -> None:
+    """Экран «Запуск» по run_id читает run_result/issue/mechanism, не пересчитывает."""
+    import json
+
+    import radar.api.main as api
+
+    run = tmp_path / "run-art"
+    (run / "steps").mkdir(parents=True)
+    (run / "run_result.json").write_text(
+        json.dumps(
+            {
+                "model_status": {"status": "served", "version": "v1"},
+                "decisions": {"p-1": {"action": "watch", "triggered_rule_ids": ["R-mechanism-unverified"]}},
+                "dossiers": {"p-1": {}},
+            }
+        ),
+        encoding="utf-8",
+    )
+    (run / "steps" / "mechanism.json").write_text(json.dumps({"programs": {"p-1": {"status": "ok"}}}), encoding="utf-8")
+    (run / "steps" / "issue.json").write_text(json.dumps({"events": []}), encoding="utf-8")
+    monkeypatch.setattr(api, "_run_path", lambda _rid: run)
+    r = client.get("/run?run_id=run-art")
+    assert r.status_code == 200
+    assert "served" in r.text and "p-1" in r.text and "R-mechanism-unverified" in r.text
+
+
+def test_run_screen_unknown_run_is_404() -> None:
+    assert client.get("/run?run_id=no-such-run").status_code == 404
+    assert client.get("/dossier/x").status_code == 404
+
+
+def test_recalc_four_sliders() -> None:
+    r = client.get("/recalc?price=50000&prescribing=0.3&access=0.5&launch_year=2029")
+    assert r.status_code == 200
+    assert "2029" in r.text and "Доступ" in r.text

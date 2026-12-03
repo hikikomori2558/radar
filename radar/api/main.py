@@ -20,10 +20,9 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import HTMLResponse
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
-from radar.calc.engine import compute
 from radar.calc.inputs import load_assumptions, load_thresholds, value_for
 from radar.calc.recalc import recalc
-from radar.paths import config_dir, run_dir
+from radar.paths import config_dir, data_dir
 from radar.provenance.chain import sha256_hex
 
 app = FastAPI(title="Радар — Изварино Фарма", version="0.1.0")
@@ -44,6 +43,42 @@ _env = Environment(
 )
 
 
+def _run_path(run_id: str) -> Path:
+    """Read-only каталог прогона: НЕ создаём (run_dir() в API запрещён)."""
+    if not run_id or "/" in run_id or "\\" in run_id or run_id in (".", ".."):
+        raise HTTPException(status_code=400, detail="некорректный run_id")
+    path = data_dir() / "run" / run_id
+    if not path.is_dir():
+        raise HTTPException(status_code=404, detail=f"прогон не найден: {run_id}")
+    return path
+
+
+def _read_json(path: Path) -> dict[str, Any]:
+    import json
+
+    return cast(dict[str, Any], json.loads(path.read_text(encoding="utf-8")))
+
+
+def _artifact_summary(run_id: str) -> dict[str, Any]:
+    """Сводка прогона из артефактов: model_status, решения, досье, механизм."""
+    run = _run_path(run_id)
+    result_path = run / "run_result.json"
+    if not result_path.exists():
+        raise HTTPException(status_code=404, detail=f"нет run_result.json: {run_id}")
+    result = _read_json(result_path)
+    decisions = result.get("decisions") or {}
+    mechanism = _read_json(run / "steps" / "mechanism.json") if (run / "steps" / "mechanism.json").exists() else {}
+    issue = _read_json(run / "steps" / "issue.json") if (run / "steps" / "issue.json").exists() else {}
+    return {
+        "run_id": run_id,
+        "model_status": result.get("model_status") or {},
+        "decisions": decisions,
+        "dossiers": result.get("dossiers") or {},
+        "mechanism": mechanism.get("programs") or {},
+        "issue": issue,
+    }
+
+
 def _explanation(recalc_out: Any) -> str:
     """Детерминированное объяснение diff из данных recalc (НЕ LLM; тест на равенство)."""
     return str(recalc_out.explanation)
@@ -56,13 +91,27 @@ def index() -> HTMLResponse:
 
 
 @app.get("/run", response_class=HTMLResponse)
-def run_screen(from_snapshot: str = "2026-09-30", to_snapshot: str = "2026-10-31") -> HTMLResponse:
+def run_screen(
+    from_snapshot: str = "2026-09-30", to_snapshot: str = "2026-10-31", run_id: str | None = None
+) -> HTMLResponse:
     """Экран 1 «Запуск»: реальный diff снимков + индикаторы источников (без подделок).
 
     Снимки читаются из data/snapshots или data/fixtures/snapshots; при отсутствии —
     честная ошибка страницы, а не синтетические события.
     """
     tpl = _env.get_template("run.html")
+    if run_id:
+        summary = _artifact_summary(run_id)
+        return HTMLResponse(
+            tpl.render(
+                from_snapshot="—",
+                to_snapshot="—",
+                sources=[],
+                events=[],
+                run_id=run_id,
+                summary=summary,
+            )
+        )
     from radar.ingest.diff import diff_mapped
     from radar.ingest.loader import load_snapshot, load_snapshot_mapped
     from radar.pipeline import PipelineError, resolve_snapshot
@@ -95,43 +144,73 @@ def run_screen(from_snapshot: str = "2026-09-30", to_snapshot: str = "2026-10-31
 @app.get("/api/run/{run_id}")
 def run_result_api(run_id: str) -> dict[str, Any]:
     """RunResult как JSON: model_status/механизм/решения (без HTML-скриншота)."""
-    import json
-
-    path = run_dir(run_id) / "run_result.json"
-    if not path.exists():
-        raise HTTPException(status_code=404, detail=f"прогон не найден: {run_id}")
-    return cast(dict[str, Any], json.loads(path.read_text(encoding="utf-8")))
+    return _read_json(_run_path(run_id) / "run_result.json")
 
 
 @app.get("/dossier/{dossier_id}", response_class=HTMLResponse)
-def dossier_screen(dossier_id: str) -> HTMLResponse:
-    """Экран 2 «Досье»: пять разделов; у каждого числа — источник и три даты."""
+def dossier_screen(dossier_id: str, run_id: str | None = None) -> HTMLResponse:
+    """Экран 2 «Досье»: только артефакт прогона (без учебного compute)."""
     tpl = _env.get_template("dossier.html")
-    values = load_assumptions(config_dir() / "calc_defaults.yml")
-    res = compute(values, ScenarioKind.BASE, DemandViewKind.COHORT, cohort_key=dossier_id, config=CONFIG_CALC)
-    d = res.result
+    if not run_id:
+        raise HTTPException(status_code=404, detail="укажите run_id: /dossier/<id>?run_id=<run>")
+    run = _run_path(run_id)
+    dossier_path = run / "dossiers" / f"dossier-{dossier_id}.json"
+    if not dossier_path.exists():
+        dossier_path = run / "steps" / "dossier.json"
+    if not dossier_path.exists():
+        raise HTTPException(status_code=404, detail=f"досье не найдено: {dossier_id} в {run_id}")
+    payload = _read_json(dossier_path)
+    dossier = payload.get("dossiers", {}).get(dossier_id, payload) if "dossiers" in payload else payload
+    if not dossier or dossier.get("dossier_id") != dossier_id:
+        raise HTTPException(status_code=404, detail=f"досье {dossier_id} отсутствует в {run_id}")
+    mechanism = dossier.get("mechanism") or {}
+    decision = dossier.get("decision") or {}
     rows = [
         {
-            "label": "Подходящих пациентов",
-            "value": d.eligible,
-            "source": "config/calc_defaults.yml:eligible",
-            "as_of": "учебный пример",
+            "label": "Молекула",
+            "value": dossier.get("molecule", "—"),
+            "source": "артефакт прогона",
+            "as_of": dossier.get("as_of", "—"),
         },
-        {"label": "Получат препарат", "value": d.treated, "source": "расчёт (воронка)", "as_of": "—"},
-        {"label": "Упаковок за год (когортное)", "value": int(d.packs), "source": "расчёт", "as_of": "—"},
-        {"label": "Выручка, ₽", "value": int(d.revenue), "source": "расчёт", "as_of": "—"},
+        {
+            "label": "Когорта",
+            "value": (dossier.get("cohort") or {}).get("cohort_key", "—"),
+            "source": "S3",
+            "as_of": dossier.get("as_of", "—"),
+        },
+        {
+            "label": "Грейд",
+            "value": (dossier.get("evidence") or {}).get("grade", "—"),
+            "source": "S5",
+            "as_of": dossier.get("as_of", "—"),
+        },
+        {"label": "Действие", "value": decision.get("action", "—"), "source": "S8", "as_of": dossier.get("as_of", "—")},
+        {
+            "label": "Eligible",
+            "value": (dossier.get("ru_demand") or {}).get("eligible", "—"),
+            "source": "S7",
+            "as_of": dossier.get("as_of", "—"),
+        },
     ]
     return HTMLResponse(
         tpl.render(
             dossier_id=dossier_id,
             rows=rows,
             three_dates_note="event_date / publication_date / ingest_date хранятся раздельно",
+            mechanism=mechanism,
+            decision=decision,
+            model_status=payload.get("model_status") or _artifact_summary(run_id)["model_status"],
         )
     )
 
 
 @app.get("/recalc", response_class=HTMLResponse)
-def recalc_screen(price: float | None = None, prescribing: float | None = None) -> HTMLResponse:
+def recalc_screen(
+    price: float | None = None,
+    prescribing: float | None = None,
+    access: float | None = None,
+    launch_year: float | None = None,
+) -> HTMLResponse:
     """Экран 3 «Пересчёт»: ползунки → diff + объяснение «без LLM»."""
     tpl = _env.get_template("recalc.html")
     values = load_assumptions(config_dir() / "calc_defaults.yml")
@@ -140,12 +219,18 @@ def recalc_screen(price: float | None = None, prescribing: float | None = None) 
         price = float(value_for(values["price_per_pack"], ScenarioKind.BASE))
     if prescribing is None:
         prescribing = float(value_for(values["prescribing_share"], ScenarioKind.BASE))
+    if access is None:
+        access = float(value_for(values["access_share"], ScenarioKind.BASE))
+    if launch_year is None:
+        launch_year = float(value_for(values["launch_year"], ScenarioKind.BASE))
     thresholds = load_thresholds(config_dir() / "calc_defaults.yml")
     out = recalc(
         values_before=values,
         overrides=[
             Override(key="price_per_pack", value=Decimal(str(price)), scenario=None),
             Override(key="prescribing_share", value=Decimal(str(prescribing)), scenario=None),
+            Override(key="access_share", value=Decimal(str(access)), scenario=None),
+            Override(key="launch_year", value=Decimal(str(launch_year)), scenario=None),
         ],
         scenario=ScenarioKind.BASE,
         view_before=DemandViewKind.COHORT,
@@ -164,6 +249,8 @@ def recalc_screen(price: float | None = None, prescribing: float | None = None) 
                 after_revenue="—",
                 price=price,
                 prescribing=prescribing,
+                access=access,
+                launch_year=launch_year,
                 text_sha=sha256_hex(_explanation(out))[:12],
             )
         )
@@ -178,6 +265,8 @@ def recalc_screen(price: float | None = None, prescribing: float | None = None) 
             after_revenue=int(out.after.result.revenue),
             price=price,
             prescribing=prescribing,
+            access=access,
+            launch_year=launch_year,
             text_sha=sha256_hex(_explanation(out))[:12],
         )
     )

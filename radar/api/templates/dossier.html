@@ -8,5 +8,16 @@
 <p>Три даты каждой связи: {{ three_dates_note }}</p>
 <table><tr><th>показатель</th><th>значение</th><th>источник</th><th>as_of</th></tr>
 {% for r in rows %}<tr><td>{{ r.label }}</td><td>{{ r.value }}</td><td>{{ r.source }}</td><td>{{ r.as_of }}</td></tr>{% endfor %}</table>
+<h2>Механизм</h2>
+<table><tr><th>поле</th><th>значение</th></tr>
+<tr><td>статус</td><td>{{ mechanism.status or "—" }}</td></tr>
+<tr><td>опухоль</td><td>{{ mechanism.cancer_type or "—" }}</td></tr>
+<tr><td>гены</td><td>{{ mechanism.genes|join(", ") if mechanism.genes else "—" }}</td></tr>
+<tr><td>правил КР</td><td>{{ mechanism.rules|length if mechanism.rules else 0 }}</td></tr>
+</table>
+<h2>Решение</h2>
+<p><b>{{ decision.action or "—" }}</b>: {{ decision.primary_basis or "—" }}</p>
+<p>Риск: {{ decision.primary_risk or "—" }}</p>
+<p>Модель: {{ (model_status or {}).status or "unknown" }}</p>
 <p><a href="/">← назад</a></p>
 </body></html>

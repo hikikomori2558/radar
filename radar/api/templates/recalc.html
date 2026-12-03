@@ -7,6 +7,8 @@
 <form method="get" action="/recalc">
   <label>Цена упаковки, ₽: <input type="number" name="price" value="{{ price }}" step="1000"></label>
   <label>Доля назначений: <input type="number" name="prescribing" value="{{ prescribing }}" step="0.05" min="0" max="1"></label>
+  <label>Доступ (доля): <input type="number" name="access" value="{{ access }}" step="0.05" min="0" max="1"></label>
+  <label>Год запуска: <input type="number" name="launch_year" value="{{ launch_year }}" step="1"></label>
   <button type="submit">Пересчитать</button>
 </form>
 <h2>Результат</h2>
