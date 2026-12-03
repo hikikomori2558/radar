@@ -34,8 +34,8 @@ RETRYABLE = {429, 500, 502, 503, 504}
 CTGOV_V2 = "https://clinicaltrials.gov/api/v2/studies"
 OPENFDA_DRUGS = "https://api.fda.gov/drug/drugsfda.json"
 EUROPE_PMC = "https://www.ebi.ac.uk/europepmc/webservices/rest/search"
-JRCT_SEARCH = "https://rctportal.niph.go.jp/en/result"
-JRCT_FALLBACK_HTTP = "http://rctportal.niph.go.jp/en/result"
+JRCT_SEARCH = "https://jrct.mhlw.go.jp/search"
+JRCT_FALLBACK_HTTP = "https://rctportal.mhlw.go.jp/result"
 CDE_SEARCH = "https://chinadrugtrials.org.cn/index.html"
 
 
