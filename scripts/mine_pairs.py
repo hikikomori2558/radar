@@ -64,7 +64,7 @@ def _link_ids(ids: list[str]) -> list[str]:
     out = list(ids)
     for item in ids:
         upper = item.upper()
-        if upper.startswith("JRCT") and not upper.startswith("JPRN-"):
+        if (upper.startswith("JRCT") or upper.startswith("UMIN")) and not upper.startswith("JPRN-"):
             variant = f"JPRN-{item}"
             if variant not in out:
                 out.append(variant)
@@ -326,7 +326,7 @@ def main(argv: list[str] | None = None) -> int:
     stats["split"] = {name: len(bucket) for name, bucket in buckets.items()}
     stats["clusters"] = len(set(roots.values()))
     stats["target"] = args.target_pairs
-    stats["gate"] = "PASS" if len(buckets["test"]) >= MIN_TEST else "STOP"
+    stats["gate"] = "PASS" if len(buckets["test"]) >= MIN_TEST and len(pairs) >= args.target_pairs else "STOP"
     (out / "pairs_report.json").write_text(json.dumps(stats, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"pairs: {len(pairs)} | clusters: {stats['clusters']} | split: {stats['split']} | gate: {stats['gate']}")
     return 0 if stats["gate"] == "PASS" else 1

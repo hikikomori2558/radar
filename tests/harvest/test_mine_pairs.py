@@ -78,3 +78,40 @@ def test_cached_bytes_resume_uses_store(tmp_path) -> None:
     store.save_state(PageState(url=url, source="ictrp", content_sha256=digest, fetched_at=date.today().isoformat()))
     raw = asyncio.run(_cached_bytes(_NoNetworkClient(), store, url, source="ictrp", ext="html", resume=True))
     assert raw == b"<html>cached</html>"
+
+
+def test_link_ids_adds_jprn_for_umin() -> None:
+    from scripts.mine_pairs import _link_ids
+
+    assert _link_ids(["UMIN000029280"]) == ["UMIN000029280", "JPRN-UMIN000029280"]
+
+
+def test_ictrp_to_ictrp_jprn_umin_link() -> None:
+    """ICTRP↔ICTRP: jRCT-карточка со secondary UMIN → пара с JPRN-UMIN записью."""
+    from typing import Any, cast
+
+    from nets.triplets import build_triplets
+    from radar.ingest.loader import MappedSnapshot
+
+    umin = {
+        "kind": "trial",
+        "registry_code": "JPRN-UMIN000029280",
+        "title": "UMIN trial",
+        "conditions": ["Prostate Cancer"],
+    }
+    jrct = {
+        "kind": "trial",
+        "registry_code": "JPRN-jRCTs042180116",
+        "title": "jRCT trial",
+        "conditions": ["Prostate Cancer"],
+        "secondary_ids": ["UMIN000029280", "JPRN-UMIN000029280"],
+    }
+    other = {
+        "kind": "trial",
+        "registry_code": "JPRN-jRCT9999999999",
+        "title": "Other trial",
+        "conditions": ["Lung Cancer"],
+    }
+    snapshot = MappedSnapshot(manifest=cast(Any, None), mapped={"u": umin, "j": jrct, "o": other})
+    triplets = build_triplets(snapshot, snapshot)
+    assert [(t.anchor_id, t.positive_id) for t in triplets] == [("j", "u")]
