@@ -62,9 +62,18 @@ def test_write_reference_csv_and_meta(tmp_path: Path) -> None:
     entries = [{"chembl_id": "CHEMBL1", "pref_name": "SARUPARIB", "max_phase": 3.0, "synonyms": []}]
     write_reference(entries, out_dir=tmp_path, as_of=date(2026, 12, 3))
     rows = list(csv.DictReader((tmp_path / "molecules.csv").open(encoding="utf-8")))
-    assert rows == [{"name": "saruparib", "kind": "inn", "mol_id": "mol-CHEMBL1", "targets": "PARP1;PARP2"}]
+    assert rows == [
+        {
+            "name": "saruparib",
+            "kind": "inn",
+            "mol_id": "mol-CHEMBL1",
+            "targets": "PARP1;PARP2",
+            "modality": "small_molecule",
+        }
+    ]
     meta = (tmp_path / "molecules.csv.meta.yml").read_text(encoding="utf-8")
     assert "CC BY-SA" in meta and "curated" in meta
+    assert "small_molecule" in meta and "CHEMBL5095220" in meta
 
 
 def test_unknown_term_returns_none() -> None:

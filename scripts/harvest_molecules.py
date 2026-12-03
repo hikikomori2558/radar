@@ -29,6 +29,17 @@ CHEMBL = "https://www.ebi.ac.uk/chembl/api/data"
 SYN_TYPE = {"INN": "inn", "TRADE_NAME": "brand", "RESEARCH_CODE": "code", "SYNONYM": "code"}
 CODE_RE = re.compile(r"^[A-Z0-9][A-Z0-9-]{1,14}$")
 # Известные цели с явными ссылками; targets_status=curated в meta (не парсинг).
+# Модальность — курируемая классификация MoA с явной ссылкой (не парсинг ChEMBL).
+CURATED_MODALITY = {
+    "SARUPARIB": ("small_molecule", "https://www.ebi.ac.uk/chembl/compound_report_card/CHEMBL5095220/"),
+    "TIRAGOLUMAB": ("antibody", "https://www.ebi.ac.uk/chembl/compound_report_card/CHEMBL4298050/"),
+    "IVONESCIMAB": ("antibody", "https://www.ebi.ac.uk/chembl/compound_report_card/CHEMBL6068451/"),
+    "EQUECABTAGENE AUTOLEUCEL": (
+        "cell_therapy",
+        "https://www.ebi.ac.uk/chembl/compound_report_card/CHEMBL5314674/",
+    ),
+    "DIVARASIB": ("small_molecule", "https://www.ebi.ac.uk/chembl/compound_report_card/CHEMBL5314604/"),
+}
 CURATED_TARGETS = {
     "SARUPARIB": (["PARP1", "PARP2"], "https://www.ebi.ac.uk/chembl/compound_report_card/CHEMBL5095220/"),
     "TIRAGOLUMAB": (["TIGIT"], "https://platform.opentargets.org/drug/CHEMBL4298050"),
@@ -77,12 +88,14 @@ async def fetch_molecule(client: FetchClient, term: str) -> dict[str, Any] | Non
     }
 
 
-def rows_for(entry: dict[str, Any], targets: list[str]) -> list[dict[str, str]]:
+def rows_for(entry: dict[str, Any], targets: list[str], modality: str = "") -> list[dict[str, str]]:
     """Строки molecules.csv: каноническая ИНН + значимые синонимы (дедуп, без мусора)."""
     mol_id = f"mol-{entry['chembl_id']}"
     target_text = ";".join(targets)
     inn = str(entry.get("inn") or entry["pref_name"]).lower()
-    rows: list[dict[str, str]] = [{"name": inn, "kind": "inn", "mol_id": mol_id, "targets": target_text}]
+    rows: list[dict[str, str]] = [
+        {"name": inn, "kind": "inn", "mol_id": mol_id, "targets": target_text, "modality": modality}
+    ]
     seen = {inn}
     for synonym in entry["synonyms"]:
         name = synonym["name"].strip().lower()
@@ -92,8 +105,17 @@ def rows_for(entry: dict[str, Any], targets: list[str]) -> list[dict[str, str]]:
         if kind == "code" and not CODE_RE.match(name.upper()):
             continue
         seen.add(name)
-        rows.append({"name": name, "kind": kind, "mol_id": mol_id, "targets": target_text})
+        rows.append({"name": name, "kind": kind, "mol_id": mol_id, "targets": target_text, "modality": modality})
     return rows
+
+
+def _modality_for(entry: dict[str, Any]) -> tuple[str, str]:
+    """Курируемая модальность по pref_name (соль/вариант матчится по префиксу)."""
+    name = entry["pref_name"].upper()
+    for key, value in CURATED_MODALITY.items():
+        if name.startswith(key) or key.startswith(name):
+            return value
+    return "", ""
 
 
 def _targets_for(entry: dict[str, Any]) -> tuple[list[str], str]:
@@ -107,10 +129,10 @@ def _targets_for(entry: dict[str, Any]) -> tuple[list[str], str]:
 
 def write_reference(entries: list[dict[str, Any]], *, out_dir: Path, as_of: date) -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
-    rows = [row for entry in entries for row in rows_for(entry, _targets_for(entry)[0])]
+    rows = [row for entry in entries for row in rows_for(entry, _targets_for(entry)[0], _modality_for(entry)[0])]
     rows.sort(key=lambda row: (row["mol_id"], row["name"]))
     with (out_dir / "molecules.csv").open("w", encoding="utf-8", newline="") as handle:
-        writer = csv.DictWriter(handle, fieldnames=["name", "kind", "mol_id", "targets"])
+        writer = csv.DictWriter(handle, fieldnames=["name", "kind", "mol_id", "targets", "modality"])
         writer.writeheader()
         writer.writerows(rows)
     targets_meta = {
@@ -128,6 +150,15 @@ def write_reference(entries: list[dict[str, Any]], *, out_dir: Path, as_of: date
         "synthetic": False,
         "targets_status": "curated (known MoA; см. targets)",
         "targets": targets_meta,
+        "modality_status": "curated (класс MoA; см. modalities)",
+        "modalities": {
+            entry.get("inn", entry["pref_name"]).lower(): {
+                "modality": _modality_for(entry)[0],
+                "source_url": _modality_for(entry)[1],
+            }
+            for entry in entries
+            if _modality_for(entry)[0]
+        },
         "molecules": {
             entry["pref_name"]: {"chembl_id": entry["chembl_id"], "max_phase": entry["max_phase"]} for entry in entries
         },

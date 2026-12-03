@@ -352,6 +352,9 @@ def step_mechanism(deps: dict[str, Any], ctx: StepContext) -> str:
         phases_by_program,
         crowd_rules,
         cancer_by_program={pk: str(entry.get("cancer_type") or "") for pk, entry in programs.items()},
+        cohort_by_program={
+            pk: set((deps["cohort"]["cohorts"].get(pk) or {}).get("cohort_features") or []) for pk in programs
+        },
     )
     for pk, entry in programs.items():
         entry["crowding"] = crowd[pk]
@@ -430,6 +433,7 @@ def step_decide(deps: dict[str, Any], ctx: StepContext) -> str:  # noqa: PLR0915
     profile = load_company_profile()
     molecule_index = MoleculeIndex.load(ctx.reference_dir)
     mechanism = deps.get("mechanism", {}).get("programs", {})
+    competitor_by_program = deps.get("competitors", {}).get("by_program", {})
     price_base = value_for(values["price_per_pack"], _Scenario.BASE)
     share_base = value_for(values["prescribing_share"], _Scenario.BASE)
 
@@ -473,6 +477,7 @@ def step_decide(deps: dict[str, Any], ctx: StepContext) -> str:  # noqa: PLR0915
         # W0-g/D-03a: грейд и сопоставимость — СВОЕЙ программы (не глобальные)
         program_evidence = deps["evidence"]["programs"].get(program, {})
         mech = mechanism.get(program, {})
+        program_competitors = competitor_by_program.get(program) or {}
         mech_rules = list(mech.get("rules") or [])
         rf_rules = list(mech.get("rf_practice") or [])
         tiers = sorted({str(rule.get("escat_tier")) for rule in rf_rules if rule.get("escat_tier")})
@@ -485,11 +490,9 @@ def step_decide(deps: dict[str, Any], ctx: StepContext) -> str:  # noqa: PLR0915
             rights_status=RightsStatus(str(resolve_payload["rights_status"].get(primary_mol, "unknown"))),
             rights_owner_available=resolve_payload["rights_owner_available"].get(primary_mol),
             scenario_revenues=revenues,
-            competitor_count=(
-                mechanism.get(program, {}).get("crowding", {}).get("count")
-                if mechanism.get(program, {}).get("crowding", {}).get("level") != "unknown"
-                else None
-            ),
+            # D-03: давление конкурентов — из карты S6 по программам; crowding (M4)
+            # остаётся метрикой мишени и передаётся отдельно как target_crowding.
+            competitor_count=program_competitors.get("count"),
             modality=molecule_index.modality_of(primary_mol) if primary_mol else None,
             company_profile=profile,
             price_per_pack_base=price_base,
@@ -883,20 +886,30 @@ def step_competitors(deps: dict[str, Any], ctx: StepContext) -> str:
         for field in (cohort.get("disease_state"), cohort.get("metastasis"), cohort.get("hormone_sensitivity"))
         if field and field.get("status") == "known" and field.get("value") is not None
     )
-    world_programs = []
-    resolve_payload = deps["resolve"]
-    clusters = resolve_payload["clusters"]
-    for _trial_key, record_ids in sorted(clusters.items()):
-        phases = [
-            str(deps["normalize"]["to"][rid]["fields"].get("phase") or "")
-            for rid in record_ids
-            if rid in deps["normalize"]["to"]
-        ]
-        program = resolve_payload["program_key"].get(record_ids[0], "")
-        world_programs.append({"program_key": program, "phase": max(phases) if phases else ""})
+    from radar.evidence.competitors import per_program_pressure
     from radar.evidence.rights import gaps as rights_gaps
     from radar.evidence.rights import load_rights
 
+    resolve_payload = deps["resolve"]
+    cohorts = deps["cohort"]["cohorts"]
+    phases_by_program: dict[str, set[str]] = {}
+    for _trial_key, record_ids in sorted(resolve_payload["clusters"].items()):
+        phases = {
+            str(deps["normalize"]["to"][rid]["fields"].get("phase") or "")
+            for rid in record_ids
+            if rid in deps["normalize"]["to"]
+        }
+        program = resolve_payload["program_key"].get(record_ids[0], "")
+        if program:
+            phases_by_program.setdefault(program, set()).update(phases - {""})
+    world_programs = [
+        {
+            "program_key": program,
+            "phase": max(phases) if phases else "",
+            "cohort_features": sorted(str(value) for value in cohorts.get(program, {}).get("cohort_features") or []),
+        }
+        for program, phases in sorted(phases_by_program.items())
+    ]
     rights = load_rights(ctx.reference_dir)
     competitor_map = build_competitor_map(
         features, world_programs, reference_dir=Path(ctx.reference_dir), extra_gaps=rights_gaps(rights)
@@ -906,6 +919,8 @@ def step_competitors(deps: dict[str, Any], ctx: StepContext) -> str:
         "cohort_features": sorted(features),
         "competitors": json.loads(competitor_map.to_json()),
         "world_programs_count": len(competitor_map.world_programs),
+        # D-03: давление по КАЖДОЙ программе (не глобальный competitor_count)
+        "by_program": per_program_pressure(cohorts, world_programs),
     }
     return canonical_json(payload)
 

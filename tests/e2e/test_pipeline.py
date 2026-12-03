@@ -338,14 +338,17 @@ def test_control_point_one_candidate_through_pipeline(snapshots: Path, tmp_path:
     assert competitors["stage"] == "real"
     assert competitors["competitors"]["rf_data_available"] is False  # справочников РФ нет — честно
     assert isinstance(competitors["competitors"]["world_programs"], list)
+    # D-03: карта давления по каждой программе (не глобальное число)
+    assert set(competitors["by_program"]) == set(cohort_payload["cohorts"])
 
     # W4-1: решение на каждую программу; cohort_key решения = cohort_key её когорты
     for pk, decision in res.decisions.items():
         assert decision["cohort_key"] == res.step_outputs["cohort"]["cohorts"][pk]["cohort_key"]
     decision = res.decisions[primary]
     assert decision["facts"]["evidence_grade"] == evidence["grade"]
-    crowding = res.step_outputs["mechanism"]["programs"][primary]["crowding"]
-    assert decision["facts"]["competitor_count"] == crowding["count"]  # D-03: per-program crowding
+    program_competitors = competitors["by_program"][primary]
+    assert decision["facts"]["competitor_count"] == program_competitors["count"]  # D-03: S6 по программе
+    assert "count" in res.step_outputs["mechanism"]["programs"][primary]["crowding"]  # M4 остаётся метрикой мишени
     # C4 (Волна 5): у primary есть негативное событие (T6b → terminated в B) —
     # приоритетный блок строго DEPRIORITIZE, перекрывает и unknown-права
     assert decision["action"] == "deprioritize"
