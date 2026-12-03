@@ -28,7 +28,7 @@ COPY config/ config/
 COPY verticals/ verticals/
 COPY oncocore-facts/ oncocore-facts/
 RUN uv venv --python 3.12 /app/.venv \
-    && uv pip install --python /app/.venv/bin/python --torch-backend cpu -e ".[nets]"
+    && uv pip install --python /app/.venv/bin/python --torch-backend cpu -e ".[nets,enrich]"
 
 # Данные боевого среза и модель — в образе (воспроизводимость без volume).
 COPY models/ models/
