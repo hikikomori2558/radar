@@ -65,9 +65,10 @@ class DecisionInput:
     guideline_alternatives_count: int | None = None
     guideline_best_tier: str | None = None
     target_crowding: str | None = None
-    resistance_flag: bool | None = None
-    biomarker_share_known: bool | None = None
+    resistance_flag: bool | None = None  # None = нет покрытия правил M5 (не «нет резистентности»)
+    biomarker_share_known: bool | None = None  # все извлечённые биомаркеры KNOWN
     rules_verified: bool | None = None
+    mechanism_status: str | None = None  # ok | no_snapshot | no_targets | unknown_cancer_type | no_rules
 
 
 def load_rules_config(path: str | Path | None = None) -> dict[str, Any]:
@@ -107,6 +108,12 @@ class _Predicates:
     owner_available: str | None  # "true"/"false" — только когда известны
     tech_transfer: str | None
     mechanism: str  # verified | unverified | unknown
+    mechanism_status: str  # ok | no_snapshot | no_targets | unknown_cancer_type | no_rules | unknown
+    guideline_alternatives: str  # zero | positive | unknown
+    guideline_tier: str | None
+    target_crowding: str  # low | medium | high | unknown
+    resistance: str  # true | false | unknown
+    biomarker_share_known: str  # true | false | unknown
 
 
 def _pressure(count: int | None, thresholds: dict[str, Any]) -> str:
@@ -168,6 +175,20 @@ def _predicates(inp: DecisionInput, rules: dict[str, Any]) -> _Predicates:
         mechanism=(
             "verified" if inp.rules_verified is True else "unverified" if inp.rules_verified is False else "unknown"
         ),
+        mechanism_status=inp.mechanism_status or "unknown",
+        guideline_alternatives=(
+            "unknown"
+            if inp.guideline_alternatives_count is None
+            else "zero"
+            if inp.guideline_alternatives_count == 0
+            else "positive"
+        ),
+        guideline_tier=inp.guideline_best_tier,
+        target_crowding=inp.target_crowding or "unknown",
+        resistance="unknown" if inp.resistance_flag is None else str(inp.resistance_flag).lower(),
+        biomarker_share_known=(
+            "unknown" if inp.biomarker_share_known is None else str(inp.biomarker_share_known).lower()
+        ),
     )
 
 
@@ -182,6 +203,12 @@ def _match_row(when: dict[str, Any], pred: _Predicates) -> bool:
         "owner_available": pred.owner_available,
         "tech_transfer": pred.tech_transfer,
         "mechanism": pred.mechanism,
+        "mechanism_status": pred.mechanism_status,
+        "guideline_alternatives_count": pred.guideline_alternatives,
+        "guideline_best_tier": pred.guideline_tier,
+        "target_crowding": pred.target_crowding,
+        "resistance_flag": pred.resistance,
+        "biomarker_share_known": pred.biomarker_share_known,
     }
     for key, expected in when.items():
         actual = mapping.get(key)

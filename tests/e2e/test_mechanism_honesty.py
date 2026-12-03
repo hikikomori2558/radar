@@ -46,7 +46,9 @@ def test_missing_cohort_is_not_defined(tmp_path: Path) -> None:
         # негативное событие (факт) или блокированные права; не «пороги»
         assert "пороги пройдены" not in decision["primary_basis"]
         if decision["action"] == "watch":
-            assert "R-not-defined" in decision["triggered_rule_ids"]
+            # C11 (механизм не подтверждён) может сработать раньше R-not-defined;
+            # оба правила честно удерживают WATCH, ни одно не выдумывает числа
+            assert {"R-not-defined", "R-mechanism-unavailable"} & set(decision["triggered_rule_ids"])
         else:
             assert decision["action"] == "deprioritize"
             honest = {"R-negative-outcome", "R-rights-blocked"}
