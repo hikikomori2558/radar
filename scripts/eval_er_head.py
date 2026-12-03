@@ -28,7 +28,7 @@ from typing import TYPE_CHECKING  # noqa: E402
 
 from contracts.enums import GateVerdict, MetricStatus  # noqa: E402
 from contracts.metrics import MetricRecord  # noqa: E402
-from nets.gate import deploy_gate  # noqa: E402
+from nets.gate import bootstrap_deltas, deploy_gate  # noqa: E402
 from nets.registry import promote_model  # noqa: E402
 from radar.paths import project_root  # noqa: E402
 from radar.provenance.chain import HashChain  # noqa: E402
@@ -97,7 +97,7 @@ def _class_of(anchor_id: str) -> str:
     return match.group(1).upper() if match else "OTHER"
 
 
-def evaluate(*, pairs_dir: Path, registry_path: Path, chain_path: Path) -> dict[str, Any]:
+def evaluate(*, pairs_dir: Path, registry_path: Path, chain_path: Path) -> dict[str, Any]:  # noqa: PLR0915
     from nets.head import build_head
     from safetensors.torch import load_file
 
@@ -152,7 +152,9 @@ def evaluate(*, pairs_dir: Path, registry_path: Path, chain_path: Path) -> dict[
         measured_at=measured,
         phase="B4-ER",
     )
-    paired = _margin_pairs(cand_pos, cand_neg, base_pos, base_neg)
+    paired = [(1.0 if c else 0.0, 1.0 if b else 0.0) for c, b in zip(cand_ok, base_ok, strict=True)]
+    margin_pairs = _margin_pairs(cand_pos, cand_neg, base_pos, base_neg)
+    margin_deltas = bootstrap_deltas(margin_pairs)
     result = deploy_gate(
         candidate_metric,
         baseline_metric,
@@ -170,6 +172,7 @@ def evaluate(*, pairs_dir: Path, registry_path: Path, chain_path: Path) -> dict[
         "baseline_accuracy": round(baseline_accuracy, 4),
         "mean_margin": round(float(cand_margin.mean()), 4),
         "baseline_mean_margin": round(float(base_margin.mean()), 4),
+        "margin_delta": round(sum(margin_deltas) / len(margin_deltas), 4),
         "per_class_n": per_class_n,
         "per_class_accuracy": {k: round(v, 4) for k, v in per_class_acc.items()},
         "worst_class_accuracy": round(worst, 4) if worst is not None else None,

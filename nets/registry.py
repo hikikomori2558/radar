@@ -167,6 +167,10 @@ def promote_model(
     entry = next((item for item in entries if item.get("version") == version), None)
     if entry is None:
         raise ValueError(f"{name}/{version}: запись не найдена в реестре")
+    # новая served-версия вытесняет прежнюю: история остаётся, но не в digest/serve
+    for other in entries:
+        if other is not entry and other.get("gate_verdict") == GateVerdict.PASS.value:
+            other["plumbing_only"] = True
     entry["plumbing_only"] = False
     entry["gate_id"] = gate.gate_id
     entry["gate_verdict"] = gate.verdict.value

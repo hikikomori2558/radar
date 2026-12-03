@@ -1,10 +1,14 @@
 {
   "base_encoder": "intfloat/multilingual-e5-small",
+  "base_encoder_provenance": {
+    "revision": "614241f622f53c4eeff9890bdc4f31cfecc418b3",
+    "weights_sha256": "1a55775f53449dac10a2bcbc312469fac40b96d53198c407081a831f81c98477"
+  },
   "dim": 384,
   "params": 131456,
-  "val_triplet_accuracy": 0.872,
-  "train_pairs": 878,
-  "val_pairs": 328,
+  "val_triplet_accuracy": 0.8753,
+  "train_pairs": 1092,
+  "val_pairs": 369,
   "margin": 0.3,
   "lr": 0.001,
   "seed": 13
