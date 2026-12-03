@@ -34,6 +34,7 @@ RUN uv venv --python 3.12 /app/.venv \
 COPY models/ models/
 COPY data/snapshots/ data/snapshots/
 COPY data/reference-live/ data/reference-live/
+COPY data/artifacts/oncocore-snapshot-v2.json data/artifacts/oncocore-snapshot-v2.json
 
 # Кэш энкодера запекается из hf-cache/ (скачан на машине сборки).
 # См. scripts/prepare_hf_cache.sh; рантайм работает строго офлайн.

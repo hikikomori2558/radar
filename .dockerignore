@@ -9,6 +9,7 @@ dist
 build
 data/external
 data/artifacts
+!data/artifacts/oncocore-snapshot-v2.json
 data/run
 data/external
 *.md

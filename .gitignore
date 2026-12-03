@@ -16,6 +16,9 @@ data/*
 !data/snapshots/2026-12-03/**
 !data/reference-live/
 !data/reference-live/**
+!data/artifacts/
+data/artifacts/*
+!data/artifacts/oncocore-snapshot-v2.json
 data/fixtures/**/*.tmp
 
 # --- internal documents stay local; only sha256 goes into run manifests ---

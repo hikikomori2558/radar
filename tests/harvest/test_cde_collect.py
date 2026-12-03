@@ -84,3 +84,22 @@ def test_unavailable_browser_is_honest(tmp_path: Path) -> None:
         report=report,
     )
     assert records == [] and report.source("cde").status == "unavailable"
+
+
+def test_zero_rows_is_unavailable_not_ok(tmp_path: Path) -> None:
+    class _EmptyPage(_Page):
+        def evaluate(self, script: str) -> Any:
+            return [] if "searchTable" in script else {}
+
+    report = HarvestReport()
+    records = collect_cde(
+        _Runner(_EmptyPage()),
+        terms=["PD-1"],
+        pages=1,
+        as_of=date(2026, 12, 3),
+        store=RawStore(tmp_path / "raw"),
+        report=report,
+    )
+    assert records == []
+    assert report.source("cde").status == "unavailable"
+    assert "0 записей" in (report.source("cde").error or "")

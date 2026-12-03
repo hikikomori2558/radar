@@ -62,7 +62,7 @@ def _settle(page: Any, predicate: Any) -> str:
 
 
 def _is_challenge(html: str) -> bool:
-    return "FSSBBIl" in html or "setCookie" in html or len(html) < 3000
+    return "FSSBBIl" in html or "setCookie" in html
 
 
 def collect_cde(
@@ -91,7 +91,11 @@ def collect_cde(
                     if len(records) >= max_records:
                         return records
                     page.goto(search_url(term, number), wait_until="domcontentloaded", timeout=60000)
-                    _settle(page, lambda text: "searchTable" in text)
+                    html = _settle(page, lambda text: "searchTable" in text)
+                    if _is_challenge(html) or "searchTable" not in html:
+                        source.status = "partial" if records else "unavailable"
+                        source.error = f"{term}: WAF/поиск не отдал searchTable"
+                        continue
                     rows: Any = page.evaluate(LIST_JS)
                     ctr_ids = [str(row[1]) for row in rows if len(row) > 1 and str(row[1]).startswith("CTR")]
                     for ctr_id in ctr_ids:
@@ -102,6 +106,10 @@ def collect_cde(
                         url = detail_url(ctr_id)
                         page.goto(url, wait_until="domcontentloaded", timeout=60000)
                         html = _settle(page, lambda text: "登记号" in text)
+                        if _is_challenge(html):
+                            source.observe(errors=1)
+                            source.error = f"{ctr_id}: WAF challenge"
+                            continue
                         fields: Any = page.evaluate(DETAIL_JS)
                         store.put("cde", html.encode("utf-8"), ext="html")
                         try:
@@ -122,4 +130,7 @@ def collect_cde(
     except BrowserError as exc:
         source.status = "partial" if records else "unavailable"
         source.error = f"{exc.kind}: {exc}"
+    if not records and source.status == "ok":
+        source.status = "unavailable"
+        source.error = "0 записей: WAF/термины не дали результатов"
     return records
