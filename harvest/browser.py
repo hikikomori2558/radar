@@ -12,7 +12,7 @@ import time
 from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
 import httpx
 
@@ -94,6 +94,7 @@ class CamoufoxRunner:
         timeout_ms: int = 45_000,
         page_factory: PageFactory | None = None,
         screenshot_on_error: bool = True,
+        wait_after_load_ms: int = 0,
     ) -> None:
         self.proxy = proxy
         self.geo = geo
@@ -103,13 +104,14 @@ class CamoufoxRunner:
         self.timeout_ms = timeout_ms
         self._page_factory = page_factory
         self.screenshot_on_error = screenshot_on_error
+        self.wait_after_load_ms = wait_after_load_ms
 
     @property
     def available(self) -> bool:
         if self._page_factory is not None:
             return True
         try:
-            import camoufox.sync_api  # type: ignore[import-not-found]  # noqa: F401
+            import camoufox.sync_api  # noqa: F401
         except ImportError:
             return False
         return True
@@ -123,18 +125,19 @@ class CamoufoxRunner:
         from camoufox.sync_api import Camoufox
 
         locale, timezone = locale_for_geo(self.geo)
-        kwargs: dict[str, Any] = {
-            "headless": self.headless,
-            "humanize": self.humanize,
-            "locale": locale,
-            "timezone": timezone,
-        }
+        kwargs: dict[str, Any] = {"headless": self.headless, "humanize": self.humanize}
+        if self.headless:
+            kwargs["i_know_what_im_doing"] = True  # Camoufox: headless детектируется, решение осознанное
         if self.proxy:
             kwargs["proxy"] = proxy_to_camoufox(self.proxy)
-        with Camoufox(**kwargs) as browser:
-            page = browser.new_page()
+        factory = cast(Any, Camoufox)  # опциональная зависимость: типы не нужны
+        with factory(**kwargs) as browser:
+            browser = cast(Any, browser)
+            context = browser.new_context(locale=locale, timezone_id=timezone)
+            page = context.new_page()
             yield page
             page.close()
+            context.close()
 
     def _screenshot(self, page: Any, store: RawStore) -> str | None:
         try:
@@ -160,6 +163,8 @@ class CamoufoxRunner:
         started = time.monotonic()
         with self._page() as page:
             page.goto(url, wait_until=self.wait_until, timeout=self.timeout_ms)
+            if self.wait_after_load_ms > 0:  # JS-челлендж (ChiCTR WAF) ставит cookie и перезагружает
+                page.wait_for_timeout(self.wait_after_load_ms)
             html = str(page.content()).encode("utf-8")
             final_url = str(page.url)
             challenge = detect_captcha(html, {"content-type": "text/html"}, final_url)

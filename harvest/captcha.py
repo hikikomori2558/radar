@@ -76,7 +76,7 @@ class DdddocrSolver:
     @property
     def available(self) -> bool:
         try:
-            import ddddocr  # type: ignore[import-not-found]  # noqa: F401
+            import ddddocr  # noqa: F401
         except ImportError:
             return False
         return True
