@@ -154,7 +154,7 @@ def resolve(  # noqa: PLR0912, PLR0915 — один проход правил; �
         порог И нет veto»); score/версия сохраняются в ребре и очереди ревью.
         """
         lo, hi = sorted((rid_a, rid_b))
-        reason = _veto_reason(records[rid_a], records[rid_b])
+        reason = _veto_reason(records[rid_a], records[rid_b], net=not objective_id)
         if reason is not None:
             if objective_id:
                 conflict_pairs.append((lo, hi, f"{rule_id}: {reason}"))
@@ -343,15 +343,61 @@ def _molecule_names(record: NormalizedRecord) -> list[str]:
     return names
 
 
-def _veto_reason(a: NormalizedRecord, b: NormalizedRecord) -> str | None:
+CONDITION_STOP = frozenset(
+    {
+        "cancer",
+        "carcinoma",
+        "tumor",
+        "tumour",
+        "neoplasm",
+        "neoplasms",
+        "malignant",
+        "cell",
+        "non",
+        "small",
+        "unspecified",
+        "disease",
+        "diseases",
+        "patients",
+        "advanced",
+        "metastatic",
+        "stage",
+    }
+)
+
+
+def _condition_terms(value: object) -> set[str]:
+    """Значимые токены условий (для net-veto): NSCLC и SCLC/pancreas не пересекаются."""
+    text = " ".join(str(item) for item in value) if isinstance(value, list) else str(value or "")
+    text = text.lower().replace("non-small", "nsclc").replace("non small", "nsclc")
+    terms: set[str] = set()
+    for token in re.split(r"[^a-zа-я0-9]+", text):
+        if len(token) > 2 and token not in CONDITION_STOP:
+            terms.add(token)
+    if "nsclc" in text:
+        terms.add("nsclc")
+    elif "small cell" in text:
+        terms.add("sclc")
+    return terms
+
+
+def _veto_reason(a: NormalizedRecord, b: NormalizedRecord, *, net: bool = False) -> str | None:
     pa, pb = _phase_category(a.fields.get("phase")), _phase_category(b.fields.get("phase"))
-    if pa is not None and pb is not None and pa != pb:
+    if net:
+        raw_a, raw_b = a.fields.get("phase"), b.fields.get("phase")
+        if raw_a and raw_b and raw_a != raw_b:
+            return f"разные фазы ({raw_a} vs {raw_b})"
+    elif pa is not None and pb is not None and pa != pb:
         return f"разные фазы-категории ({pa} vs {pb})"
     sa, sb = a.fields.get("sponsor_norm"), b.fields.get("sponsor_norm")
     if sa and sb and sa != sb:
         return f"разные спонсоры без общих ID ({sa} vs {sb})"
-    ca = a.fields.get("conditions") or []
-    cb = b.fields.get("conditions") or []
-    if ca and cb and set(ca).isdisjoint(set(cb)) and a.fields.get("title_norm") == b.fields.get("title_norm"):
-        return "разные условия при совпавшем названии"
+    ca, cb = a.fields.get("conditions") or [], b.fields.get("conditions") or []
+    if ca and cb:
+        terms_a, terms_b = _condition_terms(ca), _condition_terms(cb)
+        if net and (("nsclc" in terms_a and "sclc" in terms_b) or ("sclc" in terms_a and "nsclc" in terms_b)):
+            return "разные гистологии (NSCLC vs SCLC)"
+        same_title = a.fields.get("title_norm") == b.fields.get("title_norm")
+        if terms_a and terms_b and terms_a.isdisjoint(terms_b) and (same_title or net):
+            return "разные условия"
     return None
