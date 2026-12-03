@@ -568,14 +568,16 @@ def _cohort_payload_for(program: str, deps: dict[str, Any], ctx: StepContext) ->
         relations = load_relations(ctx.reference_dir)
     except ReferenceUnavailableError:
         relations = []  # объявления подгрупп не заданы → upper_bound (честно)
+    # F6.5: relations объявляют parent как ПРИЗНАК когорты (mcrpc), не program_key;
+    # совпадение по признакам, не по идентификатору программы
+    matched = [rel for rel in relations if str(rel.get("parent")) in features]
     subgroup_nodes = [
         CohortNode(
             name=str(rel["subgroup"]),
             features=frozenset({*features, str(rel["subgroup"])}),
             population=node_population(frozenset({*features, str(rel["subgroup"])}), sizes),
         )
-        for rel in relations
-        if rel.get("parent") == program or program in str(rel.get("parent", ""))
+        for rel in matched
     ]
     declarations = [
         SubgroupDecl(
@@ -583,7 +585,7 @@ def _cohort_payload_for(program: str, deps: dict[str, Any], ctx: StepContext) ->
             relation=str(rel["relation"]),
             overlap_n=int(str(rel["overlap_n"])) if rel.get("overlap_n") is not None else None,
         )
-        for node, rel in zip(subgroup_nodes, relations, strict=False)
+        for node, rel in zip(subgroup_nodes, matched, strict=True)
     ]
     algebra = disjoint_leaves(parent, subgroup_nodes, declarations)
     eligible_value, eligible_source = eligible_from_leaves(parent, subgroup_nodes, declarations)
