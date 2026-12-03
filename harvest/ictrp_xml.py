@@ -7,7 +7,6 @@ TrialService.asmx; креды идут в теле, не в URL. Без даты
 
 from __future__ import annotations
 
-import base64
 import hashlib
 import os
 import xml.etree.ElementTree as ET
@@ -73,18 +72,16 @@ def parse_ictrp_xml(xml: bytes) -> list[dict[str, Any]]:
     return records
 
 
+def _esc(value: str) -> str:
+    return value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
 def _soap_body(trial_id: str, username: str, password: str) -> bytes:
-    # XML-escape минимальный: ID/креды — обычные токены, но экранируем &<>
-    esc = lambda value: value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")  # noqa: E731
     return f"""<?xml version="1.0" encoding="utf-8"?>
 <soap:Envelope xmlns:soap="{SOAP_NS}"><soap:Body>
 <GetTrialDetails xmlns="{SERVICE_NS}">
-<TrialIDnum>{esc(trial_id)}</TrialIDnum><username>{esc(username)}</username><password>{esc(password)}</password>
+<TrialIDnum>{_esc(trial_id)}</TrialIDnum><username>{_esc(username)}</username><password>{_esc(password)}</password>
 </GetTrialDetails></soap:Body></soap:Envelope>""".encode()
-
-
-def _auth_placeholder(username: str, password: str) -> str:
-    return base64.b64encode(f"{username}:{password}".encode()).decode()
 
 
 def xml_record(
