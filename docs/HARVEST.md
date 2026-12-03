@@ -13,6 +13,24 @@
 | `harvest/store.py` | content-addressed сырьё + SQLite-состояние (резюмируемый обход) |
 | `harvest/report.py` | `harvest-report.json`: ok/partial/unavailable, страницы/записи/ошибки/капчи |
 
+## Источники и режимы
+
+| Источник | Как | Статус/ограничение |
+|---|---|---|
+| ctgov | API v2, пагинация | живой |
+| chictr | Camoufox, JS-WAF, XML карточки | живой (WAF-settle) |
+| cde | Camoufox, server-rendered HTML, th/td | живой; свои термины (`--cde-terms`, напр. PD-1) |
+| nmpa | Camoufox + pajax signed API | без CN-IP прокси → unavailable(waf_blocked) |
+| jrct | Camoufox по явным ID (`--jrct-ids`), jrct.mhlw.go.jp | живой; ToS: исчерпывающий сбор — с разрешения |
+| ictrp | FetchClient GET SearchTerm → Trial2 | живой; XML WHO — с кредами; атрибуция |
+
+```bash
+# полный живой срез (все источники, малые лимиты)
+uv run python scripts/harvest_snapshot.py --as-of 2026-12-03 --terms prostate \
+  --jrct-ids jRCTs071260085 --cde --cde-terms PD-1 --cde-max 10 \
+  --nmpa --nmpa-terms 阿司匹林 --ictrp --ictrp-max 50
+```
+
 ## Запуск (контейнер)
 
 ```bash
