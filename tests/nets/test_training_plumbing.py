@@ -91,14 +91,17 @@ def test_triplets_from_fixtures(tmp_path: Path) -> None:
 
 
 def test_train_plumbing_only_artifact(tmp_path: Path, no_litter: None) -> None:
-    """PLUMBING_ONLY: артефакт честный — метрик НЕТ, реестр не создаётся, «обучена» не пишется."""
+    """PLUMBING_ONLY: артефакт честный — метрик НЕТ, реестр не меняется, «обучена» не пишется."""
+    registry = Path("models/registry.json")
+    before = registry.read_bytes() if registry.exists() else None
     _snaps, artifact = _emit(tmp_path)
     payload = json.loads(artifact.read_text(encoding="utf-8"))
     assert payload["plumbing_only"] is True and payload["mode"] == "PLUMBING_ONLY"
     assert payload["triplets_n"] >= 1  # сборщик работает на фикстурах
     assert "train_final_loss" not in payload  # НИКАКИХ метрик
     assert "обучена" not in json.dumps(payload, ensure_ascii=False)  # и слова
-    assert not Path("models/registry.json").exists()  # модель не зарегистрирована
+    after = registry.read_bytes() if registry.exists() else None
+    assert after == before  # plumbing-скрипт не регистрирует модель (даже если реестр уже в git)
 
 
 def test_served_skips_plumbing_record(tmp_path: Path) -> None:

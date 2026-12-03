@@ -1,0 +1,11 @@
+{
+  "base_encoder": "intfloat/multilingual-e5-small",
+  "dim": 384,
+  "params": 131456,
+  "val_triplet_accuracy": 0.872,
+  "train_pairs": 878,
+  "val_pairs": 328,
+  "margin": 0.3,
+  "lr": 0.001,
+  "seed": 13
+}

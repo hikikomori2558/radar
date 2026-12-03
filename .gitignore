@@ -9,6 +9,13 @@ secrets/
 data/*
 !data/fixtures/
 !data/golden/
+!data/snapshots/
+!data/snapshots/2026-10-31/
+!data/snapshots/2026-10-31/**
+!data/snapshots/2026-12-03/
+!data/snapshots/2026-12-03/**
+!data/reference-live/
+!data/reference-live/**
 data/fixtures/**/*.tmp
 
 # --- internal documents stay local; only sha256 goes into run manifests ---
@@ -41,8 +48,13 @@ __pycache__/
 *.sqlite
 *.sqlite3
 *.safetensors
+!models/**/*.safetensors
 *.pt
 *.pth
+
+# --- HF cache для Docker-сборки (бинарный, не в git) ---
+hf-cache/*
+!hf-cache/.gitkeep
 
 # --- macOS ---
 .DS_Store
