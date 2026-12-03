@@ -183,8 +183,8 @@ def step_enrich(deps: dict[str, Any], ctx: StepContext) -> str:
     нет мишеней в справочнике, плагин не применим или упал: всё видно в артефакте,
     пайплайн не валится (упавший плагин → unavailable).
     """
+    from radar.paths import data_dir
     from radar.plugins.loader import (
-        KNOWLEDGE_SNAPSHOT_RELPATH,
         EnrichTarget,
         NoOpEnricher,
         broken_plugins_report,
@@ -247,7 +247,7 @@ def step_enrich(deps: dict[str, Any], ctx: StepContext) -> str:
         {
             "stage": "real",
             "snapshot": {
-                "path": KNOWLEDGE_SNAPSHOT_RELPATH,
+                "path": str(snapshot_path.relative_to(data_dir())),
                 "sha256": knowledge_snapshot_digest(),
                 "status": snapshot_status,
             },

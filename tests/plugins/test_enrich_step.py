@@ -190,3 +190,15 @@ def test_snapshot_swap_recomputes_only_enrich_branch(
     # решение не пересчитано и байт-идентично: enrich не входит в deps decide
     assert second.artifacts["decide"] == first.artifacts["decide"]
     assert _by_mol(_enrich(second))["mol-zx1042"]["blocks"] != _by_mol(_enrich(first))["mol-zx1042"]["blocks"]
+
+
+def test_v2_snapshot_is_preferred_over_v1() -> None:
+    """PR14: enrich читает v2, если он есть; v1 остаётся фолбэком."""
+    from radar.paths import data_dir
+    from radar.plugins.loader import knowledge_snapshot_path
+
+    artifacts = data_dir() / "artifacts"
+    artifacts.mkdir(parents=True, exist_ok=True)
+    (artifacts / "oncocore-snapshot-v1.json").write_text("{}", encoding="utf-8")
+    (artifacts / "oncocore-snapshot-v2.json").write_text("{}", encoding="utf-8")
+    assert knowledge_snapshot_path().name == "oncocore-snapshot-v2.json"

@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -28,7 +29,17 @@ def run(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Path]:
     write_snapshot(snap / SNAPSHOT_A, *snapshot_a())
     write_snapshot(snap / SNAPSHOT_B, *snapshot_b())
     out = root / "run"
-    run_pipeline(snap / SNAPSHOT_A, snap / SNAPSHOT_B, out_dir=out, run_id="accept-1")
+    # Явная изоляция состояния: иначе module-scope fixture видит data/artifacts репозитория
+    old_home = os.environ.get("RADAR_HOME")
+    os.environ["RADAR_HOME"] = str(root)
+    (root / "pyproject.toml").write_text("", encoding="utf-8")
+    try:
+        run_pipeline(snap / SNAPSHOT_A, snap / SNAPSHOT_B, out_dir=out, run_id="accept-1")
+    finally:
+        if old_home is None:
+            os.environ.pop("RADAR_HOME", None)
+        else:
+            os.environ["RADAR_HOME"] = old_home
     return {"snap": snap, "out": out}
 
 
