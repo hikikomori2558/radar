@@ -87,7 +87,8 @@ def test_harvest_builds_pit_snapshot(tmp_path: Path) -> None:
 
     report_payload = json.loads((target / "harvest-report.json").read_text(encoding="utf-8"))
     assert report_payload["meta"]["studies"] == 4
-    assert report_payload["sources"][0]["pages"] == 3
+    ctgov_report = next(item for item in report_payload["sources"] if item["source"] == "ctgov")
+    assert ctgov_report["pages"] == 3
     assert report.meta["per_term"] == {"ivonescimab": 1, "saruparib": 3}
 
 
