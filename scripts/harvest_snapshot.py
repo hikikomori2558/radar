@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import os
 import sys
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -29,6 +30,8 @@ if str(ROOT) not in sys.path:
 
 from contracts.snapshot import SnapshotManifest, SnapshotSource, SourceStatus  # noqa: E402
 from harvest.breaker import FetchError  # noqa: E402
+from harvest.browser import CamoufoxRunner  # noqa: E402
+from harvest.chictr import collect_chictr  # noqa: E402
 from harvest.fetch import FetchClient  # noqa: E402
 from harvest.proxy import ProxyPool  # noqa: E402
 from harvest.report import HarvestReport  # noqa: E402
@@ -43,7 +46,7 @@ FIELDS = (
     "LeadSponsorName|PrimaryOutcomeMeasure|LastUpdatePostDate|PrimaryCompletionDate|"
     "CompletionDate|StartDate|SecondaryId|SecondaryIdType|SecondaryIdDomain"
 )
-UNAVAILABLE_SOURCES = ("jrct", "jprn", "cde", "chictr", "nmpa", "purple_book", "pmda", "fda", "publications")
+UNAVAILABLE_SOURCES = ("jrct", "jprn", "cde", "nmpa", "purple_book", "pmda", "fda", "publications")
 EMPTY_SHA = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 
 
@@ -105,8 +108,10 @@ def build_manifest(
     terms: list[str],
     pages: int,
     synth: dict[str, Any],
+    chictr_count: int = 0,
+    chictr_note: str = "",
 ) -> SnapshotManifest:
-    """Манифест среза: ctgov ok, остальные источники — честно unavailable."""
+    """Манифест среза: ctgov ok; chictr ok при записях (иначе unavailable с причиной)."""
     sources = [
         SnapshotSource(
             source_id="ctgov",
@@ -121,6 +126,18 @@ def build_manifest(
             tool_version="harvest_snapshot-0.1",
         )
     ]
+    sources.append(
+        SnapshotSource(
+            source_id="chictr",
+            coverage_from=None,
+            coverage_to=as_of if chictr_count else None,
+            status=SourceStatus.OK if chictr_count else SourceStatus.UNAVAILABLE,
+            record_count=0,
+            file_sha256="0" * 64 if chictr_count else EMPTY_SHA,
+            how_obtained=chictr_note or f"ChiCTR XML cards: {chictr_count}",
+            tool_version="harvest_snapshot-0.1",
+        )
+    )
     sources.extend(
         SnapshotSource(
             source_id=source_id,
@@ -156,6 +173,9 @@ async def harvest(
     now: datetime,
     proxies: ProxyPool | None = None,
     transport: httpx.AsyncBaseTransport | None = None,
+    chictr: bool = False,
+    chictr_pages: int = 1,
+    chictr_max: int = 100,
 ) -> tuple[Path, HarvestReport]:
     """Собрать срез и записать его; вернуть (каталог среза, отчёт)."""
     store = RawStore(raw_root)
@@ -167,7 +187,31 @@ async def harvest(
         await client.close()
     records = [ctgov_record(study, as_of=as_of, ingest_date=now.date()) for study in studies]
     report.source("ctgov").observe(records=len(records))
-    manifest = build_manifest(as_of=as_of, created_at=now, backfilled=backfilled, terms=terms, pages=pages, synth=synth)
+    chictr_records = []
+    if chictr:
+        runner = CamoufoxRunner(geo="CN", proxy=os.environ.get("RADAR_PROXY_CN") or None)
+        chictr_records = await asyncio.to_thread(
+            collect_chictr,
+            runner,
+            terms=terms,
+            pages=chictr_pages,
+            as_of=as_of,
+            store=store,
+            report=report,
+            ingest_date=now.date(),
+            max_records=chictr_max,
+        )
+        records.extend(chictr_records)
+    manifest = build_manifest(
+        as_of=as_of,
+        created_at=now,
+        backfilled=backfilled,
+        terms=terms,
+        pages=pages,
+        synth=synth,
+        chictr_count=len(chictr_records),
+        chictr_note=report.source("chictr").error or f"ChiCTR XML cards: {len(chictr_records)}",
+    )
     target = out_root / as_of.isoformat()
     write_snapshot(target, manifest, records)
     report.meta.update({"snapshot": target.as_posix(), "as_of": as_of.isoformat(), **synth})
@@ -185,6 +229,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--pages", type=int, default=3, help="страниц на термин (pageSize=100)")
     parser.add_argument("--backfilled", action="store_true", help="исторический срез (as_of < сегодня)")
     parser.add_argument("--now", default=None, help="ISO время для детерминизма тестов")
+    parser.add_argument("--chictr", action="store_true", help="добавить карточки ChiCTR (Camoufox)")
+    parser.add_argument("--chictr-pages", type=int, default=1, help="страниц поиска на термин")
+    parser.add_argument("--chictr-max", type=int, default=100, help="максимум карточек ChiCTR")
     args = parser.parse_args(argv)
     now = datetime.fromisoformat(args.now) if args.now else datetime.now(UTC).replace(microsecond=0)
     terms = [term.strip() for term in args.terms.split(",") if term.strip()]
@@ -200,6 +247,9 @@ def main(argv: list[str] | None = None) -> int:
             pages=args.pages,
             backfilled=args.backfilled,
             now=now,
+            chictr=args.chictr,
+            chictr_pages=args.chictr_pages,
+            chictr_max=args.chictr_max,
         )
     )
     print(f"срез: {target} | {report.summary()}")

@@ -117,7 +117,7 @@ class CamoufoxRunner:
         return True
 
     @contextmanager
-    def _page(self) -> Iterator[Any]:
+    def page(self) -> Iterator[Any]:
         if self._page_factory is not None:
             with self._page_factory() as page:
                 yield page
@@ -161,7 +161,7 @@ class CamoufoxRunner:
         if not self.available:
             raise BrowserError("camoufox не установлен (см. docker/harvest/Dockerfile)", url=url, kind="unavailable")
         started = time.monotonic()
-        with self._page() as page:
+        with self.page() as page:
             page.goto(url, wait_until=self.wait_until, timeout=self.timeout_ms)
             if self.wait_after_load_ms > 0:  # JS-челлендж (ChiCTR WAF) ставит cookie и перезагружает
                 page.wait_for_timeout(self.wait_after_load_ms)
