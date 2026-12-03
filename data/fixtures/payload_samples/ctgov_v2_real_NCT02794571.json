@@ -1,0 +1,100 @@
+{
+  "protocolSection": {
+    "identificationModule": {
+      "nctId": "NCT02794571",
+      "secondaryIdInfos": [
+        {
+          "id": "2016-000944-33",
+          "type": "EUDRACT_NUMBER"
+        }
+      ],
+      "briefTitle": "Safety and Pharmacokinetics (PK) of Escalating Doses of Tiragolumab as a Single Agent and in Combination With Atezolizumab and/or Other Anti-Cancer Therapies in Locally Advanced or Metastatic Tumors"
+    },
+    "statusModule": {
+      "overallStatus": "COMPLETED",
+      "startDateStruct": {
+        "date": "2016-05-23"
+      },
+      "primaryCompletionDateStruct": {
+        "date": "2024-11-13"
+      },
+      "completionDateStruct": {
+        "date": "2024-11-13"
+      },
+      "lastUpdatePostDateStruct": {
+        "date": "2024-12-05"
+      }
+    },
+    "sponsorCollaboratorsModule": {
+      "leadSponsor": {
+        "name": "Genentech, Inc."
+      }
+    },
+    "conditionsModule": {
+      "conditions": [
+        "Advanced/Metastatic Tumors"
+      ]
+    },
+    "designModule": {
+      "phases": [
+        "PHASE1"
+      ],
+      "enrollmentInfo": {
+        "count": 518
+      }
+    },
+    "armsInterventionsModule": {
+      "interventions": [
+        {
+          "name": "Atezolizumab"
+        },
+        {
+          "name": "Tiragolumab"
+        },
+        {
+          "name": "Carboplatin"
+        },
+        {
+          "name": "Cisplatin"
+        },
+        {
+          "name": "Pemetrexed"
+        },
+        {
+          "name": "Paclitaxel"
+        },
+        {
+          "name": "Etoposide"
+        },
+        {
+          "name": "Capecitabine"
+        },
+        {
+          "name": "Bevacizumab"
+        },
+        {
+          "name": "Pembrolizumab"
+        }
+      ]
+    },
+    "outcomesModule": {
+      "primaryOutcomes": [
+        {
+          "measure": "Percentage of Participants with Dose-Limiting Toxicities (DLTs)"
+        },
+        {
+          "measure": "Percentage of Participants with Adverse Events (AEs) Graded per National Cancer Institute Common Terminology Criteria for Adverse Events (NCI CTCAE) Version 4.0"
+        },
+        {
+          "measure": "Number of Cycles with Tiragolumab"
+        },
+        {
+          "measure": "Phase Ia and Ib: Percentage of Participants with Anti-Drug Antibodies (ADAs) to Tiragolumab"
+        },
+        {
+          "measure": "Phase Ib: Percentage of Participants with ADAs to Atezolizumab"
+        }
+      ]
+    }
+  }
+}
