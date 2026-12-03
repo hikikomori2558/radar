@@ -258,6 +258,21 @@ def step_enrich(deps: dict[str, Any], ctx: StepContext) -> str:
     )
 
 
+def _verified_by(value: Any) -> str | None:
+    """verified_by снапшота: строка или {reviewer,name,date} → строка контракта досье."""
+    if value is None:
+        return None
+    if isinstance(value, str):
+        return value or None
+    if isinstance(value, dict):
+        reviewer = str(value.get("reviewer") or value.get("name") or "").strip()
+        date = str(value.get("date") or "").strip()
+        if reviewer and date:
+            return f"{reviewer} ({date})"
+        return reviewer or None
+    return str(value)
+
+
 def _mechanism_rule(rule: dict[str, Any]) -> dict[str, Any]:
     """Правило снапшота → контракт досье (GUIDELINE/KB; verified_by может быть null)."""
     return {
@@ -271,7 +286,7 @@ def _mechanism_rule(rule: dict[str, Any]) -> dict[str, Any]:
         "kr_ref": rule.get("kr_ref"),
         "source_doc": rule.get("source_doc"),
         "source_version": rule.get("source_version"),
-        "verified_by": rule.get("verified_by"),
+        "verified_by": _verified_by(rule.get("verified_by")),
     }
 
 
@@ -285,7 +300,7 @@ def step_mechanism(deps: dict[str, Any], ctx: StepContext) -> str:
     """
     from radar.mechanism.crowding import crowding, load_crowding_rules, program_phases
     from radar.mechanism.profile import target_profile
-    from radar.mechanism.resistance import resistance_flags
+    from radar.mechanism.resistance import resistance_coverage, resistance_flags
     from radar.mechanism.rf_practice import rf_practice
     from radar.mechanism.snapshot import (
         default_snapshot_path,
@@ -345,6 +360,7 @@ def step_mechanism(deps: dict[str, Any], ctx: StepContext) -> str:
                 entry["rules"] = [_mechanism_rule(rule) for rule in rules]
                 entry["rf_practice"] = rf_practice(index, cancer_type, genes)
                 entry["resistance"] = resistance_flags(index, cancer_type, genes)
+                entry["resistance_coverage"] = resistance_coverage(index, cancer_type, genes)
         programs[pk] = entry
     crowd_rules = load_crowding_rules(ctx.config_path("mechanism_rules.yml"))
     crowd = crowding(
@@ -405,6 +421,14 @@ def step_calc(deps: dict[str, Any], ctx: StepContext) -> str:
             "eligible_source": "missing" if size_missing else payload["eligible_source"],
         }
     return canonical_json({"stage": "real", "demands": demands})
+
+
+def _biomarker_share_known(cohort_payload: dict[str, Any]) -> bool | None:
+    """M6: все извлечённые биомаркеры KNOWN; нет полей — None (не утверждаем)."""
+    fields = (cohort_payload.get("cohort") or {}).get("biomarkers") or {}
+    if not fields:
+        return None
+    return all(field.get("status") == "known" for field in fields.values())
 
 
 def step_decide(deps: dict[str, Any], ctx: StepContext) -> str:  # noqa: PLR0915
@@ -494,14 +518,16 @@ def step_decide(deps: dict[str, Any], ctx: StepContext) -> str:  # noqa: PLR0915
             # остаётся метрикой мишени и передаётся отдельно как target_crowding.
             competitor_count=program_competitors.get("count"),
             modality=molecule_index.modality_of(primary_mol) if primary_mol else None,
+            mechanism_status=mech.get("status"),
             company_profile=profile,
             price_per_pack_base=price_base,
             prescribing_share_base=share_base,
             reg_event_negative=negative.get(program),
-            guideline_alternatives_count=len(rf_rules),
+            guideline_alternatives_count=len(rf_rules) if mech.get("status") == "ok" else None,
             guideline_best_tier=tiers[0] if tiers else None,
             target_crowding=(mech.get("crowding") or {}).get("level"),
-            resistance_flag=bool(mech.get("resistance")),
+            resistance_flag=(bool(mech.get("resistance")) if mech.get("resistance_coverage") else None),
+            biomarker_share_known=_biomarker_share_known(cohorts.get(program) or {}),
             rules_verified=(all(rule.get("verified_by") for rule in mech_rules) if mech_rules else None),
         )
         decision = decide(inp, rules)

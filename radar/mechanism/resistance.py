@@ -7,8 +7,7 @@ from typing import Any
 from radar.mechanism.snapshot import SnapshotIndex
 
 
-def resistance_flags(index: SnapshotIndex, cancer_type: str | None, genes: list[str]) -> list[dict[str, Any]]:
-    """Правила resistance по (опухоль, ген); нет покрытия — пусто (unknown, не «нет»)."""
+def _resistance_rules(index: SnapshotIndex, cancer_type: str | None, genes: list[str]) -> list[dict[str, Any]]:
     if cancer_type is None:
         return []  # опухоль не определена — не угадываем правила
     flags: dict[str, dict[str, Any]] = {}
@@ -29,3 +28,13 @@ def resistance_flags(index: SnapshotIndex, cancer_type: str | None, genes: list[
             "source_doc": rule.get("source_doc"),
         }
     return [flags[key] for key in sorted(flags)]
+
+
+def resistance_flags(index: SnapshotIndex, cancer_type: str | None, genes: list[str]) -> list[dict[str, Any]]:
+    """Правила resistance по (опухоль, ген); пусто = неизвестно, не «нет резистентности»."""
+    return _resistance_rules(index, cancer_type, genes)
+
+
+def resistance_coverage(index: SnapshotIndex, cancer_type: str | None, genes: list[str]) -> int:
+    """M5: число применимых resistance-правил; 0 → флаг решения None (нет покрытия)."""
+    return len(_resistance_rules(index, cancer_type, genes))

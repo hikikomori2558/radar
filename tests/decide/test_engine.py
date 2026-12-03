@@ -58,6 +58,8 @@ def inp(**kw: object) -> DecisionInput:
         "competitor_count": 0,
         "price_per_pack_base": Decimal("40000"),
         "prescribing_share_base": Decimal("0.2"),
+        "rules_verified": True,
+        "mechanism_status": "ok",
     }
     base.update(kw)
     return DecisionInput(**base)  # type: ignore[arg-type]
@@ -182,3 +184,42 @@ def test_verified_mechanism_allows_develop() -> None:
     """M8: verified GUIDELINE-факты совместимы с DEVELOP на полной цепочке."""
     d = decide(inp(rules_verified=True), RULES)
     assert d.action is RecommendationAction.DEVELOP
+
+
+def test_mechanism_unavailable_caps_watch() -> None:
+    """C11: no_targets/no_snapshot/no_rules — выше WATCH нельзя, даже при сильных данных."""
+    for status in ("no_targets", "no_snapshot", "unknown_cancer_type", "no_rules"):
+        d = decide(inp(mechanism_status=status), RULES)
+        assert d.action is RecommendationAction.WATCH
+        assert "R-mechanism-unavailable" in d.triggered_rule_ids
+
+
+def test_target_crowding_high_watches() -> None:
+    """M6: высокое crowding по мишени — WATCH до появления дифференциатора."""
+    d = decide(inp(target_crowding="high"), RULES)
+    assert d.action is RecommendationAction.WATCH
+    assert "R-target-crowding-high" in d.triggered_rule_ids
+
+
+def test_resistance_tristate() -> None:
+    """M5/M6: резистентность true → WATCH; None (нет покрытия) — не блокирует."""
+    known = decide(inp(resistance_flag=True), RULES)
+    assert known.action is RecommendationAction.WATCH and "R-resistance-known" in known.triggered_rule_ids
+    unknown = decide(inp(resistance_flag=None), RULES)
+    assert unknown.action is RecommendationAction.DEVELOP
+
+
+def test_new_predicates_are_matchable_in_table() -> None:
+    """M6: guideline_alternatives_count/biomarker_share_known реально матчатся таблицей."""
+    import copy
+
+    rules = copy.deepcopy(RULES)
+    rules["action_table"].insert(
+        0,
+        {"rule_id": "R-test-predicates", "when": {"guideline_alternatives_count": "zero"}, "action": "watch"},
+    )
+    assert decide(inp(guideline_alternatives_count=0), rules).action is RecommendationAction.WATCH
+    assert decide(inp(guideline_alternatives_count=1), rules).action is RecommendationAction.DEVELOP
+    rules["action_table"][0]["when"] = {"biomarker_share_known": "true"}
+    assert decide(inp(biomarker_share_known=True), rules).action is RecommendationAction.WATCH
+    assert decide(inp(biomarker_share_known=False), rules).action is RecommendationAction.DEVELOP

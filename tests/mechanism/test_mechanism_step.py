@@ -76,3 +76,20 @@ def test_unknown_cancer_type_is_not_guessed(tmp_path: Path, monkeypatch) -> None
     ctx = StepContext("", "", "", str(tmp_path), {})
     payload = json.loads(step_mechanism(deps, ctx))
     assert payload["programs"]["p-1"]["status"] == "unknown_cancer_type"
+
+
+def test_verified_by_dict_normalized_for_contract(tmp_path: Path, monkeypatch) -> None:
+    """M6: verified_by {reviewer,date} → строка контракта досье (не падает pydantic)."""
+    snapshot = _v2_fixture(tmp_path)
+    payload = json.loads(snapshot.read_text(encoding="utf-8"))
+    for rule in payload["rule_index"]:
+        if rule["rule_id"] == "PRAD-HRD":
+            rule["verified_by"] = {"reviewer": "Иванов И.И.", "date": "2026-12-01"}
+    snapshot.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+    monkeypatch.setenv("ONCOCORE_SNAPSHOT_PATH", str(snapshot))
+    (tmp_path / "molecules.csv").write_text("name,kind,mol_id,targets\nbrca-mol,inn,mol-test,BRCA1\n", encoding="utf-8")
+    ctx = StepContext("", "", "", str(tmp_path), {})
+    result = json.loads(step_mechanism(_deps(), ctx))
+    rules = {rule["rule_id"]: rule for rule in result["programs"]["p-1"]["rules"]}
+    assert rules["PRAD-HRD"]["verified_by"] == "Иванов И.И. (2026-12-01)"
+    assert rules["AG-HRD"]["verified_by"] is None

@@ -30,18 +30,40 @@ rules:
 #   owner_available: true | false              (права у третьей стороны, доступны к переговорам)
 #   tech_transfer: true | false
 #   pressure: low | medium | high              (от competitor_count по pressure_thresholds)
+#   mechanism: verified | unverified | unknown (правила КР прошли эксперт-ревью)
+#   mechanism_status: ok | no_targets | no_snapshot | unknown_cancer_type | no_rules | unknown
+#   guideline_alternatives_count: zero | positive | unknown
+#   target_crowding: low | medium | high | unknown
+#   resistance_flag: true | false | unknown    (unknown = нет покрытия правил M5)
+#   biomarker_share_known: true | false | unknown
 action_table:
   - rule_id: R-mechanism-unverified
     when: {mechanism: unverified}
     action: watch
+  # C11: механизм не подтверждён фактами (нет мишени/снапшота/правил) — выше WATCH нельзя.
+  - rule_id: R-mechanism-unavailable
+    when: {mechanism_status: [no_snapshot, no_targets, unknown_cancer_type, no_rules]}
+    action: watch
+  - rule_id: R-target-crowding-high
+    when: {target_crowding: high}
+    action: watch
+  - rule_id: R-resistance-known
+    when: {resistance_flag: "true"}
+    action: watch
   - rule_id: R-develop
-    when: {rights: known, floors: met, evidence: strong, profile: developable, pressure: [low, medium]}
+    when:
+      {rights: known, floors: met, evidence: strong, profile: developable,
+       pressure: [low, medium], mechanism: verified}
     action: develop
   - rule_id: R-license
-    when: {rights: known, floors: met, evidence: strong, profile: not_developable, owner_available: true}
+    when:
+      {rights: known, floors: met, evidence: strong, profile: not_developable,
+       owner_available: true, mechanism: verified}
     action: license
   - rule_id: R-manufacture
-    when: {rights: known, floors: met, evidence: strong, profile: modality_fit_only, tech_transfer: true}
+    when:
+      {rights: known, floors: met, evidence: strong, profile: modality_fit_only,
+       tech_transfer: true, mechanism: verified}
     action: manufacture
   - rule_id: R-below-floors
     when: {floors: below}

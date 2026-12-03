@@ -60,6 +60,8 @@ def test_loaded_profile_feeds_decider() -> None:
             scenario_revenues={"pessimistic": Decimal("1"), "base": Decimal("1"), "optimistic": Decimal("1")},
             modality="small_molecule",
             company_profile=profile,
+            rules_verified=True,
+            mechanism_status="ok",
         ),
         RULES,
     )
