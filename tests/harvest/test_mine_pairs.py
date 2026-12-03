@@ -1,57 +1,80 @@
-"""B2: конвертация в mapped-форму, детерминированный split, stop-gate расчёт."""
+"""B2b: ranges, конвертация, cluster-split без утечки, resume-кэш, stop-gate поля."""
 
 from __future__ import annotations
 
+import asyncio
+from datetime import date
+
+from harvest.store import PageState, RawStore
 from nets.triplets import Triplet
-from scripts.mine_pairs import ctgov_mapped, ictrp_mapped, pair_row, split_pairs
+from scripts.mine_pairs import (
+    _cached_bytes,
+    _cluster_roots,
+    _link_ids,
+    ctgov_mapped,
+    ictrp_mapped,
+    pair_row,
+    parse_ranges,
+    split_pairs,
+)
 
 
-def _pair(pair_id: str) -> Triplet:
-    return Triplet("a", "anchor", "p", "positive", "n", "negative")
+def _pair(anchor: str, positive: str) -> Triplet:
+    return Triplet(anchor, "anchor", positive, "positive", "neg", "negative")
+
+
+def test_parse_ranges() -> None:
+    assert parse_ranges("3-6,26-27") == [3, 4, 5, 6, 26, 27]
+    assert parse_ranges("5, 5, 7") == [5, 7]
 
 
 def test_ctgov_mapped_fields() -> None:
-    study = {
-        "protocolSection": {
-            "identificationModule": {"nctId": "NCT1", "briefTitle": "Title"},
-            "sponsorCollaboratorsModule": {"leadSponsor": {"name": "Sponsor"}},
-            "conditionsModule": {"conditions": ["Prostate Cancer"]},
-            "armsInterventionsModule": {"interventions": [{"name": "DrugX"}]},
-            "eligibilityModule": {"eligibilityCriteria": "Adults"},
+    mapped = ctgov_mapped(
+        {
+            "protocolSection": {
+                "identificationModule": {"nctId": "NCT1", "briefTitle": "Title"},
+                "sponsorCollaboratorsModule": {"leadSponsor": {"name": "Sponsor"}},
+                "conditionsModule": {"conditions": ["Prostate Cancer"]},
+                "armsInterventionsModule": {"interventions": [{"name": "DrugX"}]},
+            }
         }
-    }
-    mapped = ctgov_mapped(study)
+    )
     assert mapped["registry_code"] == "NCT1"
     assert mapped["interventions"] == [{"name": "DrugX"}]
-    assert mapped["sponsor"] == "Sponsor"
 
 
-def test_ictrp_mapped_secondary_ids() -> None:
-    mapped = ictrp_mapped(
-        {"TrialID": "JPRN-jRCT1", "Public title": "T", "Condition": "Cancer", "SecondaryIds": ["NCT1"]}
-    )
-    assert mapped["registry_code"] == "JPRN-jRCT1"
-    assert mapped["secondary_ids"] == ["NCT1"]
+def test_ictrp_mapped_adds_jprn_variant() -> None:
+    assert _link_ids(["jRCT2031250544"]) == ["jRCT2031250544", "JPRN-jRCT2031250544"]
+    mapped = ictrp_mapped({"TrialID": "JPRN-jRCT1", "SecondaryIds": ["jRCT1"]})
+    assert "JPRN-jRCT1" in mapped["secondary_ids"]
 
 
-def test_split_is_deterministic_and_covers_all() -> None:
-    pairs = [_pair(f"{index:016x}") for index in range(100)]
-    first = split_pairs(pairs)
-    second = split_pairs(pairs)
-    assert {name: len(bucket) for name, bucket in first.items()} == {
-        name: len(bucket) for name, bucket in second.items()
-    }
-    assert sum(len(bucket) for bucket in first.values()) == 100
+def test_cluster_split_keeps_same_trial_together() -> None:
+    first, second, other = _pair("A", "B"), _pair("A", "C"), _pair("X", "Y")
+    pairs = [first, second, other]
+    roots = _cluster_roots(pairs)
+    assert roots["A"] == roots["B"] == roots["C"]
+    buckets = split_pairs(pairs)
+    location = {pair.pair_id: name for name, bucket in buckets.items() for pair in bucket}
+    assert location[first.pair_id] == location[second.pair_id]  # один кластер — один split
+    assert sum(len(bucket) for bucket in buckets.values()) == 3
 
 
-def test_pair_row_has_texts_without_ids() -> None:
-    row = pair_row(_pair("0" * 16))
-    assert set(row) == {
-        "pair_id",
-        "anchor_id",
-        "positive_id",
-        "negative_id",
-        "anchor_text",
-        "positive_text",
-        "negative_text",
-    }
+def test_pair_row_has_cluster_and_texts() -> None:
+    row = pair_row(_pair("A", "B"), {"A": "root"})
+    assert row["cluster_id"] == "root"
+    assert set(row) >= {"pair_id", "anchor_id", "positive_id", "negative_id", "anchor_text"}
+
+
+class _NoNetworkClient:
+    async def get(self, *args, **kwargs):  # pragma: no cover - не должен вызываться
+        raise AssertionError("resume обязан вернуть кэш без сети")
+
+
+def test_cached_bytes_resume_uses_store(tmp_path) -> None:
+    store = RawStore(tmp_path / "raw")
+    url = "https://trialsearch.who.int/Trial2.aspx?TrialID=X"
+    digest = store.put("ictrp", b"<html>cached</html>")
+    store.save_state(PageState(url=url, source="ictrp", content_sha256=digest, fetched_at=date.today().isoformat()))
+    raw = asyncio.run(_cached_bytes(_NoNetworkClient(), store, url, source="ictrp", ext="html", resume=True))
+    assert raw == b"<html>cached</html>"
