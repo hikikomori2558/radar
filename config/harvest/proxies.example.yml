@@ -1,0 +1,27 @@
+# Прокси-пул harvest-слоя. Секреты — ТОЛЬКО через ${ENV}, в git их нет.
+# Гео-маршрутизация обязательна: jRCT → JP, CDE/NMPA → CN, ГРЛС/Росстат → RU.
+# Пустое значение = прямое подключение (честная деградация, статус degraded в отчёте).
+default:
+  - url: "${RADAR_PROXY_DEFAULT}"
+    geo: any
+routes:
+  jrct.niph.go.jp:
+    geo: JP
+    proxies:
+      - "${RADAR_PROXY_JP}"
+  rctportal.niph.go.jp:
+    geo: JP
+    proxies:
+      - "${RADAR_PROXY_JP}"
+  www.chinadrugtrials.org.cn:
+    geo: CN
+    proxies:
+      - "${RADAR_PROXY_CN}"
+  www.nmpa.gov.cn:
+    geo: CN
+    proxies:
+      - "${RADAR_PROXY_CN}"
+  grls.rosminzdrav.ru:
+    geo: RU
+    proxies:
+      - "${RADAR_PROXY_RU}"

@@ -10,15 +10,15 @@ sync:           ## синхронизировать окружение с lock-�
 	uv sync --frozen --all-groups --extra enrich
 
 lint:
-	uv run --no-sync python -m ruff check radar contracts eval nets tests scripts
-	uv run --no-sync python -m ruff format --check radar contracts eval nets tests scripts
+	uv run --no-sync python -m ruff check radar contracts eval nets harvest tests scripts
+	uv run --no-sync python -m ruff format --check radar contracts eval nets harvest tests scripts
 
 fmt:
-	uv run --no-sync python -m ruff format radar contracts eval nets tests scripts
-	uv run --no-sync python -m ruff check --fix radar contracts eval nets tests scripts
+	uv run --no-sync python -m ruff format radar contracts eval nets harvest tests scripts
+	uv run --no-sync python -m ruff check --fix radar contracts eval nets harvest tests scripts
 
 typecheck:
-	uv run --no-sync python -m mypy contracts radar/ingest radar/normalize radar/resolve radar/cohort radar/evidence radar/calc radar/decide radar/issue radar/orchestrator radar/provenance radar/plugins radar/api
+	uv run --no-sync python -m mypy contracts radar/ingest radar/normalize radar/resolve radar/cohort radar/evidence radar/calc radar/decide radar/issue radar/orchestrator radar/provenance radar/plugins radar/api harvest
 
 test:
 	uv run --no-sync python -m pytest
