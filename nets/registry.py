@@ -14,7 +14,6 @@ from pathlib import Path
 from contracts.enums import MetricStatus
 from contracts.metrics import MetricRecord
 from radar.provenance.atomic import atomic_write_json
-from radar.provenance.chain import sha256_hex
 
 MAX_ENCODER_PARAMS = 50_000_000
 MAX_MLP_PARAMS = 1_000_000
@@ -42,6 +41,8 @@ class ModelRecord:
     lib_versions: dict[str, str] = field(default_factory=dict)
     max_length_p99: int | None = None
     plumbing_only: bool = False
+    # ADR-0019: замороженный внешний энкодер, поверх которого обучена голова
+    base_encoder: dict[str, object] | None = None
 
 
 def validate_record(rec: ModelRecord) -> None:
@@ -85,4 +86,7 @@ def served_model(name: str, registry_path: Path = REGISTRY_PATH) -> ModelRecord 
 
 
 def weights_hash(path: Path) -> str:
-    return sha256_hex(path.read_text(encoding="utf-8") if path.suffix == ".json" else path.read_bytes().hex())
+    """sha256 ФАЙЛА (байты), не hex-строки: контракт целостности весов."""
+    import hashlib
+
+    return hashlib.sha256(path.read_bytes()).hexdigest()

@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import re
 import sys
 from datetime import date
 from pathlib import Path
@@ -31,6 +32,8 @@ from radar.ingest.loader import MappedSnapshot  # noqa: E402
 from radar.ingest.parsers.ictrp import ictrp_record  # noqa: E402
 
 CTGOV_ONE = "https://clinicaltrials.gov/api/v2/studies/{nct}"
+CRAWL = "https://trialsearch.who.int/crawl/crawl{number}.aspx"
+CRAWL_ID_RE = re.compile(r"Trial3\.aspx\?trialid=([A-Za-z0-9._%\-]+)", re.IGNORECASE)
 MIN_TOTAL = 150
 MIN_EVAL = 150
 
@@ -90,9 +93,28 @@ def pair_row(pair: Triplet) -> dict[str, Any]:
     }
 
 
+async def _discover_ids(client: FetchClient, crawl_pages: list[int], terms: list[str]) -> list[str]:
+    """ID из crawl-страниц ICTRP + первых страниц поиска; детерминированный дедуп."""
+    discovered: list[str] = []
+    for number in crawl_pages:
+        try:
+            page = await client.get(CRAWL.format(number=number), source="ictrp", ext="html")
+        except FetchError:
+            continue
+        discovered.extend(CRAWL_ID_RE.findall(page.content.decode("utf-8", "ignore")))
+    for term in terms:
+        try:
+            page = await client.get(SEARCH.format(quote(term)), source="ictrp", ext="html")
+        except FetchError:
+            continue
+        discovered.extend(TRIAL_RE.findall(page.content.decode("utf-8", "ignore")))
+    return list(dict.fromkeys(discovered))
+
+
 async def mine(
     *,
     terms: list[str],
+    crawl_pages: list[int],
     max_trials: int,
     raw_root: Path,
 ) -> tuple[list[Triplet], dict[str, Any]]:
@@ -101,33 +123,28 @@ async def mine(
     client = FetchClient(store=store, report=report, rate_per_sec=3.0)
     ictrp_records: dict[str, dict[str, Any]] = {}
     nct_needed: set[str] = set()
+    discovered = await _discover_ids(client, crawl_pages, terms)
     try:
-        for term in terms:
-            try:
-                page = await client.get(SEARCH.format(quote(term)), source="ictrp", ext="html")
-            except FetchError:
+        for trial_id in list(dict.fromkeys(discovered)):
+            if len(ictrp_records) >= max_trials:
+                break
+            if trial_id in ictrp_records:
                 continue
-            ids = list(dict.fromkeys(TRIAL_RE.findall(page.content.decode("utf-8", "ignore"))))
-            for trial_id in ids:
-                if len(ictrp_records) >= max_trials:
-                    break
-                if trial_id in ictrp_records:
-                    continue
-                try:
-                    detail = await client.get(TRIAL.format(quote(trial_id)), source="ictrp", ext="html")
-                    record = ictrp_record(
-                        detail.content.decode("utf-8", "ignore"),
-                        source_url=TRIAL.format(trial_id),
-                        as_of=date.today(),
-                    )
-                except (FetchError, ValueError):
-                    continue
-                payload = record.payload
-                mapped = ictrp_mapped(payload)
-                if not mapped["secondary_ids"]:
-                    continue
-                ictrp_records[trial_id] = mapped
-                nct_needed.update(sid for sid in mapped["secondary_ids"] if sid.upper().startswith("NCT"))
+            try:
+                detail = await client.get(TRIAL.format(quote(trial_id)), source="ictrp", ext="html")
+                record = ictrp_record(
+                    detail.content.decode("utf-8", "ignore"),
+                    source_url=TRIAL.format(trial_id),
+                    as_of=date.today(),
+                )
+            except (FetchError, ValueError):
+                continue
+            payload = record.payload
+            mapped = ictrp_mapped(payload)
+            if not mapped["secondary_ids"]:
+                continue
+            ictrp_records[trial_id] = mapped
+            nct_needed.update(sid for sid in mapped["secondary_ids"] if sid.upper().startswith("NCT"))
         ctgov_records: dict[str, dict[str, Any]] = {}
         for nct in sorted(nct_needed)[:max_trials]:
             try:
@@ -145,6 +162,7 @@ async def mine(
     pairs = build_triplets(snapshot, snapshot)
     report.finish()
     stats = {
+        "discovered": len(discovered),
         "ictrp_trials": len(ictrp_records),
         "ctgov_trials": len(ctgov_records),
         "nct_needed": len(nct_needed),
@@ -157,11 +175,15 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Добыча пар ER (ICTRP ↔ CT.gov)")
     parser.add_argument("--terms", default="jRCT* cancer,ChiCTR* cancer")
     parser.add_argument("--max-trials", type=int, default=300)
+    parser.add_argument("--crawl-pages", default="26,27,3,4,5,6", help="crawl-страницы ICTRP (ID jRCT/ChiCTR)")
     parser.add_argument("--out", default="data/artifacts/pairs")
     parser.add_argument("--raw-cache", default="data/external/raw")
     args = parser.parse_args(argv)
     terms = [item.strip() for item in args.terms.split(",") if item.strip()]
-    pairs, stats = asyncio.run(mine(terms=terms, max_trials=args.max_trials, raw_root=Path(args.raw_cache)))
+    crawl_pages = [int(item) for item in args.crawl_pages.split(",") if item.strip()]
+    pairs, stats = asyncio.run(
+        mine(terms=terms, crawl_pages=crawl_pages, max_trials=args.max_trials, raw_root=Path(args.raw_cache))
+    )
     buckets = split_pairs(pairs)
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)

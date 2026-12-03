@@ -138,5 +138,5 @@ omit = ["**/__main__.py"]
 
 [[tool.mypy.overrides]]
 # Опциональные harvest-зависимости: в CI без extra их нет; импорты ленивые.
-module = ["camoufox.*", "ddddocr"]
+module = ["camoufox.*", "ddddocr", "torch.*", "sentence_transformers.*", "safetensors.*"]
 ignore_missing_imports = true
