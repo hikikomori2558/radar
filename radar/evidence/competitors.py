@@ -13,6 +13,7 @@ import csv
 import datetime as dt
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 import yaml
 
@@ -61,9 +62,54 @@ def load_meta(path: Path) -> dict[str, str]:
     return meta
 
 
+PHASE_23 = {"phase2", "phase3", "phase2_3"}
+
+
+def per_program_pressure(
+    cohorts: dict[str, dict[str, Any]],
+    world_programs: list[dict[str, Any]],
+) -> dict[str, dict[str, Any]]:
+    """D-03: давление конкурентов ПО ПРОГРАММЕ — другие программы II/III той же когорты.
+
+    Программы дедуплицируются по program_key (записи реестров не считаются).
+    Пустая когорта (нет известных признаков) — count=None/status=unknown, не 0:
+    «не посчитали» и «конкурентов нет» — разные утверждения.
+    """
+    featured: dict[str, frozenset[str]] = {}
+    for item in world_programs:
+        program = str(item.get("program_key") or "")
+        if not program or str(item.get("phase") or "") not in PHASE_23:
+            continue
+        features = frozenset(str(value) for value in item.get("cohort_features") or [])
+        featured[program] = featured.get(program, frozenset()) | features
+    out: dict[str, dict[str, object]] = {}
+    for program in sorted(cohorts):
+        raw = cohorts[program].get("cohort_features") or []
+        features = frozenset(str(value) for value in raw)
+        if not features:
+            out[program] = {
+                "cohort_features": [],
+                "world_programs": [],
+                "count": None,
+                "status": "unknown",
+                "reason": "признаки когорты не извлечены",
+            }
+            continue
+        peers = sorted(
+            other for other, other_features in featured.items() if other != program and other_features == features
+        )
+        out[program] = {
+            "cohort_features": sorted(features),
+            "world_programs": peers,
+            "count": len(peers),
+            "status": "ok",
+        }
+    return out
+
+
 def build_competitor_map(
     cohort_features: frozenset[str],
-    world_programs: list[dict[str, str]],
+    world_programs: list[dict[str, Any]],
     reference_dir: Path = Path("data/reference"),
     extra_gaps: list[dict[str, str]] | None = None,
 ) -> CompetitorMap:

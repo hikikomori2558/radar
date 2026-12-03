@@ -10,6 +10,7 @@ from radar.evidence.competitors import (
     ReferenceUnavailableError,
     build_competitor_map,
     load_meta,
+    per_program_pressure,
     write_stub_references,
 )
 
@@ -107,6 +108,34 @@ def test_competitor_map_with_stubs(tmp_path: Path) -> None:
     assert res.rf_cost_per_course and "Zexaromide" in res.rf_cost_per_course
     assert res.rf_financing and "ЖНВЛП" in res.rf_financing
     assert res.guidelines
+
+
+def test_per_program_pressure_differs_and_dedupes() -> None:
+    """D-03: давление по программам; дубли записей и чужая когорта не считаются."""
+    cohorts = {
+        "p1": {"cohort_features": ["mcrpc", "hrr"]},
+        "p2": {"cohort_features": ["mcrpc", "hrr"]},
+        "p3": {"cohort_features": ["mhspc"]},
+        "p4": {"cohort_features": []},
+    }
+    world = [
+        {"program_key": "p1", "phase": "phase2", "cohort_features": ["mcrpc", "hrr"]},
+        {"program_key": "p2", "phase": "phase3", "cohort_features": ["mcrpc", "hrr"]},
+        {"program_key": "p2", "phase": "phase3", "cohort_features": ["mcrpc", "hrr"]},  # дубль записи
+        {"program_key": "p3", "phase": "phase2", "cohort_features": ["mhspc"]},
+        {"program_key": "p5", "phase": "phase1", "cohort_features": ["mcrpc", "hrr"]},
+    ]
+    out = per_program_pressure(cohorts, world)
+    assert out["p1"]["count"] == 1 and out["p1"]["world_programs"] == ["p2"]
+    assert out["p2"]["count"] == 1 and out["p2"]["world_programs"] == ["p1"]
+    assert out["p3"]["count"] == 0
+    assert out["p4"] == {
+        "cohort_features": [],
+        "world_programs": [],
+        "count": None,
+        "status": "unknown",
+        "reason": "признаки когорты не извлечены",
+    }
 
 
 def test_no_rf_data_is_not_no_alternatives(tmp_path: Path) -> None:
