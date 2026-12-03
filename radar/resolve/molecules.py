@@ -40,6 +40,7 @@ class MoleculeIndex:
     names: dict[str, str]  # нормализованное имя → mol_id
     available: bool  # справочник прочитан (нет файла → все имена сами себе identity)
     targets: dict[str, list[str]] = field(default_factory=dict)  # mol_id → гены-мишени (символы)
+    modalities: dict[str, str] = field(default_factory=dict)  # mol_id → модальность (если колонка есть)
 
     @classmethod
     def load(cls, reference_dir: str | Path) -> MoleculeIndex:
@@ -48,6 +49,7 @@ class MoleculeIndex:
             return MoleculeIndex(names=EMPTY, available=False)  # «данных нет» — не выдумываем
         names: dict[str, str] = {}
         genes: dict[str, set[str]] = {}
+        modalities: dict[str, str] = {}
         with path.open("r", encoding="utf-8") as fh:
             for row in csv.DictReader(fh):
                 name = normalize_name(row.get("name", ""))
@@ -55,6 +57,9 @@ class MoleculeIndex:
                 if not (name and mol):
                     continue
                 names[name] = mol
+                modality = str(row.get("modality") or "").strip()
+                if modality:
+                    modalities[mol] = modality
                 # колонка targets необязательна: нет колонки/значения → «данных нет», не выдумываем
                 genes.setdefault(mol, set()).update(
                     gene
@@ -65,7 +70,10 @@ class MoleculeIndex:
                     if gene
                 )
         return MoleculeIndex(
-            names=names, available=True, targets={mol: sorted(found) for mol, found in genes.items() if found}
+            names=names,
+            available=True,
+            targets={mol: sorted(found) for mol, found in genes.items() if found},
+            modalities=modalities,
         )
 
     def lookup(self, name: str) -> str | None:
@@ -75,6 +83,10 @@ class MoleculeIndex:
     def targets_of(self, mol_id: str) -> list[str]:
         """Гены-мишени молекулы (символы, верхний регистр, сортировка); [] = в справочнике их нет."""
         return self.targets.get(mol_id, [])
+
+    def modality_of(self, mol_id: str) -> str | None:
+        """Модальность из необязательной колонки modality; None — не выдумываем."""
+        return self.modalities.get(mol_id)
 
 
 def mol_identity(name: str, index: MoleculeIndex) -> str:
