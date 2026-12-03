@@ -37,6 +37,7 @@ class FetchClient:
         report: HarvestReport | None = None,
         proxies: ProxyPool | None = None,
         client_factory: Callable[[str | None], httpx.AsyncClient] | None = None,
+        transport: httpx.AsyncBaseTransport | None = None,
         user_agent: str = "OncoRadarHarvest/1.0 (+https://github.com/hikikomori2558/radar)",
         rate_per_sec: float = 1.0,
         concurrency: int = 2,
@@ -54,6 +55,7 @@ class FetchClient:
         self.report = report
         self.proxies = proxies
         self._client_factory = client_factory
+        self._transport = transport
         self.user_agent = user_agent
         self.rate_per_sec = rate_per_sec
         self.concurrency = concurrency
@@ -85,6 +87,8 @@ class FetchClient:
                 }
                 if proxy:
                     kwargs["proxy"] = proxy
+                if self._transport is not None:
+                    kwargs["transport"] = self._transport
                 client = httpx.AsyncClient(**kwargs)
             self._clients[proxy] = client
         return client
