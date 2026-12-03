@@ -45,3 +45,15 @@ docker compose --profile harvest run --rm harvest --check
 - Прокси/ключи — только env; в git и снапшоты не попадают.
 - Сырьё и скриншоты — `data/external/raw/` (gitignored); повторный разбор идёт из кэша.
 - Источник недоступен → `unavailable` в манифесте с причиной; никакой подделки.
+
+## Когорты РФ (A5b)
+
+`scripts/harvest_cohorts.py` разбирает таблицу 51 Каприн и соавт. (2024) из
+`data/external/registry_dump.txt` и пишет `data/reference-live/cohort_sizes.csv`
+(+ meta с источником, страницей и ограничениями).
+
+Численности mHSPC/nmCRPC/mCRPC в таблице НЕТ: IV стадия ≠ M1, долю IV нельзя
+переносить на накопленный контингент. Поэтому `cohort_sizes.csv` остаётся без
+строк для этих признаков — расчёт честно даёт `not_defined`, а не выдуманное
+число. `cohort_sizes.csv.meta.yml` имеет `strict: true`: `known`/`derived` без
+`source` (а `derived` без `formula`) отвергаются при загрузке.
