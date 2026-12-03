@@ -352,6 +352,10 @@ def step_mechanism(deps: dict[str, Any], ctx: StepContext) -> str:
         phases_by_program,
         crowd_rules,
         cancer_by_program={pk: str(entry.get("cancer_type") or "") for pk, entry in programs.items()},
+        cohort_by_program={
+            pk: set((deps["cohort"]["cohorts"].get(pk) or {}).get("cohort_features") or [])
+            for pk in programs
+        },
     )
     for pk, entry in programs.items():
         entry["crowding"] = crowd[pk]

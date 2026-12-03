@@ -40,20 +40,24 @@ def crowding(
     rules: dict[str, Any],
     *,
     cancer_by_program: dict[str, str] | None = None,
+    cohort_by_program: dict[str, set[str]] | None = None,
 ) -> dict[str, dict[str, Any]]:
     """Для каждой программы: число других программ II/III с общим геном (по program_key)."""
     out: dict[str, dict[str, Any]] = {}
     for program in sorted(genes_by_program):
         genes = set(genes_by_program[program])
         phases = phases_by_program.get(program, set())
-        if not genes or not (phases & PHASE_23):
-            out[program] = {"level": "unknown", "count": None, "reason": "нет мишени/фазы II–III"}
+        cancer = (cancer_by_program or {}).get(program, "")
+        if not genes or not (phases & PHASE_23) or (cancer_by_program is not None and not cancer):
+            out[program] = {"level": "unknown", "count": None, "reason": "нет мишени/фазы II–III/опухоли"}
             continue
         count = 0
         for other in sorted(genes_by_program):
             if other == program or not (phases_by_program.get(other, set()) & PHASE_23):
                 continue
             if cancer_by_program and cancer_by_program.get(program) != cancer_by_program.get(other):
+                continue
+            if cohort_by_program and cohort_by_program.get(program) != cohort_by_program.get(other):
                 continue
             if genes & set(genes_by_program[other]):
                 count += 1

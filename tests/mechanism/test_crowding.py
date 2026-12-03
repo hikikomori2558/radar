@@ -17,4 +17,4 @@ def test_counts_other_programs_by_gene_and_phase() -> None:
 
 def test_unknown_phase_is_not_guessed() -> None:
     out = crowding({"p1": ["AR"], "p2": ["AR"]}, {"p1": {"phase2"}, "p2": set()}, RULES)
-    assert out["p2"] == {"level": "unknown", "count": None, "reason": "нет мишени/фазы II–III"}
+    assert out["p2"] == {"level": "unknown", "count": None, "reason": "нет мишени/фазы II–III/опухоли"}
