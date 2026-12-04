@@ -96,4 +96,7 @@ def collect_chictr(
     except BrowserError as exc:
         source.status = "partial" if records else "unavailable"
         source.error = f"{exc.kind}: {exc}"
+    if not records and source.status == "ok":
+        source.status = "unavailable"
+        source.error = "0 записей: поиск/термины не дали карточек"
     return records

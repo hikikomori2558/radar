@@ -19,6 +19,13 @@
 | Packaging | снимки/reference-live/models/OncoCore v2/выбранный run; без hf-cache | `tests/api/test_package.py`, `scripts/make_package.py` |
 | M7 | новизна в выпуске: новая мишень + класс вне РФ-практики | `tests/issue/test_novelty.py`, `tests/canary/test_canaries_mechanism.py::test_c19_novelty_flags_new_target_and_class` |
 
+## Закрыто: CN/JP discovery
+
+- jRCT: ICTRP-индекс `JPRN-jRCT...` → native detail; прямого поиска jRCT нет (ToS).
+- ChiCTR/CDE/NMPA: свои термины доходят до коллекторов; 0 записей и частичные сбои — явный статус.
+- JPRN native detail не добавляется без подтверждённого endpoint/ToS; JPRN-UMIN доступен через ICTRP.
+- Прокси-маршруты: `datasearch.nmpa.gov.cn`, `www.chictr.org.cn`; конфиг грузится из `config/harvest/proxies.yml`, если задан.
+
 ## Отложено осознанно (MECHANISM_PLAN §5)
 
 - Real HTTP Remote executor — только Local; Remote остаётся интерфейсом.
