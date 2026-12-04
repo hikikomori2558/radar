@@ -7,8 +7,8 @@ from __future__ import annotations
 
 import pytest
 from contracts.calc import ScenarioKind
-from radar.mechanism.biomarkers import biomarker_positive, midpoint_population
 from radar.issue.novelty import program_novelty
+from radar.mechanism.biomarkers import biomarker_positive, midpoint_population
 from radar.mechanism.crowding import crowding, program_phases
 from radar.mechanism.snapshot import SnapshotError, _validate_prevalence
 from radar.orchestrator.graph import invalidation_set
