@@ -38,13 +38,13 @@ def cache_key(step_name: str, code_version: str, config_hash: str, input_hashes:
     return sha256_hex(payload)
 
 
-def artifact_path(key: str) -> Path:
-    return artifacts_dir() / f"artifact-{key}.json"
+def artifact_path(key: str, root: Path | None = None) -> Path:
+    return (root or artifacts_dir()) / f"artifact-{key}.json"
 
 
-def store_artifact(key: str, content: str, step_name: str) -> ArtifactRef:
+def store_artifact(key: str, content: str, step_name: str, *, root: Path | None = None) -> ArtifactRef:
     """Content-addressed запись: путь = ключ кэша, внутри — содержимое + хэш + шаг."""
-    path = artifact_path(key)
+    path = artifact_path(key, root)
     payload = json.dumps(
         {"cache_key": key, "step": step_name, "content_sha256": sha256_hex(content), "content": content},
         ensure_ascii=False,
@@ -53,9 +53,9 @@ def store_artifact(key: str, content: str, step_name: str) -> ArtifactRef:
     return ArtifactRef(step_name=step_name, hash=sha256_hex(content))
 
 
-def load_artifact(key: str) -> tuple[str, str] | None:
+def load_artifact(key: str, *, root: Path | None = None) -> tuple[str, str] | None:
     """Чтение артефакта: (content, content_sha256). None = промах или повреждён."""
-    path = artifact_path(key)
+    path = artifact_path(key, root)
     if not path.exists():
         return None
     try:
