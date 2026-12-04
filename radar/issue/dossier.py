@@ -101,6 +101,15 @@ def _grounding_facts(dossier: Dossier, demand: DemandResult) -> list[str]:
                 *mechanism.genes,
             ]
         )
+        for fact in mechanism.alteration_frequency:
+            numbers.extend(
+                [
+                    str(fact.get("gene") or ""),
+                    str(fact.get("cancer_type") or ""),
+                    str(fact.get("value") or ""),
+                    str(fact.get("unit") or ""),
+                ]
+            )
         for rule in mechanism.rules:
             numbers.extend(
                 [
@@ -189,6 +198,16 @@ def _mechanism_lines(block: MechanismBlock | None) -> list[str]:
         f"Опухоль (OncoTree): {block.cancer_type}; мишени: {', '.join(block.genes) or '—'}.",
         f"Версия свода: {version}; правила без экспертного ревью: {'да' if unverified else 'нет'}.",
     ]
+    if block.alteration_frequency:
+        lines.append("Глобальная частота альтераций (не РФ, не подменяет prevalence):")
+        for fact in block.alteration_frequency:
+            prov = (fact.get("provenance") or [{}])[0]
+            lines.append(
+                f"- {fact.get('gene')} / {fact.get('cancer_type')}: "
+                f"{fact.get('value')} {fact.get('unit') or '%'} "
+                f"(source={prov.get('source_id', '—')}, locator={prov.get('record_locator', '—')}, "
+                f"date={prov.get('publication_date') or prov.get('ingest_date') or '—'})"
+            )
     for rule in block.rules:
         parts = [f"- {rule.rule_id} ({rule.effect}, {rule.alteration_class})"]
         if rule.therapy_class:

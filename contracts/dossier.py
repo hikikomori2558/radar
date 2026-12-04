@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from pydantic import BaseModel, ConfigDict
 
 from contracts.base import Provenance, ProvenanceRef
@@ -158,6 +160,7 @@ class MechanismBlock(BaseModel):
     icd10: str | None = None
     genes: list[str] = []
     rules: list[MechanismRule] = []
+    alteration_frequency: list[dict[str, Any]] = []
     snapshot_schema: str | None = None
     snapshot_sha256: str = ""
     note: str = ""
