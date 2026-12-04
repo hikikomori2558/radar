@@ -59,10 +59,10 @@ class LocalExecutor:
 
 
 class RemoteExecutor:
-    """Тот же контракт: задачи через координатор (lease), артефакты туда же.
+    """LEGACY in-process прототип; боевой HTTP-путь — RemoteClient/RemoteWorker.
 
-    В прототипе шаг исполняется локально, но ЦИКЛlease/heartbeat/parked —
-    тот же, что у HTTP-воркера (in-process ASGI подменяет только транспорт).
+    Оставлен для обратной совместимости unit-тестов; run_pipeline(executor="remote")
+    использует настоящий HTTP-координатор и воркер (см. coordinator_http.py).
     """
 
     def __init__(

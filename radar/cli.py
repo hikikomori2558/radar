@@ -327,6 +327,29 @@ def eval_report(out: str = "") -> None:
 
 
 @app.command()
+def worker(
+    coordinator: str = typer.Option(..., help="URL координатора, напр. http://127.0.0.1:8080"),
+    token: str = typer.Option("", envvar="RADAR_REMOTE_TOKEN"),
+    capabilities: str = typer.Option("cpu,io", help="capabilities через запятую"),
+    run_id: str | None = typer.Option(None, help="ограничить задачи одним run_id"),
+    once: bool = typer.Option(False, help="взять один job и выйти"),
+) -> None:
+    """HTTP-воркер RemoteExecutor: pull задач по lease, исполнение allowlist-шагов."""
+    from radar.orchestrator.remote_client import RemoteClient
+    from radar.orchestrator.worker import RemoteWorker
+
+    caps = [item.strip() for item in capabilities.split(",") if item.strip()]
+    client = RemoteClient(base_url=coordinator, token=token)
+    remote = RemoteWorker(client, f"worker-{__import__('os').getpid()}", caps)
+    if once:
+        worked = remote.run_once(run_id)
+        typer.echo("job выполнен" if worked else "очередь пуста")
+        return
+    typer.echo(f"worker: {coordinator} capabilities={caps}")
+    remote.run_forever(run_id)
+
+
+@app.command()
 def backup() -> None:
     """Бэкап состояния: SQLite .backup → gzip → ротация (МЗ §42.2)."""
     from radar.orchestrator.backup import backup_db, rotate_backups, write_backup_manifest
