@@ -40,7 +40,7 @@ items:
   - {id: M4-crowding,     status: done, pr: "p8", test: "tests/mechanism/test_crowding.py::test_duplicate_records_of_same_program_do_not_grow_count"}
   - {id: M5-resistance,   status: done, pr: "p7", test: "tests/mechanism/test_resistance.py::test_coverage_distinguishes_no_rule_from_no_resistance"}
   - {id: M6-decide-inputs, status: done, pr: "p10", test: "tests/decide/test_engine.py::test_new_predicates_are_matchable_in_table"}
-  - {id: M7-novelty,      status: open, pr: "", test: ""}
+  - {id: M7-novelty,      status: done, pr: "m7", test: "tests/canary/test_canaries_mechanism.py::test_c19_novelty_flags_new_target_and_class"}
   - {id: M8-reachable,    status: done, pr: "p10", test: "tests/e2e/test_mechanism_positive.py::test_verified_mechanism_positive_chain_develops"}
   # --- W4 ---
   - {id: W4-dossier,      status: open, pr: "", test: ""}

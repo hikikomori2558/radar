@@ -7,6 +7,11 @@
 <h1>1. Запуск (артефакт {{ run_id }})</h1>
 <h2>Модель</h2>
 <p>model_status: <b>{{ summary.model_status.status or "unknown" }}</b>{% if summary.model_status.version %} · {{ summary.model_status.version }}{% endif %}</p>
+{% if summary.issue and summary.issue.get("novelty") %}
+<h2>M7: новизна механизма</h2>
+<p>Новые мишени: {{ summary.issue.novelty.new_target_programs|join(", ") or "—" }}</p>
+<p>Новый класс для РФ-практики: {{ summary.issue.novelty.new_class_programs|join(", ") or "—" }}</p>
+{% endif %}
 <h2>Решения по программам</h2>
 <table><tr><th>программа</th><th>действие</th><th>правило</th><th>механизм</th></tr>
 {% for pk, d in summary.decisions.items() %}<tr><td>{{ pk }}</td><td>{{ d.action }}</td><td>{{ d.triggered_rule_ids|join(", ") }}</td><td>{{ (summary.mechanism.get(pk) or {}).status or "—" }}</td></tr>{% endfor %}</table>

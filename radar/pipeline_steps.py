@@ -958,13 +958,19 @@ def step_competitors(deps: dict[str, Any], ctx: StepContext) -> str:
 def step_issue(deps: dict[str, Any], ctx: StepContext) -> str:
     """S9 (F2.1–F2.8): выпуск — группировка событий по программам, отбор 3–5."""
     from radar.issue.builder import build_issue
+    from radar.issue.novelty import portfolio_targets, program_novelty
     from radar.issue.selection import load_selection
+    from radar.paths import data_dir
+    from radar.resolve.molecules import MoleculeIndex
 
     diff_payload = deps["diff"]
     decide_payload = deps["decide"]
     resolve_payload = deps["resolve"]
     normalize_to = deps["normalize"]["to"]
-    from radar.paths import data_dir
+    normalize_from = deps["normalize"]["from"]
+    mechanism_programs = (deps.get("mechanism") or {}).get("programs", {})
+    molecule_index = MoleculeIndex.load(ctx.reference_dir)
+    novelty = program_novelty(mechanism_programs, portfolio_targets(normalize_from, molecule_index))
 
     previous_log = data_dir() / "artifacts" / "radar_candidates_log.jsonl"
     selection = load_selection(ctx.config_path("issue_selection.yml"))
@@ -975,6 +981,7 @@ def step_issue(deps: dict[str, Any], ctx: StepContext) -> str:
         normalize_to,
         previous_log_path=str(previous_log),
         selection=selection or {},
+        novelty=novelty,
     )
     return canonical_json(
         {

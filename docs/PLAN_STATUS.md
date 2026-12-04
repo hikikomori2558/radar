@@ -17,10 +17,10 @@
 | C11–C18 | канарейки механизма + мутации волны 8 | `tests/canary/test_canaries_mechanism.py`, `scripts/mutate.py` |
 | API/UI | артефактные экраны, 4 ползунка, карточки механизма/модели | `tests/api/test_screens.py`, `docs/DEFENSE_SCRIPT.md` |
 | Packaging | снимки/reference-live/models/OncoCore v2/выбранный run; без hf-cache | `tests/api/test_package.py`, `scripts/make_package.py` |
+| M7 | новизна в выпуске: новая мишень + класс вне РФ-практики | `tests/issue/test_novelty.py`, `tests/canary/test_canaries_mechanism.py::test_c19_novelty_flags_new_target_and_class` |
 
 ## Отложено осознанно (MECHANISM_PLAN §5)
 
-- M7 «новизна механизма в выпуске» — не входит в W3-приёмку.
 - Real HTTP Remote executor — только Local; Remote остаётся интерфейсом.
 - W6 (расширение источников за пределы текущих) и CN/JP discovery — после пилота.
 

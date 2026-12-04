@@ -334,6 +334,10 @@ def test_control_point_one_candidate_through_pipeline(snapshots: Path, tmp_path:
     assert evidence["grade"] in ("A", "B", "C", "D", None)
     assert evidence["grade_basis"]
 
+    issue_payload = res.step_outputs["issue"]["issue"]
+    assert issue_payload["novelty"]["new_target_programs"] is not None  # M7: novelty-секция
+    assert isinstance(issue_payload["novelty"]["new_class_programs"], list)
+
     competitors = res.step_outputs["competitors"]
     assert competitors["stage"] == "real"
     assert competitors["competitors"]["rf_data_available"] is False  # справочников РФ нет — честно

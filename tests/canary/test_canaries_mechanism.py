@@ -8,6 +8,7 @@ from __future__ import annotations
 import pytest
 from contracts.calc import ScenarioKind
 from radar.mechanism.biomarkers import biomarker_positive, midpoint_population
+from radar.issue.novelty import program_novelty
 from radar.mechanism.crowding import crowding, program_phases
 from radar.mechanism.snapshot import SnapshotError, _validate_prevalence
 from radar.orchestrator.graph import invalidation_set
@@ -94,3 +95,17 @@ def test_c18_target_join_uses_molecule_targets() -> None:
     index = MoleculeIndex.load("data/fixtures/reference")
     assert index.targets_of("mol-zx1043") == ["ATM"]
     assert index.targets_of("mol-zx1042") == ["AR"]
+
+
+def test_c19_novelty_flags_new_target_and_class() -> None:
+    """M7: мишень вне портфеля A → new_targets; no_rules → new_class."""
+    out = program_novelty(
+        {
+            "p-new": {"status": "ok", "genes": ["BRCA1"], "rules": [{}]},
+            "p-class": {"status": "no_rules", "genes": ["AR"], "rules": []},
+        },
+        {"AR"},
+    )
+    assert out["programs"]["p-new"]["new_targets"] == ["BRCA1"]
+    assert out["programs"]["p-class"]["new_class"] is True
+    assert out["new_target_programs"] == ["p-new"]

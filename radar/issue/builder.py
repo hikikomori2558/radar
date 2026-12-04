@@ -36,6 +36,7 @@ class Signal:
     section: str
     events: list[dict[str, Any]]
     priority_change: dict[str, Any] | None = None  # {was, now, lowered, reason, rules}
+    novelty: dict[str, Any] = field(default_factory=dict)  # M7: new_targets/new_class
 
 
 @dataclass
@@ -49,6 +50,7 @@ class RadarIssue:
     unresolved_signals: list[dict[str, str]] = field(default_factory=list)
     selected_programs: list[str] = field(default_factory=list)
     priority_changes: list[dict[str, Any]] = field(default_factory=list)
+    novelty: dict[str, Any] = field(default_factory=dict)  # M7: новизна механизма
     log_text: str = ""  # F2.6: содержимое лога кандидатов (файл пишет пайплайн из артефакта)
 
     def to_payload(self) -> dict[str, Any]:
@@ -62,6 +64,7 @@ class RadarIssue:
             "unresolved_signals": self.unresolved_signals,
             "selected_programs": self.selected_programs,
             "priority_changes": self.priority_changes,
+            "novelty": self.novelty,
         }
 
 
@@ -74,6 +77,7 @@ def build_issue(  # noqa: PLR0912, PLR0915 — проход по типам со
     previous_log_path: str | None = None,
     log_path: str | None = None,  # прямой вызов пишет файл; шаг — только log_text (пайплайн материализует)
     selection: dict[str, Any],
+    novelty: dict[str, Any] | None = None,
 ) -> RadarIssue:
     """F2.4: выпуск = группировка событий по ПРОГРАММАМ из resolve (не пустые словари)."""
     program_of_record: dict[str, str] = resolve_payload["program_key"]
@@ -87,6 +91,8 @@ def build_issue(  # noqa: PLR0912, PLR0915 — проход по типам со
     prev_actions = load_previous_actions(previous_log_path)
 
     issue = RadarIssue(from_snapshot=str(diff_payload["from"]), to_snapshot=str(diff_payload["to"]))
+    issue.novelty = novelty or {}
+    novelty_programs = issue.novelty.get("programs", {}) if issue.novelty else {}
     issue.unavailable_sources = list(diff_payload.get("unavailable_sources", []))
     sections: dict[str, list[dict[str, Any]]] = {name: [] for name in SECTIONS}
     program_events: dict[str, list[dict[str, Any]]] = {}
@@ -152,6 +158,7 @@ def build_issue(  # noqa: PLR0912, PLR0915 — проход по типам со
         is_reg = first_kind.startswith(("approval", "refusal", "withdrawal", "submission", "reg_event"))
         sections_for_event = classify_section("reg_event" if is_reg else "trial", str(events[0]["phase"]))
         signal = Signal(program_key=program, section=sections_for_event[0], events=events)
+        signal.novelty = novelty_programs.get(program, {})
         signals_by_program[program] = signal
         decision = decisions.get(program)
         was = prev_actions.get(program)
@@ -177,6 +184,7 @@ def build_issue(  # noqa: PLR0912, PLR0915 — проход по типам со
                     "section": signal.section,
                     "events": signal.events,
                     "priority_change": signal.priority_change,
+                    "novelty": signal.novelty,
                 }
             )
 
@@ -185,12 +193,15 @@ def build_issue(  # noqa: PLR0912, PLR0915 — проход по типам со
     w_strong = int(weights.get("strong_event", 2))
     w_lowered = int(weights.get("priority_lowered", 3))
     w_other = int(weights.get("other", 1))
+    w_novelty = int(weights.get("novelty", 2))
     ranked = []
     for program, signal in signals_by_program.items():
         strong = any(e["event_kind"] in STRONG_EVENT_KINDS for e in signal.events)
         score = w_strong if strong else w_other
         if signal.priority_change and signal.priority_change.get("lowered"):
             score += w_lowered
+        if signal.novelty.get("new_targets") or signal.novelty.get("new_class"):
+            score += w_novelty
         ranked.append((-score, program))
     ranked.sort()
     max_candidates = int(selection.get("max_candidates", CANDIDATE_LIMIT_MAX))
