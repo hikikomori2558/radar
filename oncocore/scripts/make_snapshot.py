@@ -348,6 +348,45 @@ def build_target(gene: str, now: str, snapshot_id: str, ingest_date: str,
     return {"gene": gene, "facts": facts}
 
 
+def load_alteration_frequency(path: Path, targets: dict[str, dict], *,
+                               now: str, ingest_date: str) -> list[str]:
+    """W6: licensed-файл global alteration frequency → facts target.alteration_frequency.<cancer>.
+
+    Без файла/полей — ничего не добавляем. prevalence РФ не подменяется.
+    """
+    data = json.loads(path.read_text(encoding="utf-8"))
+    entries = data.get("entries") or []
+    if not isinstance(entries, list):
+        raise ValueError("alteration_frequency: entries не список")
+    added: list[str] = []
+    for entry in entries:
+        gene = str(entry.get("gene") or "").upper()
+        cancer = str(entry.get("cancer_type") or "").lower()
+        value = entry.get("value")
+        source = entry.get("source") or {}
+        study = str(entry.get("study") or source.get("study") or "")
+        if not gene or not cancer or value is None or not study or not source.get("citation"):
+            raise ValueError("alteration_frequency: нужны gene/cancer_type/value/study/source.citation")
+        if gene not in targets:
+            continue
+        prov = [{
+            "source_id": "open_cohort",
+            "record_locator": study,
+            "ingest_date": ingest_date,
+            "raw_sha256": sha256_text(canonical(entry)),
+        }]
+        targets[gene]["facts"].append(fact(
+            f"target.alteration_frequency.{cancer}", value,
+            "open cohort alteration frequency (global; not RU)", now, "", prov,
+            unit=str(entry.get("unit") or "%"),
+            note=f"license={data.get('license', 'unknown')}; source={source.get('citation')}",
+        ))
+        added.append(f"{gene}:{cancer}")
+    for rec in targets.values():
+        rec["facts"].sort(key=lambda f: f["key"])
+    return sorted(added)
+
+
 # ---------------------------------------------------------------------------
 def main() -> None:
     ap = argparse.ArgumentParser(description="OncoCore KB snapshot emitter (schema v1/v2)")
@@ -362,6 +401,8 @@ def main() -> None:
     ap.add_argument("--pretty", action="store_true")
     ap.add_argument("--prevalence", default=None,
                     help="путь к biomarker_prevalence_ru.json (default: backend/assets/…)")
+    ap.add_argument("--alteration-frequency", default=None,
+                    help="W6: licensed JSON global alteration frequency (optional)")
     args = ap.parse_args()
 
     now_dt = datetime.fromisoformat(args.now) if args.now \
@@ -420,6 +461,10 @@ def main() -> None:
         rec = build_target(gene, now, "", ingest_date, rules_sha, kb_sha,
                            structures_dir, rule_idx)
         targets[gene] = rec
+    if args.alteration_frequency:
+        af_path = Path(args.alteration_frequency)
+        input_hashes["external:alteration_frequency"] = sha256_file(af_path)
+        load_alteration_frequency(af_path, targets, now=now, ingest_date=ingest_date)
 
     payload = {
         "schema_version": "1.0",

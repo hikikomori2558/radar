@@ -299,7 +299,7 @@ def step_mechanism(deps: dict[str, Any], ctx: StepContext) -> str:
     загрузчика не валит пайплайн: отсутствие/битый снапшот — no_snapshot.
     """
     from radar.mechanism.crowding import crowding, load_crowding_rules, program_phases
-    from radar.mechanism.profile import target_profile
+    from radar.mechanism.profile import alteration_frequency, target_profile
     from radar.mechanism.resistance import resistance_coverage, resistance_flags
     from radar.mechanism.rf_practice import rf_practice
     from radar.mechanism.snapshot import (
@@ -342,6 +342,7 @@ def step_mechanism(deps: dict[str, Any], ctx: StepContext) -> str:
             "status": "",
             "rules": [],
             "profile": target_profile(index, genes) if index.available else {},
+            "alteration_frequency": alteration_frequency(index, genes) if index.available else [],
             "rf_practice": [],
             "resistance": [],
         }
@@ -1064,6 +1065,7 @@ def _dossier_for_program(
             icd10=mechanism_program.get("icd10"),
             genes=list(mechanism_program.get("genes") or []),
             rules=list(mechanism_program.get("rules") or []),
+            alteration_frequency=list(mechanism_program.get("alteration_frequency") or []),
             snapshot_schema=mechanism_snapshot.get("schema_version"),
             snapshot_sha256=str(mechanism_snapshot.get("sha256") or ""),
             note="GUIDELINE/KB, RUO; правила без экспертного ревью — справка, не рекомендация",
