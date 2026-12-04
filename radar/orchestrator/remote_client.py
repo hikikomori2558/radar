@@ -7,7 +7,7 @@ FastAPI TestClient в тестах (in-process ASGI, без сокетов).
 from __future__ import annotations
 
 import time
-from typing import Any
+from typing import Any, cast
 
 import httpx
 
@@ -40,9 +40,12 @@ class RemoteClient:
         return str(self._post("/v1/jobs", spec.model_dump())["job_id"])
 
     def lease(self, worker_id: str, capabilities: list[str], run_id: str | None = None) -> dict[str, Any] | None:
-        return self._post(
-            "/v1/leases", LeaseRequest(worker_id=worker_id, capabilities=capabilities, run_id=run_id).model_dump()
-        ).get("lease")
+        return cast(
+            dict[str, Any] | None,
+            self._post(
+                "/v1/leases", LeaseRequest(worker_id=worker_id, capabilities=capabilities, run_id=run_id).model_dump()
+            ).get("lease"),
+        )
 
     def heartbeat(self, job_id: str, worker_id: str, token: str) -> bool:
         return bool(
