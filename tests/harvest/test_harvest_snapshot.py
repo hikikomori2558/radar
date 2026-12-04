@@ -112,3 +112,68 @@ def test_mapped_fields_reach_normalizer(tmp_path: Path) -> None:
     assert payload["phase"] == ["PHASE1", "PHASE2"]
     assert payload["interventions"]  # программы строятся из интервенций
     assert FieldStatus  # контракт доступен (smoke)
+
+
+def test_cn_terms_reach_collectors_and_jrct_handoff(tmp_path: Path, monkeypatch) -> None:
+    """CN/JP: --cde-terms/--nmpa-terms не теряются; JPRN-jRCT из ICTRP → collect_jrct."""
+    import scripts.harvest_snapshot as hs
+    from contracts.base import Provenance
+    from contracts.snapshot import SourceRecord
+
+    seen: dict[str, list[str]] = {}
+    jrct_seen: list[list[str]] = []
+
+    def fake_cn(runner, *, terms, **kw):
+        seen.setdefault("cn", []).extend(terms)
+        return []
+
+    async def fake_ictrp(client, *, terms, **kw):
+        seen["ictrp"] = list(terms)
+        return [
+            SourceRecord(
+                record_id="ictrp:JPRN-jRCT1",
+                source_id="ictrp",
+                kind="trial",
+                payload={"TrialID": "JPRN-jRCT1", "SecondaryIds": []},
+                provenance=Provenance(
+                    source_id="ictrp",
+                    record_locator="JPRN-jRCT1",
+                    ingest_date=date(2026, 10, 31),
+                    raw_sha256="a" * 64,
+                    snapshot_id="2026-10-31",
+                ),
+            )
+        ]
+
+    def fake_jrct(runner, *, jrct_ids, **kw):
+        jrct_seen.append(list(jrct_ids))
+        return []
+
+    monkeypatch.setattr(hs, "collect_cde", fake_cn)
+    monkeypatch.setattr(hs, "collect_chictr", fake_cn)
+    monkeypatch.setattr(hs, "collect_nmpa", fake_cn)
+    monkeypatch.setattr(hs, "collect_ictrp", fake_ictrp)
+    monkeypatch.setattr(hs, "collect_jrct", fake_jrct)
+    asyncio.run(
+        hs.harvest(
+            as_of=AS_OF,
+            terms=TERMS,
+            out_root=tmp_path / "snapshots",
+            raw_root=tmp_path / "raw",
+            pages=1,
+            backfilled=True,
+            now=NOW,
+            transport=httpx.MockTransport(_handler),
+            chictr=True,
+            chictr_terms=["ChiCTR-термин"],
+            cde=True,
+            cde_terms=["PD-1"],
+            nmpa=True,
+            nmpa_terms=["阿司匹林"],
+            ictrp=True,
+            jrct_terms=["jRCT* prostate"],
+        )
+    )
+    assert seen["cn"] == ["ChiCTR-термин", "PD-1", "阿司匹林"]
+    assert "jRCT* prostate" in seen["ictrp"]
+    assert jrct_seen == [["jRCT1"]]

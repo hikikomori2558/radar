@@ -18,6 +18,13 @@
 | API/UI | артефактные экраны, 4 ползунка, карточки механизма/модели | `tests/api/test_screens.py`, `docs/DEFENSE_SCRIPT.md` |
 | Packaging | снимки/reference-live/models/OncoCore v2/выбранный run; без hf-cache | `tests/api/test_package.py`, `scripts/make_package.py` |
 
+## Закрыто: CN/JP discovery
+
+- jRCT: ICTRP-индекс `JPRN-jRCT...` → native detail; прямого поиска jRCT нет (ToS).
+- ChiCTR/CDE/NMPA: свои термины доходят до коллекторов; 0 записей и частичные сбои — явный статус.
+- JPRN native detail не добавляется без подтверждённого endpoint/ToS; JPRN-UMIN доступен через ICTRP.
+- Прокси-маршруты: `datasearch.nmpa.gov.cn`, `www.chictr.org.cn`; конфиг грузится из `config/harvest/proxies.yml`, если задан.
+
 ## Отложено осознанно (MECHANISM_PLAN §5)
 
 - M7 «новизна механизма в выпуске» — не входит в W3-приёмку.

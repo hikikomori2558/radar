@@ -43,6 +43,22 @@ def detail_url(jrct_id: str) -> str:
     return f"{BASE}/en-latest-detail/{jrct_id}"
 
 
+def discover_jrct_ids(records: list[SourceRecord]) -> list[str]:
+    """JP discovery через ICTRP: JPRN-jRCT... → native jRCT... (детали — точечно)."""
+    ids: set[str] = set()
+    for record in records:
+        trial_id = str(record.payload.get("TrialID") or "")
+        if trial_id.startswith("JPRN-jRCT"):
+            ids.add(trial_id[len("JPRN-") :])
+        for secondary in record.payload.get("SecondaryIds") or []:
+            value = str(secondary)
+            if value.startswith("jRCT"):
+                ids.add(value)
+            elif value.startswith("JPRN-jRCT"):
+                ids.add(value[len("JPRN-") :])
+    return sorted(ids)
+
+
 def collect_jrct(
     runner: CamoufoxRunner,
     *,

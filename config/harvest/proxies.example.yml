@@ -21,6 +21,14 @@ routes:
     geo: CN
     proxies:
       - "${RADAR_PROXY_CN}"
+  datasearch.nmpa.gov.cn:
+    geo: CN
+    proxies:
+      - "${RADAR_PROXY_CN}"
+  www.chictr.org.cn:
+    geo: CN
+    proxies:
+      - "${RADAR_PROXY_CN}"
   grls.rosminzdrav.ru:
     geo: RU
     proxies:

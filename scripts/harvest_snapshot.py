@@ -29,14 +29,15 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from contracts.snapshot import SnapshotManifest, SnapshotSource, SourceStatus  # noqa: E402
+from contracts.snapshot import SnapshotManifest, SnapshotSource, SourceRecord, SourceStatus  # noqa: E402
 from harvest.breaker import FetchError  # noqa: E402
 from harvest.browser import CamoufoxRunner  # noqa: E402
 from harvest.cde import collect_cde  # noqa: E402
 from harvest.chictr import collect_chictr  # noqa: E402
+from harvest.config import ConfigError, load_config  # noqa: E402
 from harvest.fetch import FetchClient  # noqa: E402
 from harvest.ictrp import collect_ictrp  # noqa: E402
-from harvest.jrct import collect_jrct  # noqa: E402
+from harvest.jrct import collect_jrct, discover_jrct_ids  # noqa: E402
 from harvest.nmpa import collect_nmpa  # noqa: E402
 from harvest.outcome import CollectorOutcome  # noqa: E402
 from harvest.proxy import ProxyPool  # noqa: E402
@@ -175,6 +176,7 @@ async def harvest(
     chictr: bool = False,
     chictr_pages: int = 1,
     chictr_max: int = 100,
+    chictr_terms: list[str] | None = None,
     cde: bool = False,
     cde_pages: int = 1,
     cde_max: int = 100,
@@ -184,6 +186,7 @@ async def harvest(
     nmpa_max: int = 50,
     nmpa_terms: list[str] | None = None,
     jrct_ids: list[str] | None = None,
+    jrct_terms: list[str] | None = None,
     jrct_max: int = 50,
     ictrp: bool = False,
     ictrp_terms: list[str] | None = None,
@@ -216,7 +219,7 @@ async def harvest(
         new_records = await asyncio.to_thread(
             collect_chictr,
             runner,
-            terms=terms,
+            terms=chictr_terms or terms,
             pages=chictr_pages,
             as_of=as_of,
             store=store,
@@ -238,10 +241,11 @@ async def harvest(
                 source_id, SourceStatus.UNAVAILABLE, [], f"not requested (--{source_id} off)"
             )
             continue
+        source_terms = cde_terms if source_id == "cde" else nmpa_terms
         new_records = await asyncio.to_thread(
             collector,
             make_runner("CN"),
-            terms=terms,
+            terms=source_terms or terms,
             pages=pages_value,
             as_of=as_of,
             store=store,
@@ -252,26 +256,14 @@ async def harvest(
         outcomes[source_id] = _outcome(source_id, new_records, report)
         records.extend(new_records)
 
-    if jrct_ids:
-        new_records = await asyncio.to_thread(
-            collect_jrct,
-            make_runner("JP"),
-            jrct_ids=jrct_ids,
-            as_of=as_of,
-            store=store,
-            report=report,
-            ingest_date=now.date(),
-            max_records=jrct_max,
-        )
-        outcomes["jrct"] = _outcome("jrct", new_records, report)
-        records.extend(new_records)
-    else:
-        outcomes["jrct"] = CollectorOutcome("jrct", SourceStatus.UNAVAILABLE, [], "not requested (--jrct-ids off)")
-
-    if ictrp:
+    # ICTRP — индекс для CN/JP discovery: JPRN-jRCT → native jRCT detail.
+    ictrp_records: list[SourceRecord] = []
+    if ictrp or jrct_terms:
+        terms_ictrp = list(ictrp_terms or ["jRCT* cancer", "ChiCTR* cancer"])
+        terms_ictrp.extend(jrct_terms or [])
         ictrp_records = await collect_ictrp(
             client,
-            terms=ictrp_terms or ["jRCT* cancer", "ChiCTR* cancer"],
+            terms=list(dict.fromkeys(terms_ictrp)),
             as_of=as_of,
             report=report,
             ingest_date=now.date(),
@@ -281,6 +273,26 @@ async def harvest(
         records.extend(ictrp_records)
     else:
         outcomes["ictrp"] = CollectorOutcome("ictrp", SourceStatus.UNAVAILABLE, [], "not requested (--ictrp off)")
+
+    discovered_jrct = discover_jrct_ids(ictrp_records)
+    all_jrct_ids = sorted(set(jrct_ids or []) | set(discovered_jrct))
+    if all_jrct_ids:
+        new_records = await asyncio.to_thread(
+            collect_jrct,
+            make_runner("JP"),
+            jrct_ids=all_jrct_ids,
+            as_of=as_of,
+            store=store,
+            report=report,
+            ingest_date=now.date(),
+            max_records=jrct_max,
+        )
+        outcomes["jrct"] = _outcome("jrct", new_records, report)
+        records.extend(new_records)
+    else:
+        outcomes["jrct"] = CollectorOutcome(
+            "jrct", SourceStatus.UNAVAILABLE, [], "не запрошены ID (--jrct-ids/--jrct-terms)"
+        )
     await client.close()
     manifest = build_manifest(as_of=as_of, created_at=now, backfilled=backfilled, outcomes=outcomes)
     target = out_root / as_of.isoformat()
@@ -297,12 +309,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--terms", required=True, help="термины поиска через запятую")
     parser.add_argument("--out", default="data/snapshots")
     parser.add_argument("--raw-cache", default="data/external/raw")
+    parser.add_argument("--proxies-config", default="config/harvest/proxies.yml")
     parser.add_argument("--pages", type=int, default=3, help="страниц на термин (pageSize=100)")
     parser.add_argument("--backfilled", action="store_true", help="исторический срез (as_of < сегодня)")
     parser.add_argument("--now", default=None, help="ISO время для детерминизма тестов")
     parser.add_argument("--chictr", action="store_true", help="добавить карточки ChiCTR (Camoufox)")
     parser.add_argument("--chictr-pages", type=int, default=1, help="страниц поиска на термин")
     parser.add_argument("--chictr-max", type=int, default=100, help="максимум карточек ChiCTR")
+    parser.add_argument("--chictr-terms", default="", help="термины ChiCTR; пусто = --terms")
     parser.add_argument("--cde", action="store_true", help="добавить карточки CDE (Camoufox)")
     parser.add_argument("--cde-pages", type=int, default=1)
     parser.add_argument("--cde-max", type=int, default=100)
@@ -312,6 +326,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--nmpa-max", type=int, default=50)
     parser.add_argument("--nmpa-terms", default="", help="термины NMPA; пусто = --terms")
     parser.add_argument("--jrct-ids", default="", help="явные jRCT ID через запятую")
+    parser.add_argument("--jrct-terms", default="", help="термины ICTRP для JP discovery (jRCT*)")
     parser.add_argument("--jrct-max", type=int, default=50)
     parser.add_argument("--ictrp", action="store_true", help="добавить ICTRP (secondary IDs/пары)")
     parser.add_argument("--ictrp-terms", default="jRCT* cancer,ChiCTR* cancer")
@@ -322,6 +337,13 @@ def main(argv: list[str] | None = None) -> int:
     if not terms:
         print("--terms пуст", file=sys.stderr)
         return 2
+    proxies = None
+    proxies_path = Path(args.proxies_config)
+    if proxies_path.exists():
+        try:
+            proxies = ProxyPool.from_config(load_config(proxies_path))
+        except ConfigError as exc:
+            print(f"proxies: {exc} — прямое подключение", file=sys.stderr)
     target, report = asyncio.run(
         harvest(
             as_of=date.fromisoformat(args.as_of),
@@ -331,9 +353,11 @@ def main(argv: list[str] | None = None) -> int:
             pages=args.pages,
             backfilled=args.backfilled,
             now=now,
+            proxies=proxies,
             chictr=args.chictr,
             chictr_pages=args.chictr_pages,
             chictr_max=args.chictr_max,
+            chictr_terms=[item.strip() for item in args.chictr_terms.split(",") if item.strip()] or None,
             cde=args.cde,
             cde_pages=args.cde_pages,
             cde_max=args.cde_max,
@@ -343,6 +367,7 @@ def main(argv: list[str] | None = None) -> int:
             nmpa_max=args.nmpa_max,
             nmpa_terms=[item.strip() for item in args.nmpa_terms.split(",") if item.strip()] or None,
             jrct_ids=[item.strip() for item in args.jrct_ids.split(",") if item.strip()],
+            jrct_terms=[item.strip() for item in args.jrct_terms.split(",") if item.strip()] or None,
             jrct_max=args.jrct_max,
             ictrp=args.ictrp,
             ictrp_terms=[item.strip() for item in args.ictrp_terms.split(",") if item.strip()],
