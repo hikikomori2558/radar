@@ -240,6 +240,15 @@ MUTATIONS: dict[str, Mutation] = {
             wave=3,
         ),
         Mutation(
+            mutation_id="m-novelty",
+            issue="C19/M7 (мишень вне портфеля A помечается, а не теряется)",
+            file="radar/issue/novelty.py",
+            old="new_targets = sorted(set(genes) - portfolio) if genes else []",
+            new="new_targets = []",
+            test="tests/canary/test_canaries_mechanism.py::test_c19_novelty_flags_new_target_and_class",
+            wave=9,
+        ),
+        Mutation(
             mutation_id="m-verified",
             issue="C12 (unverified-правило не даёт высокого действия)",
             file="radar/pipeline_steps.py",

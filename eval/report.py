@@ -167,6 +167,13 @@ CANARY_TABLE: list[CanaryRow] = [
         "tests/canary/test_canaries_mechanism.py::test_c18_target_join_uses_molecule_targets",
         "mechanism",
     ),
+    CanaryRow(
+        "C19",
+        "M7: новая мишень/класс в выпуске",
+        "tests/canary/test_canaries_mechanism.py::test_c19_novelty_flags_new_target_and_class",
+        "issue",
+        "m-novelty",
+    ),
 ]
 
 
