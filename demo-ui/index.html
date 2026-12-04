@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; font-src 'self'; connect-src 'self'">
+<title>RADAR — аналитический инструмент</title>
+<link rel="stylesheet" href="assets/ui-r2.css?v=4">
+</head>
+<body>
+<div class="demo-strip" id="demo-strip">Загрузка состояния прогона…</div>
+
+<header class="topbar">
+  <span class="brand">RADAR</span>
+  <span class="sep"></span>
+  <span class="meta" id="slice-meta"></span>
+  <span class="meta" id="data-meta"></span>
+  <span class="meta" id="src-summary"></span>
+  <span class="meta" id="check-now"></span>
+  <select id="cand-sel" title="Кандидат: досье, конкуренты, рынок и отчёт показываются по выбранному кандидату" aria-label="Выбор кандидата"></select>
+  <span class="spacer"></span>
+  <input type="search" id="search" placeholder="Поиск: МНН, код, NCT, KI… (Ctrl+K)" aria-label="Поиск">
+  <div style="position:relative">
+    <button class="btn" id="btn-export">Экспорт ▾</button>
+    <div id="export-menu" hidden style="position:absolute;right:0;top:36px;background:#fff;border:1px solid var(--line);border-radius:2px;min-width:230px;z-index:60">
+      <button class="btn" id="exp-print" style="display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line)">Отчёт по кандидату (печать/PDF)</button>
+      <button class="btn" id="exp-events" style="display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line)">События среза (CSV)</button>
+      <button class="btn" id="exp-trials" style="display:block;width:100%;text-align:left;border:0">Реестр доказательств (CSV)</button>
+    </div>
+  </div>
+  <button class="btn" id="btn-print">Срез…</button>
+  <button class="btn" id="density" title="Плотность отображения">компактно</button>
+</header>
+
+<div class="layout">
+  <nav class="tabs" id="nav" aria-label="Разделы"></nav>
+  <main><section class="view" id="view"></section></main>
+</div>
+
+<aside class="drawer" id="drawer" aria-label="Карточка источника">
+  <button class="btn close" id="drawer-close">Закрыть</button>
+  <h3>Источник</h3>
+  <div id="drawer-body"></div>
+</aside>
+
+<script src="assets/customer-data.js?v=2"></script>
+<script src="assets/candidate-data.js?v=1"></script>
+<script src="assets/3Dmol-min.js?v=1"></script>
+<script src="assets/protein-data.js?v=2"></script>
+<script src="assets/app-r2.js?v=6"></script>
+</body>
+</html>
