@@ -54,7 +54,7 @@ items:
   - {id: C16-snapshot-cache, status: done, pr: "p11", test: "tests/canary/test_canaries_mechanism.py::test_c16_snapshot_change_invalidates_mechanism"}
   - {id: C17-honest-size, status: done, pr: "p11", test: "tests/canary/test_canaries_mechanism.py::test_c17_missing_cohort_size_is_not_defined"}
   - {id: C18-target-join, status: done, pr: "p11", test: "tests/canary/test_canaries_mechanism.py::test_c18_target_join_uses_molecule_targets"}
-  - {id: D-15-remote,     status: open, pr: "", test: ""}
+  - {id: D-15-remote,     status: done, pr: "remote", test: "tests/e2e/test_pipeline_remote.py::test_remote_pipeline_matches_local"}
   # --- мутации W5 ---
   - {id: m-verified,      status: open, pr: "", test: "C12"}
   - {id: m-crowding-records, status: open, pr: "", test: "C14"}

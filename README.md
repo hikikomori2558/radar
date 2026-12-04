@@ -55,7 +55,7 @@ make docker-prod                   # офлайн-прогон C-среза; р�
 
 `pipeline` использует `network_mode: none`; модель проверяется по sha256 весов,
 `run_result.json` содержит `model_status=served`. Тесты и lint — на хосте:
-`make verify`.
+`make verify`. Распределённый запуск (координатор + HTTP-воркеры) — `docs/REMOTE.md`.
 
 ## Статус
 

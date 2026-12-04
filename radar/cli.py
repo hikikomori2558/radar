@@ -66,17 +66,29 @@ def verify_chain() -> None:
 
 
 @app.command()
-def run(
+def run(  # noqa: PLR0917 — CLI-опции
     from_snapshot: str = typer.Option(..., "--from", help="snapshot_id начала периода"),
     to_snapshot: str = typer.Option(..., "--to", help="snapshot_id конца периода"),
     out: str = typer.Option("", "--out", help="каталог прогона (по умолчанию data/run/<run_id>)"),
     reference: str = typer.Option("", "--reference", help="каталог справочников (иначе data/reference)"),
     models_registry: str = typer.Option("", "--models-registry", help="реестр микросетей (иначе models/registry.json)"),
+    executor: str = typer.Option("local", "--executor", help="local | remote"),
+    remote_url: str = typer.Option("", "--remote-url", help="URL координатора для executor=remote"),
+    remote_token: str = typer.Option("", "--remote-token", envvar="RADAR_REMOTE_TOKEN"),
+    run_id: str = typer.Option("", "--run-id", help="явный run_id (для remote worker)"),
 ) -> None:
     """Прогон пайплайна по паре снимков: реальные шаги DAG + честные stub-статусы."""
     from radar.pipeline import PipelineError, run_pipeline
 
     typer.echo(f"run {from_snapshot} -> {to_snapshot}")
+    client = None
+    if executor == "remote":
+        from radar.orchestrator.remote_client import RemoteClient
+
+        if not remote_url:
+            typer.echo("executor=remote требует --remote-url", err=True)
+            raise typer.Exit(code=2)
+        client = RemoteClient(base_url=remote_url, token=remote_token)
     try:
         res = run_pipeline(
             from_snapshot,
@@ -84,6 +96,9 @@ def run(
             out_dir=out or None,
             reference_dir=Path(reference) if reference else None,
             models_registry=models_registry or None,
+            run_id=run_id or None,
+            executor=executor,
+            remote_client=client,
         )
     except PipelineError as e:
         typer.echo(f"ошибка: {e}", err=True)
@@ -324,6 +339,29 @@ def eval_report(out: str = "") -> None:
     empty = build_report([], [])
     atomic_write_text(target, empty.render_markdown() + "\n")
     typer.echo(f"отчёт: {target} (реестр наполняется в eval/)")
+
+
+@app.command()
+def worker(
+    coordinator: str = typer.Option(..., help="URL координатора, напр. http://127.0.0.1:8080"),
+    token: str = typer.Option("", envvar="RADAR_REMOTE_TOKEN"),
+    capabilities: str = typer.Option("cpu,io", help="capabilities через запятую"),
+    run_id: str | None = typer.Option(None, help="ограничить задачи одним run_id"),
+    once: bool = typer.Option(False, help="взять один job и выйти"),
+) -> None:
+    """HTTP-воркер RemoteExecutor: pull задач по lease, исполнение allowlist-шагов."""
+    from radar.orchestrator.remote_client import RemoteClient
+    from radar.orchestrator.worker import RemoteWorker
+
+    caps = [item.strip() for item in capabilities.split(",") if item.strip()]
+    client = RemoteClient(base_url=coordinator, token=token)
+    remote = RemoteWorker(client, f"worker-{__import__('os').getpid()}", caps)
+    if once:
+        worked = remote.run_once(run_id)
+        typer.echo("job выполнен" if worked else "очередь пуста")
+        return
+    typer.echo(f"worker: {coordinator} capabilities={caps}")
+    remote.run_forever(run_id)
 
 
 @app.command()

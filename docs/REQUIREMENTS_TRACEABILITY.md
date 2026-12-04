@@ -68,7 +68,7 @@ EVAL принимает фазу по этой матрице. Статусы: �
 | O-03 | uuid4-токены; проверка токена ДО изменения; выдача по run_id/job_id | FIX F7.4 | `radar/orchestrator/queue.py` | `test_stale_worker_cannot_complete_foreign_lease` | ✅ |
 | O-04 | parked только с причиной, виден в БД; состояние — параметр (не cwd) | FIX F7.5/F7.6 | `radar/orchestrator/queue.py` | `test_park_requires_reason_and_visible` | ✅ |
 | O-05 | Standalone-верификатор цепи (stdlib-only), согласен с основным | FIX F7.7 | `scripts/verify_chain_standalone.py` | `tests/orchestrator/test_standalone_verifier.py` | ✅ |
-| O-06 | Реальный Remote по HTTP (координатор + воркер-процессы) | FIX F7.3 | — | — | ⬜ отложен по линии отреза (решение 2026-11-29) |
+| O-06 | Реальный Remote по HTTP (координатор + воркер-процессы) | FIX F7.3 | `radar/orchestrator/coordinator_http.py`, `worker.py`, `remote_client.py` | `tests/e2e/test_pipeline_remote.py::test_remote_pipeline_matches_local`; `tests/orchestrator/test_remote_http.py` | ✅ |
 | R-01 | Молекулы из интервенций; справочник MoleculeIndex; regex → только кандидаты со стоп-листом | FIX F6.1 | `radar/resolve/molecules.py`, `radar/resolve/stoplist.py` | `test_stoplist_codes_are_not_molecules`; мутация f6-regex-merge | ✅ |
 | R-02 | Без молекулы → НЕ программа; unresolved + share_unresolved; C9 | FIX F6.2 | `radar/resolve/engine.py` | `tests/canary/test_c9_unnamed.py` | ✅ |
 | R-03 | inn_map не падает (UnionFind авто-добавление) | FIX F6.3 | `radar/resolve/engine.py` | `test_unionfind_auto_adds_keys`; мутация f6-inn-union | ✅ |
@@ -146,7 +146,7 @@ EVAL принимает фазу по этой матрице. Статусы: �
 | # | Требование | Источник | Файлы | Проверка | Статус |
 |---|---|---|---|---|---|
 | O-01 | Кэш sha256(step+code_version+config_hash+inputs); content-addressed; append-only | МП §10.1 | `radar/orchestrator/` | тесты | ✅ |
-| O-02 | Локальный/удалённый исполнители за одним интерфейсом, одинаковые хэши | МП §10.1 | `radar/orchestrator/` | in-process ASGI тест | ✅ |
+| O-02 | Локальный/удалённый исполнители за одним интерфейсом, одинаковые хэши | МП §10.1 | `radar/orchestrator/`, `radar/pipeline.py` | `tests/e2e/test_pipeline_remote.py::test_remote_pipeline_matches_local` | ✅ |
 | O-03 | Частичная инвалидация: смена цены пересчитывает только calc→decide→issue | МП §10.1, КС слайд 13 | `radar/orchestrator/` | C7 | ✅ |
 | O-04 | Lease TTL+heartbeat, переиздание, parked вместо тихого retry | МП §10.1, МЗ | `radar/orchestrator/` | тест убитого воркера | ✅ |
 | O-05 | Очередь SQLite WAL только на координаторе; PID/lock вместо pgrep -f | МП §10.1, МЗ урок 3.2 | `radar/orchestrator/` | тест двух координаторов | ✅ |

@@ -29,6 +29,7 @@ from contracts.enums import ChainRecordType
 from radar.mechanism.snapshot import oncocore_snapshot_digest
 from radar.orchestrator.cache import ArtifactRef, cache_key, load_artifact, store_artifact
 from radar.orchestrator.dag import DEPS, topological_order
+from radar.orchestrator.graph import requires
 from radar.paths import data_dir, project_root, run_dir, source_root
 from radar.pipeline_steps import STEPS, StepContext
 from radar.plugins.loader import knowledge_snapshot_digest, plugins_digest
@@ -304,6 +305,80 @@ def _execute_steps(
     return _StepRun(artifacts=artifacts, outputs=outputs, seconds=seconds, recomputed=recomputed)
 
 
+def _ctx_payload(ctx: StepContext) -> dict[str, Any]:
+    return {
+        "from_dir": ctx.from_dir,
+        "to_dir": ctx.to_dir,
+        "assumptions_path": ctx.assumptions_path,
+        "reference_dir": ctx.reference_dir,
+        "calc_config": ctx.calc_config,
+        "models_registry_path": ctx.models_registry_path,
+    }
+
+
+def _execute_steps_remote(
+    ctx: StepContext,
+    source_inputs: dict[str, str],
+    step_config: dict[str, str],
+    code_version: str,
+    out: Path,
+    *,
+    client: Any,
+    run_id: str,
+    timeout: float = 120.0,
+) -> _StepRun:
+    """Тот же DAG, но шаги исполняет HTTP-воркер; артефакты приходят по HTTP."""
+    from radar.orchestrator.remote_protocol import JobSpec
+
+    artifacts: dict[str, str] = {}
+    outputs: dict[str, dict[str, Any]] = {}
+    seconds: dict[str, float] = {}
+    recomputed: list[str] = []
+    for step in topological_order(PIPELINE_STEPS):
+        direct_deps = DEPS[step]
+        step_inputs = (
+            dict(source_inputs) if not direct_deps else {f"artifact:{dep}": artifacts[dep] for dep in direct_deps}
+        )
+        step_code = f"{code_version}:{step_code_hash(step)}"
+        key = cache_key(step, step_code, step_config.get(step, ""), step_inputs)
+        started = time.monotonic()
+        hit = load_artifact(key)
+        if hit is not None:
+            content, content_hash = hit
+        else:
+            remote_content = client.artifact(key)
+            if remote_content is not None:
+                content = remote_content
+            else:
+                spec = JobSpec(
+                    job_id=f"job-{step}-{key[:12]}-{run_id}",
+                    run_id=run_id,
+                    step=step,
+                    cache_key=key,
+                    deps={dep: outputs[dep] for dep in direct_deps},
+                    ctx=_ctx_payload(ctx),
+                    requires=sorted(requires(step)),
+                )
+                job_id = client.enqueue(spec)
+                client.wait(job_id, timeout)
+                remote_content = client.artifact(key)
+                if remote_content is None:
+                    raise PipelineError(f"remote: артефакт шага {step} не найден после job {job_id}")
+                content = remote_content
+            content_hash = store_artifact(key, content, step_name=step).hash
+            recomputed.append(step)
+        seconds[step] = round(time.monotonic() - started, 6)
+        artifacts[step] = content_hash
+        try:
+            outputs[step] = json.loads(content)
+        except json.JSONDecodeError as e:
+            raise PipelineError(f"артефакт шага {step} не JSON: {e}") from e
+        atomic_write_text(out / "steps" / f"{step}.json", content)
+        if step == "normalize":
+            _write_unknown_vocabulary(out, outputs[step])
+    return _StepRun(artifacts=artifacts, outputs=outputs, seconds=seconds, recomputed=recomputed)
+
+
 def _write_unknown_vocabulary(out: Path, normalize_payload: dict[str, Any]) -> None:
     """Журнал незнакомых значений словарей (F8.2): что не распознано — видно, не спрятано.
 
@@ -358,6 +433,9 @@ def run_pipeline(
     run_id: str | None = None,
     code_version: str = "v2",
     models_registry: Path | str | None = None,
+    executor: str = "local",
+    remote_client: Any | None = None,
+    remote_timeout: float = 120.0,
 ) -> RunResult:
     """Прогон DAG по паре снимков. Без сети; детерминирован (тот же вход → те же хэши)."""
     from_dir = resolve_snapshot(str(snapshot_from))
@@ -407,7 +485,21 @@ def run_pipeline(
         f"snapshot:{from_dir.name}": snapshot_content_hash(from_dir),
         f"snapshot:{to_dir.name}": snapshot_content_hash(to_dir),
     }
-    run = _execute_steps(ctx, source_inputs, step_config, code_version, out)
+    if executor == "remote":
+        if remote_client is None:
+            raise PipelineError("executor=remote требует remote_client")
+        run = _execute_steps_remote(
+            ctx,
+            source_inputs,
+            step_config,
+            code_version,
+            out,
+            client=remote_client,
+            run_id=rid,
+            timeout=remote_timeout,
+        )
+    else:
+        run = _execute_steps(ctx, source_inputs, step_config, code_version, out)
     _materialize_run_files(out, run.outputs, str(assumptions))
 
     # W4-1: решение на КАЖДУЮ программу-кандидата
