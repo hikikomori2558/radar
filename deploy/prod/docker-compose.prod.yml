@@ -1,0 +1,16 @@
+# Прод-надстройка compose (docs/PROD.md) — состояние вне контейнеров и вне checkout:
+#   docker compose -f docker-compose.yml -f deploy/prod/docker-compose.prod.yml …
+# Переменные — /etc/radar/cycle.env (RADAR_PIPELINE_IMAGE, RADAR_STATE_DIR).
+services:
+  pipeline:
+    # один образ у пайплайна и у api: цикл пересобирает его (новый срез), api поднимается на нём
+    image: ${RADAR_PIPELINE_IMAGE:-radar-pipeline:latest}
+    volumes:
+      # Цепь хэшей, лог кандидатов, манифесты прогонов — переносятся между циклами.
+      # Каталог закрывает запечённый в образ data/artifacts, поэтому в нём обязан лежать
+      # oncocore-snapshot-v2.json (кладут install.sh и cycle.sh). RADAR_ARTIFACTS_DIR задаёт
+      # cycle.sh: оба прогона работают с копиями, боевое состояние обновляется после публикации.
+      - ${RADAR_ARTIFACTS_DIR:-${RADAR_STATE_DIR:-/var/lib/radar}/artifacts}:/app/data/artifacts
+
+  api:
+    image: ${RADAR_PIPELINE_IMAGE:-radar-pipeline:latest}

@@ -34,7 +34,7 @@ uv run python scripts/harvest_snapshot.py --as-of 2026-12-03 --terms prostate \
 ## Запуск (контейнер)
 
 ```bash
-cp .env.harvest.example .env.harvest   # RADAR_PROXY_JP/CN/RU, CAPSOLVER_API_KEY
+cp deploy/prod/harvest.env.example .env.harvest   # RADAR_PROXY_JP/CN/RU, CAPSOLVER_API_KEY (ключи — на сервере)
 docker compose --profile harvest run --rm harvest --check
 ```
 
