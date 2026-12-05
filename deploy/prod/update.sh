@@ -26,7 +26,9 @@ install -d -m 0755 "$RADAR_STATE_DIR" "$RADAR_LOG_DIR" "$RADAR_HOME/data/run"
 exec 9>"$RADAR_STATE_DIR/cycle.lock"
 flock -n 9 || { echo "[update] идёт цикл — повторите после его завершения" >&2; exit 1; }
 cd "$RADAR_HOME"
-git diff --quiet HEAD || { echo "[update] в $RADAR_HOME есть локальные правки — разберитесь вручную" >&2; exit 1; }
+# checkout должен быть чистым (кроме игнорируемого: срезы, прогоны, секреты) — иначе правки
+# останутся поверх нового кода или не дадут его раскатить
+[[ -z "$(git status --porcelain)" ]] || { echo "[update] в $RADAR_HOME есть незакоммиченные файлы — разберитесь вручную:" >&2; git status --short >&2; exit 1; }
 git fetch -q origin
 git checkout -q --detach "$REF" || git checkout -q --detach "origin/$REF"
 sha="$(git rev-parse --short HEAD)"

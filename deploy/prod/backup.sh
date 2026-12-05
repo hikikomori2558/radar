@@ -20,11 +20,12 @@ if [[ "${RADAR_IN_CYCLE:-0}" != 1 ]]; then    # цикл держит этот l
 fi
 install -d -m 0700 "$RADAR_BACKUP_DIR"
 out="$RADAR_BACKUP_DIR/radar-$(date -u +%Y%m%dT%H%M%SZ).tar.zst"
+home="${RADAR_HOME#/}" state="${RADAR_STATE_DIR#/}"      # в архиве пути от корня, без него
 tar --zstd -cpf "$out.part" --ignore-failed-read -C / \
-    --exclude='opt/radar/data/run/.verify' --exclude='*/artifact-*.json' \
-    opt/radar/data/snapshots opt/radar/data/run \
-    var/lib/radar/artifacts var/lib/radar/published.json var/lib/radar/last-cycle.json \
-    etc/radar/cycle.env opt/radar/.env.harvest \
+    --exclude="$home/data/run/.verify" --exclude='*/artifact-*.json' \
+    "$home/data/snapshots" "$home/data/run" \
+    "$state/artifacts" "$state/published.json" "$state/last-cycle.json" \
+    etc/radar/cycle.env "$home/.env.harvest" \
     etc/nginx/sites-available/radar-demo etc/nginx/sites-available/radar-api etc/fail2ban/jail.local \
     2> >(grep -v 'Cannot stat: No such file' >&2)
 chmod 0600 "$out.part" && mv -f "$out.part" "$out"
