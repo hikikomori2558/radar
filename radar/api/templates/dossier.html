@@ -19,5 +19,5 @@
 <p><b>{{ decision.action or "—" }}</b>: {{ decision.primary_basis or "—" }}</p>
 <p>Риск: {{ decision.primary_risk or "—" }}</p>
 <p>Модель: {{ (model_status or {}).status or "unknown" }}</p>
-<p><a href="/">← назад</a></p>
+<p><a href="{{ prefix }}/">← назад</a></p>
 </body></html>
