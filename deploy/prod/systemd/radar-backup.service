@@ -1,0 +1,15 @@
+[Unit]
+Description=RADAR: бэкап состояния (срезы, прогоны, цепь хэшей, конфиг)
+Documentation=file:///opt/radar/docs/PROD.md
+
+[Service]
+Type=oneshot
+User=root
+WorkingDirectory=/opt/radar
+ExecStart=/bin/bash /opt/radar/deploy/prod/backup.sh
+TimeoutStartSec=1h
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+PrivateTmp=yes
+NoNewPrivileges=yes

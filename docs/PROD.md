@@ -75,9 +75,11 @@ A фиксирован, чтобы демо каждый раз показыва
    с torch идёт на 4 ГБ ОЗУ.
 3. `git clone <репозиторий> /opt/radar`. `hf-cache/` (~470 МБ, в git нет) — скопировать
    с машины, где он есть, или `scripts/prepare_hf_cache.sh`.
-4. `/opt/radar/.env.harvest` и `/etc/radar/cycle.env` — по образцам.
-5. `docker compose --profile pipeline build` (без `hf-cache/` не соберётся) и
-   `--profile harvest build`; проверка `--profile harvest run --rm harvest --check`.
+4. `/opt/radar/.env.harvest` и `/etc/radar/cycle.env` (0600) — по образцам
+   `deploy/prod/harvest.env.example` и `cycle.env.example`.
+5. `deploy/prod/update.sh` — сборка образов (`api`, `harvest`, `pipeline`; без
+   `hf-cache/` pipeline не соберётся), проверки (`radar status`, `harvest --check` —
+   реальный запуск браузера), теги в `cycle.env`, контейнер `api`.
 6. `deploy/prod/install.sh` — юниты и таймеры systemd, каталог состояния.
 
 ## Ручной запуск, повтор, откат
@@ -95,8 +97,10 @@ deploy/prod/update.sh <коммит|тег>             # откат кода: �
 
 Цикл код не тянет: прогон и релиз всегда из одного коммита. `deploy/prod/update.sh [<ref>]`
 (по умолчанию `origin/main`): fetch → detached HEAD на коммите → пересборка образов под
-тегом `radar-pipeline:<коммит>` (тег записывается в `cycle.env`) → `--check` harvest →
-перезапуск `api`. Следующий цикл собирает срез уже новым кодом.
+тегами `radar-api:<коммит>`, `radar-pipeline:<коммит>` (записываются в `cycle.env`;
+закреплённый пайплайн — из его worktree) → `radar status` → `harvest --check` →
+перезапуск `api`. Откат кода — тот же скрипт с прошлым коммитом. Следующий цикл
+собирает срез уже новым кодом.
 
 ## Бэкап и восстановление
 
