@@ -15,7 +15,7 @@
 <h2>Решения по программам</h2>
 <table><tr><th>программа</th><th>действие</th><th>правило</th><th>механизм</th></tr>
 {% for pk, d in summary.decisions.items() %}<tr><td>{{ pk }}</td><td>{{ d.action }}</td><td>{{ d.triggered_rule_ids|join(", ") }}</td><td>{{ (summary.mechanism.get(pk) or {}).status or "—" }}</td></tr>{% endfor %}</table>
-<p><a href="/dossier/{{ (summary.dossiers.keys()|list|sort|first) if summary.dossiers else '' }}?run_id={{ run_id }}">→ досье первого кандидата</a></p>
+<p><a href="{{ prefix }}/dossier/{{ (summary.dossiers.keys()|list|sort|first) if summary.dossiers else '' }}?run_id={{ run_id }}">→ досье первого кандидата</a></p>
 {% else %}
 <h1>1. Запуск поиска: {{ from_snapshot }} → {{ to_snapshot }}</h1>
 <h2>Индикаторы источников</h2>
@@ -25,5 +25,5 @@
 <table><tr><th>запись</th><th>поле</th><th>было</th><th>стало</th></tr>
 {% for e in events %}<tr><td>{{ e.record_id }}</td><td>{{ e.field }}</td><td>{{ e.was }}</td><td>{{ e.now }}</td></tr>{% endfor %}</table>
 {% endif %}
-<p><a href="/">← назад</a></p>
+<p><a href="{{ prefix }}/">← назад</a></p>
 </body></html>

@@ -162,3 +162,20 @@ def test_recalc_four_sliders() -> None:
     r = client.get("/recalc?price=50000&prescribing=0.3&access=0.5&launch_year=2029")
     assert r.status_code == 200
     assert "2029" in r.text and "Доступ" in r.text
+
+
+def test_url_prefix_applied_to_links(monkeypatch) -> None:
+    """За прокси с обрезкой префикса (RADAR_URL_PREFIX) ссылки шаблонов ведут под префикс."""
+    monkeypatch.setenv("RADAR_URL_PREFIX", "/radar-api")
+    r = client.get("/")
+    assert r.status_code == 200 and 'href="/radar-api/run"' in r.text
+    r2 = client.get("/recalc")
+    assert r2.status_code == 200 and 'action="/radar-api/recalc"' in r2.text
+    # редирект со слэша вёл бы мимо префикса — его нет
+    assert client.get("/run/", follow_redirects=False).status_code == 404
+
+
+def test_url_prefix_empty_by_default(monkeypatch) -> None:
+    monkeypatch.delenv("RADAR_URL_PREFIX", raising=False)
+    r = client.get("/")
+    assert r.status_code == 200 and 'href="/run"' in r.text and "/radar-api/" not in r.text
