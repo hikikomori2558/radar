@@ -118,6 +118,7 @@ else
     log "шаг 1: сбор среза $AS_OF (${RADAR_HARVEST_FLAGS:-только CT.gov})"
     read -r -a extra <<< "${RADAR_HARVEST_FLAGS:-}"
     harvest_log="$RADAR_LOG_DIR/harvest-$STAMP.log"
+    install -d -m 0755 -o 10001 -g 10001 "$SNAP" data/external   # сборщик — не root (uid из Dockerfile)
     if ! "${COMPOSE[@]}" --profile harvest run --rm -T harvest collect --as-of "$AS_OF" \
             --terms "$RADAR_HARVEST_TERMS" --pages "${RADAR_HARVEST_PAGES:-3}" "${extra[@]}" \
             > "$harvest_log" 2>&1; then
@@ -254,7 +255,7 @@ rm -rf "$ARTIFACTS.old.$$"
 "${COMPOSE[@]}" --profile api up -d --no-build > "$RADAR_LOG_DIR/api-$STAMP.log" 2>&1 \
     || log "ПРЕДУПРЕЖДЕНИЕ: контейнер api не перезапущен на новом образе ($RADAR_LOG_DIR/api-$STAMP.log)"
 if [[ -f deploy/prod/backup.sh ]]; then    # у бэкапа есть и свой дневной таймер
-    bash deploy/prod/backup.sh > "$RADAR_LOG_DIR/backup-$STAMP.log" 2>&1 \
+    RADAR_IN_CYCLE=1 bash deploy/prod/backup.sh > "$RADAR_LOG_DIR/backup-$STAMP.log" 2>&1 \
         || log "ПРЕДУПРЕЖДЕНИЕ: бэкап не удался ($RADAR_LOG_DIR/backup-$STAMP.log)"
 fi
 
