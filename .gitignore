@@ -4,6 +4,7 @@
 *.pem
 *.key
 secrets/
+deploy/demo/deploy.env
 
 # --- data: only fixtures and golden sets are tracked (МП §15) ---
 data/*
