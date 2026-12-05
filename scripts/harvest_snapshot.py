@@ -162,6 +162,33 @@ def _outcome(source_id: str, records: list[Any], report: HarvestReport) -> Colle
     )
 
 
+async def _run_browser(
+    make_runner: Callable[[str], CamoufoxRunner],
+    report: HarvestReport,
+    source_id: str,
+    geo: str,
+    collector: Callable[..., list[Any]],
+    /,
+    **kwargs: Any,
+) -> list[Any]:
+    """Браузерный коллектор под защитой: сбой источника — `unavailable`, а не потеря среза.
+
+    Camoufox/Playwright бросает что угодно (таймаут goto, обрыв страницы); в еженедельном
+    автозапуске это не должно обрывать сбор — источник честно получает `unavailable` с причиной.
+    Свои параметры — только позиционные: коллекторам тоже передается `report=` именованным.
+    """
+
+    try:
+        return list(await asyncio.to_thread(collector, make_runner(geo), **kwargs))
+    except Exception as exc:  # сторонний браузер: типы исключений не ограничены
+        source = report.source(source_id)
+        source.status = "unavailable"
+        source.error = f"collector failed: {type(exc).__name__}: {exc}"[:300]
+        source.observe(errors=1)
+        print(f"[harvest] {source_id}: {source.error}", file=sys.stderr)
+        return []
+
+
 async def harvest(
     *,
     as_of: date,
@@ -215,10 +242,12 @@ async def harvest(
         )
     }
     if chictr:
-        runner = make_runner("CN")
-        new_records = await asyncio.to_thread(
+        new_records = await _run_browser(
+            make_runner,
+            report,
+            "chictr",
+            "CN",
             collect_chictr,
-            runner,
             terms=chictr_terms or terms,
             pages=chictr_pages,
             as_of=as_of,
@@ -242,9 +271,12 @@ async def harvest(
             )
             continue
         source_terms = cde_terms if source_id == "cde" else nmpa_terms
-        new_records = await asyncio.to_thread(
+        new_records = await _run_browser(
+            make_runner,
+            report,
+            source_id,
+            "CN",
             collector,
-            make_runner("CN"),
             terms=source_terms or terms,
             pages=pages_value,
             as_of=as_of,
@@ -277,9 +309,12 @@ async def harvest(
     discovered_jrct = discover_jrct_ids(ictrp_records)
     all_jrct_ids = sorted(set(jrct_ids or []) | set(discovered_jrct))
     if all_jrct_ids:
-        new_records = await asyncio.to_thread(
+        new_records = await _run_browser(
+            make_runner,
+            report,
+            "jrct",
+            "JP",
             collect_jrct,
-            make_runner("JP"),
             jrct_ids=all_jrct_ids,
             as_of=as_of,
             store=store,
@@ -344,36 +379,40 @@ def main(argv: list[str] | None = None) -> int:
             proxies = ProxyPool.from_config(load_config(proxies_path))
         except ConfigError as exc:
             print(f"proxies: {exc} — прямое подключение", file=sys.stderr)
-    target, report = asyncio.run(
-        harvest(
-            as_of=date.fromisoformat(args.as_of),
-            terms=terms,
-            out_root=Path(args.out),
-            raw_root=Path(args.raw_cache),
-            pages=args.pages,
-            backfilled=args.backfilled,
-            now=now,
-            proxies=proxies,
-            chictr=args.chictr,
-            chictr_pages=args.chictr_pages,
-            chictr_max=args.chictr_max,
-            chictr_terms=[item.strip() for item in args.chictr_terms.split(",") if item.strip()] or None,
-            cde=args.cde,
-            cde_pages=args.cde_pages,
-            cde_max=args.cde_max,
-            cde_terms=[item.strip() for item in args.cde_terms.split(",") if item.strip()] or None,
-            nmpa=args.nmpa,
-            nmpa_pages=args.nmpa_pages,
-            nmpa_max=args.nmpa_max,
-            nmpa_terms=[item.strip() for item in args.nmpa_terms.split(",") if item.strip()] or None,
-            jrct_ids=[item.strip() for item in args.jrct_ids.split(",") if item.strip()],
-            jrct_terms=[item.strip() for item in args.jrct_terms.split(",") if item.strip()] or None,
-            jrct_max=args.jrct_max,
-            ictrp=args.ictrp,
-            ictrp_terms=[item.strip() for item in args.ictrp_terms.split(",") if item.strip()],
-            ictrp_max=args.ictrp_max,
+    try:
+        target, report = asyncio.run(
+            harvest(
+                as_of=date.fromisoformat(args.as_of),
+                terms=terms,
+                out_root=Path(args.out),
+                raw_root=Path(args.raw_cache),
+                pages=args.pages,
+                backfilled=args.backfilled,
+                now=now,
+                proxies=proxies,
+                chictr=args.chictr,
+                chictr_pages=args.chictr_pages,
+                chictr_max=args.chictr_max,
+                chictr_terms=[item.strip() for item in args.chictr_terms.split(",") if item.strip()] or None,
+                cde=args.cde,
+                cde_pages=args.cde_pages,
+                cde_max=args.cde_max,
+                cde_terms=[item.strip() for item in args.cde_terms.split(",") if item.strip()] or None,
+                nmpa=args.nmpa,
+                nmpa_pages=args.nmpa_pages,
+                nmpa_max=args.nmpa_max,
+                nmpa_terms=[item.strip() for item in args.nmpa_terms.split(",") if item.strip()] or None,
+                jrct_ids=[item.strip() for item in args.jrct_ids.split(",") if item.strip()],
+                jrct_terms=[item.strip() for item in args.jrct_terms.split(",") if item.strip()] or None,
+                jrct_max=args.jrct_max,
+                ictrp=args.ictrp,
+                ictrp_terms=[item.strip() for item in args.ictrp_terms.split(",") if item.strip()],
+                ictrp_max=args.ictrp_max,
+            )
         )
-    )
+    except Exception as exc:  # CLI возвращает код, а не трейсбэк: срез не записан
+        print(f"сбор не удался: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return 3
     print(f"срез: {target} | {report.summary()}")
     return 0
 
