@@ -1,0 +1,19 @@
+[Unit]
+Description=RADAR: недельный цикл (сбор источников -> прогон -> проверки -> релиз демо)
+Documentation=file:///opt/radar/docs/PROD.md
+Requires=docker.service
+After=docker.service network-online.target nginx.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+WorkingDirectory=/opt/radar
+ExecStart=/bin/bash /opt/radar/deploy/prod/cycle.sh
+# сбор + сборка + два прогона с torch на 2 vCPU; запас кратный
+TimeoutStartSec=5h
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+PrivateTmp=yes
+NoNewPrivileges=yes
