@@ -8,8 +8,8 @@
 - Код: `demo-ui/radar-demo.html`, `demo-ui/assets/` (ui-r2.css, app-r2.js,
   customer-data.js, candidate-data.js, protein-data.js, `assets/pdb/*.js`).
 - Данные: `scripts/export_demo_state.py` → `data/state.json` (verbatim из
-  `steps/*.json` прогона; по умолчанию пути боевого сервера, переопределяются
-  `--run-dir` / `--out`).
+  `steps/*.json` прогона; пути — флаги `--run-dir` / `--out`, `--snapshots-dir`
+  по умолчанию — `data/snapshots` репозитория).
 
 ## Данные (три слоя, всё с источниками)
 
@@ -99,13 +99,17 @@
 Раньше стенд стоял на другом узле за reverse-SSH-туннелем и TCP-релеем —
 туннель периодически рвался (502 на публичной ссылке), цепочка демонтирована.
 
-Код стенда — `deploy/demo/bootstrap.sh` (идемпотентный: nginx-сайт, ufw;
-запускается от root на стенде, IP сервера-линка передаётся в `EDGE_IP`).
+Код сервера — `deploy/demo/bootstrap.sh` (идемпотентный: nginx-сайты демо
+`:8787` и API экранов прогонов `:8788` → контейнер на loopback, ufw;
+запускается от root на сервере, IP сервера-линка передаётся в `EDGE_IP`).
 
 Деплой — `scripts/deploy_demo.sh` (доступ только по SSH-ключу): релиз
 кладётся в `/srv/radar-demo/releases/<время UTC>`, сверяется по sha256 с
 манифестом `demo-ui/` и только потом атомарно переключается симлинк
-`current`; хранятся последние 5 релизов, неудавшийся удаляется.
+`current`; хранятся последние 5 релизов, неудавшийся удаляется. Собирает
+релиз `deploy/demo/release.sh` — тот же код в недельном цикле прода
+(`deploy/prod/`, `docs/PROD.md`): там демо обновляется само после каждого
+прогона, вручную заливают только правки интерфейса.
 
 ```bash
 scripts/deploy_demo.sh                      # залить релиз и переключить current
@@ -117,12 +121,11 @@ nginx отдаёт `Cache-Control: no-cache` + ETag — браузер свер�
 поэтому менять `?v=N` при деплое не обязательно (существующие ссылки
 совместимы).
 
-Обновление данных:
+Обновление данных на боевом сервере — недельный цикл (`deploy/prod/cycle.sh`,
+`docs/PROD.md`): сбор → прогон → проверки → релиз с новым `state.json`.
+Вручную (правка интерфейса) — только последний шаг:
 ```bash
-radar run                                   # новый прогон там, где стоит пайплайн
-python scripts/export_demo_state.py \
-  --run-dir <каталог прогона> --out demo-ui/data/state.json
-scripts/deploy_demo.sh                      # залить обновлённый state.json
+scripts/deploy_demo.sh                      # залить релиз demo-ui/ с текущим state.json
 ```
 
 ## Ограничения (честные)
