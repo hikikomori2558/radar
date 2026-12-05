@@ -11,6 +11,7 @@
 
 from __future__ import annotations
 
+import os
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, cast
@@ -25,7 +26,9 @@ from radar.calc.recalc import recalc
 from radar.paths import config_dir, data_dir
 from radar.provenance.chain import sha256_hex
 
-app = FastAPI(title="Радар — Изварино Фарма", version="0.1.0")
+# redirect_slashes=False: за прокси с обрезкой префикса (/radar-api/run/ → /run) редирект
+# на путь без слэша ушёл бы мимо префикса
+app = FastAPI(title="Радар — Изварино Фарма", version="0.1.0", redirect_slashes=False)
 
 # Горизонт расчёта (FIX F3.3/F3.6): из конфига, без дефолтов-литералов
 CONFIG_CALC = {
@@ -41,6 +44,22 @@ _env = Environment(
     loader=FileSystemLoader(str(TEMPLATES_DIR)),
     autoescape=select_autoescape(["html"]),
 )
+
+
+def _url_prefix() -> str:
+    """Путь, под которым приложение открыто публично (RADAR_URL_PREFIX, напр. /radar-api).
+
+    За прокси с обрезкой префикса запрос /radar-api/run приходит как /run, и абсолютные
+    ссылки в шаблонах без префикса вели бы мимо. Читается при каждом запросе — по умолчанию пусто.
+    """
+    prefix = os.environ.get("RADAR_URL_PREFIX", "").strip()
+    if prefix and not prefix.startswith("/"):
+        prefix = "/" + prefix
+    return prefix.rstrip("/")
+
+
+def _render(name: str, **ctx: Any) -> str:
+    return _env.get_template(name).render(prefix=_url_prefix(), **ctx)
 
 
 def _run_path(run_id: str) -> Path:
@@ -86,8 +105,7 @@ def _explanation(recalc_out: Any) -> str:
 
 @app.get("/", response_class=HTMLResponse)
 def index() -> HTMLResponse:
-    tpl = _env.get_template("index.html")
-    return HTMLResponse(tpl.render())
+    return HTMLResponse(_render("index.html"))
 
 
 @app.get("/run", response_class=HTMLResponse)
@@ -99,11 +117,11 @@ def run_screen(
     Снимки читаются из data/snapshots или data/fixtures/snapshots; при отсутствии —
     честная ошибка страницы, а не синтетические события.
     """
-    tpl = _env.get_template("run.html")
     if run_id:
         summary = _artifact_summary(run_id)
         return HTMLResponse(
-            tpl.render(
+            _render(
+                "run.html",
                 from_snapshot="—",
                 to_snapshot="—",
                 sources=[],
@@ -137,7 +155,7 @@ def run_screen(
         for rid in diff.results_appeared
     ]
     return HTMLResponse(
-        tpl.render(from_snapshot=from_snapshot, to_snapshot=to_snapshot, sources=sources, events=events[:10])
+        _render("run.html", from_snapshot=from_snapshot, to_snapshot=to_snapshot, sources=sources, events=events[:10])
     )
 
 
@@ -150,7 +168,6 @@ def run_result_api(run_id: str) -> dict[str, Any]:
 @app.get("/dossier/{dossier_id}", response_class=HTMLResponse)
 def dossier_screen(dossier_id: str, run_id: str | None = None) -> HTMLResponse:
     """Экран 2 «Досье»: только артефакт прогона (без учебного compute)."""
-    tpl = _env.get_template("dossier.html")
     if not run_id:
         raise HTTPException(status_code=404, detail="укажите run_id: /dossier/<id>?run_id=<run>")
     run = _run_path(run_id)
@@ -193,7 +210,8 @@ def dossier_screen(dossier_id: str, run_id: str | None = None) -> HTMLResponse:
         },
     ]
     return HTMLResponse(
-        tpl.render(
+        _render(
+            "dossier.html",
             dossier_id=dossier_id,
             rows=rows,
             three_dates_note="event_date / publication_date / ingest_date хранятся раздельно",
@@ -212,7 +230,6 @@ def recalc_screen(
     launch_year: float | None = None,
 ) -> HTMLResponse:
     """Экран 3 «Пересчёт»: ползунки → diff + объяснение «без LLM»."""
-    tpl = _env.get_template("recalc.html")
     values = load_assumptions(config_dir() / "calc_defaults.yml")
     # Дефолты ползунков — из конфига (base), не литералы (FIX §0.3/F1.4)
     if price is None:
@@ -240,7 +257,8 @@ def recalc_screen(
     )
     if out.before.result.not_defined or out.after.result.not_defined:
         return HTMLResponse(
-            tpl.render(
+            _render(
+                "recalc.html",
                 explanation="не определено: " + ", ".join(out.after.result.missing_inputs or ["входы"]),
                 no_llm="без LLM",
                 changed=[],
@@ -256,7 +274,8 @@ def recalc_screen(
         )
     before_revenue = out.before.result.revenue
     return HTMLResponse(
-        tpl.render(
+        _render(
+            "recalc.html",
             explanation=_explanation(out),
             no_llm="без LLM",
             changed=out.changed_assumptions,

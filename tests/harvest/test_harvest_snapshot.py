@@ -177,3 +177,68 @@ def test_cn_terms_reach_collectors_and_jrct_handoff(tmp_path: Path, monkeypatch)
     assert seen["cn"] == ["ChiCTR-термин", "PD-1", "阿司匹林"]
     assert "jRCT* prostate" in seen["ictrp"]
     assert jrct_seen == [["jRCT1"]]
+
+
+class _CrashedRunner:
+    """Заглушка Camoufox: любое обращение — исключение, как обрыв Playwright посреди сбора."""
+
+    def __getattr__(self, name: str) -> Any:
+        raise RuntimeError("playwright crashed")
+
+
+def test_browser_collector_failure_becomes_unavailable(tmp_path: Path) -> None:
+    """Сбой браузерного коллектора не обрывает сбор: источник `unavailable` с причиной, срез записан."""
+    target, report = asyncio.run(
+        harvest(
+            as_of=AS_OF,
+            terms=TERMS,
+            out_root=tmp_path / "snapshots",
+            raw_root=tmp_path / "raw",
+            pages=1,
+            backfilled=True,
+            now=NOW,
+            transport=httpx.MockTransport(_handler),
+            runner_factory=lambda geo: _CrashedRunner(),
+            chictr=True,
+            cde=True,
+            nmpa=True,
+            jrct_ids=["jRCT000000001"],
+        )
+    )
+    assert (target / "manifest.json").exists()
+    by_id = {item.source_id: item for item in load_snapshot(target).manifest.sources}
+    assert by_id["ctgov"].status.value == "ok" and by_id["ctgov"].record_count == 3
+    for source_id in ("chictr", "cde", "nmpa", "jrct"):
+        assert by_id[source_id].status.value == "unavailable", source_id
+        assert "playwright crashed" in (by_id[source_id].how_obtained or "")
+        assert report.source(source_id).errors == 1
+        assert not (target / source_id / "records.jsonl").exists()
+
+
+def test_main_returns_3_when_harvest_fails(tmp_path: Path, monkeypatch, capsys) -> None:
+    """Обрыв до записи среза: код 3 и причина в stderr — планировщик видит отказ, а не успех."""
+    import scripts.harvest_snapshot as hs
+
+    async def crashed(**kwargs: Any) -> None:
+        raise RuntimeError("network down")
+
+    monkeypatch.setattr(hs, "harvest", crashed)
+    rc = hs.main(
+        [
+            "--as-of",
+            "2026-12-03",
+            "--terms",
+            "saruparib",
+            "--out",
+            str(tmp_path / "snapshots"),
+            "--raw-cache",
+            str(tmp_path / "raw"),
+            "--now",
+            "2026-12-03T00:00:00+00:00",
+            "--proxies-config",
+            str(tmp_path / "no-proxies.yml"),
+        ]
+    )
+    assert rc == 3
+    assert "сбор не удался" in capsys.readouterr().err
+    assert not (tmp_path / "snapshots").exists()

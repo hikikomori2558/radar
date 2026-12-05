@@ -1,4 +1,4 @@
-# Профили: harvest (сеть) | pipeline (офлайн) | train (ML, опционально).
+# Профили: harvest (сеть) | pipeline (офлайн) | api (экраны прогонов) | train (ML, опционально).
 # Секреты — только через env_file/.env (в git не попадают).
 services:
   harvest:
@@ -31,6 +31,32 @@ services:
       - ./data/run:/app/data/run  # результаты на хост; входы не подменяются
     security_opt:
       - no-new-privileges:true
+
+  api:
+    # Экраны прогонов (radar/api): тот же образ, что у pipeline, артефакты только для чтения,
+    # порт только на loopback хоста — наружу его публикует nginx; префикс /radar-api
+    # обрезает прокси перед nginx, приложение получает пути без него.
+    profiles: ["api"]
+    build:
+      context: .
+      dockerfile: Dockerfile
+      network: host
+    command: >
+      uv run --no-sync uvicorn radar.api.main:app
+      --host 0.0.0.0 --port 8000 --root-path /radar-api
+    environment:
+      RADAR_URL_PREFIX: /radar-api
+      UV_CACHE_DIR: /tmp/uv
+    ports:
+      - "127.0.0.1:8790:8000"
+    volumes:
+      - ./data/run:/app/data/run:ro
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
 
 networks:
   harvest: {}
