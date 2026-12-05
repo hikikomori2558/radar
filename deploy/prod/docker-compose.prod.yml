@@ -3,7 +3,8 @@
 # Переменные — /etc/radar/cycle.env (RADAR_PIPELINE_IMAGE, RADAR_STATE_DIR).
 services:
   pipeline:
-    # один образ у пайплайна и у api: цикл пересобирает его (новый срез), api поднимается на нём
+    # цикл пересобирает этот образ под новый срез; пайплайн может быть закреплён на другом
+    # коммите, чем остальной код (RADAR_PIPELINE_REF — тогда образ собирается из worktree)
     image: ${RADAR_PIPELINE_IMAGE:-radar-pipeline:latest}
     volumes:
       # Цепь хэшей, лог кандидатов, манифесты прогонов — переносятся между циклами.
@@ -13,4 +14,5 @@ services:
       - ${RADAR_ARTIFACTS_DIR:-${RADAR_STATE_DIR:-/var/lib/radar}/artifacts}:/app/data/artifacts
 
   api:
-    image: ${RADAR_PIPELINE_IMAGE:-radar-pipeline:latest}
+    # экраны прогонов — код checkout (update.sh), читают артефакты прогона с хоста
+    image: ${RADAR_API_IMAGE:-radar-api:latest}

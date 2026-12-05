@@ -31,6 +31,8 @@ CONF="${RADAR_CYCLE_CONF:-/etc/radar/cycle.env}"
 : "${RADAR_MAX_RATIO:=300}"
 : "${RADAR_KEEP_RUNS:=8}"
 : "${RADAR_KEEP_RELEASES:=5}"
+: "${RADAR_PIPELINE_REF:=HEAD}"             # HEAD = код checkout; иначе коммит/тег пайплайна
+: "${RADAR_PIPELINE_DIR:=/opt/radar-pipeline}"   # worktree закреплённого пайплайна
 : "${RADAR_PIPELINE_IMAGE:=radar-pipeline:latest}"
 export RADAR_STATE_DIR RADAR_PIPELINE_IMAGE
 
@@ -82,7 +84,6 @@ rm -rf "$RADAR_STATE_DIR"/artifacts.old.* "$RADAR_STATE_DIR"/cycle-????????   # 
 exec 9>"$RADAR_STATE_DIR/cycle.lock"
 flock -n 9 || { SKIPPED=1; log "цикл уже выполняется (lock занят) — выход"; exit 0; }
 
-# shellcheck disable=SC2124
 COMPOSE=(docker compose -f docker-compose.yml -f deploy/prod/docker-compose.prod.yml)
 # <source_id> <status> <record_count> строками из манифеста среза
 _manifest_rows() {
@@ -150,8 +151,18 @@ log "шаг 1: ок — CT.gov ok, записей $ctgov_count (прошлый �
 # ---- 2. Образ: новый срез запекается, код тот же --------------------------------------
 STEP=2
 build_log="$RADAR_LOG_DIR/build-$STAMP.log"
-log "шаг 2: сборка образа $RADAR_PIPELINE_IMAGE"
-"${COMPOSE[@]}" --profile pipeline build > "$build_log" 2>&1 \
+build_dir="$RADAR_HOME"
+if [[ "$RADAR_PIPELINE_REF" != HEAD ]]; then    # пайплайн закреплён: собираем из его worktree
+    build_dir="$RADAR_PIPELINE_DIR"
+    [[ -e "$build_dir/.git" ]] || stop 2 "нет worktree $build_dir для пайплайна $RADAR_PIPELINE_REF (deploy/prod/update.sh)"
+    for s in data/snapshots/*/; do              # новые срезы — в контекст сборки
+        [[ -d "$build_dir/$s" ]] || cp -a "$s" "$build_dir/$s"
+    done
+fi
+log "шаг 2: сборка образа $RADAR_PIPELINE_IMAGE из $(git -C "$build_dir" rev-parse --short HEAD)"
+(cd "$build_dir" && docker compose --project-directory "$build_dir" \
+     -f "$RADAR_HOME/docker-compose.yml" -f "$RADAR_HOME/deploy/prod/docker-compose.prod.yml" \
+     --profile pipeline build) > "$build_log" 2>&1 \
     || { tail -n 30 "$build_log" >&2; stop 2 "сборка образа не удалась ($build_log)"; }
 image_id="$(docker image inspect -f '{{.Id}}' "$RADAR_PIPELINE_IMAGE")"
 
