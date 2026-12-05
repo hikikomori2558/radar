@@ -126,7 +126,7 @@ else
         tail -n 15 "$harvest_log" >&2
         stop 1 "сбор не удался ($harvest_log)"
     fi
-    tail -n 4 "$harvest_log"
+    chmod -R a+rX "$SNAP"; tail -n 4 "$harvest_log"
 fi
 
 # гейт: манифест записан, CT.gov в порядке, записей в разумном окне от прошлого выпуска
@@ -251,6 +251,8 @@ mv -f "$PUBLISHED.tmp" "$PUBLISHED"
 cp -a "$WORK/a" "$ARTIFACTS.new.$$" && find "$ARTIFACTS.new.$$" -name 'artifact-*.json' -delete
 mv "$ARTIFACTS" "$ARTIFACTS.old.$$" && mv "$ARTIFACTS.new.$$" "$ARTIFACTS"
 rm -rf "$ARTIFACTS.old.$$"
+# лог кандидатов выпуска → состояние: по нему следующий выпуск считает изменения приоритета (F2.5)
+install -m 0644 "$RUN_DIR/radar_candidates_log.jsonl" "$ARTIFACTS/radar_candidates_log.jsonl"
 
 "${COMPOSE[@]}" --profile api up -d --no-build > "$RADAR_LOG_DIR/api-$STAMP.log" 2>&1 \
     || log "ПРЕДУПРЕЖДЕНИЕ: контейнер api не перезапущен на новом образе ($RADAR_LOG_DIR/api-$STAMP.log)"
