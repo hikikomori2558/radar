@@ -24,10 +24,25 @@ COPY scripts ./scripts
 RUN python -m pip install --no-cache-dir --upgrade pip \
     && python -m pip install --no-cache-dir "camoufox[geoip]>=0.4" "ddddocr>=1.5" "pdfplumber>=0.11" "httpx>=0.27" "pydantic>=2.9" "pyyaml>=6.0"
 
+# Загрузку делаем от root: модель генератора отпечатков (fpgen) camoufox кладёт в
+# site-packages, писать туда может только владелец. При запуске он лишь сверяет её
+# по sha256 и дате — записи не требуется. Сборку браузера (2,5 ГБ) держим в образе и
+# запускаем явным путём: контейнер работает только на чтение (см. entrypoint.sh).
+RUN python -m camoufox fetch \
+    && mv /root/.cache/camoufox /opt/camoufox \
+    && chmod -R a+rX /opt/camoufox \
+    && rm -rf /root/.cache
+
+# /opt/camoufox/current — сборка без версии в пути: CAMOUFOX_EXECUTABLE_PATH в entrypoint
+RUN ln -s "/opt/camoufox/browsers/official/$(ls /opt/camoufox/browsers/official | head -1)" \
+        /opt/camoufox/current
+
+COPY docker/harvest/entrypoint.sh /usr/local/bin/radar-harvest-entrypoint
+RUN chmod 0755 /usr/local/bin/radar-harvest-entrypoint
+
+# Контейнер запускается от непривилегированного пользователя с read_only и tmpfs /tmp
+# (docker-compose.yml); HOME задают entrypoint — в tmpfs. Проверка образа:
+# `docker compose --profile harvest run --rm harvest --check` (реальный запуск браузера).
 USER harvester
-ENV HOME=/home/harvester
-# Сборку браузера качаем под тем пользователем, под которым работаем: camoufox ищет её
-# в своём кэше текущего пользователя (platformdirs user_cache_dir), а не в /opt.
-RUN python -m camoufox fetch
-ENTRYPOINT ["python", "-m", "harvest"]
+ENTRYPOINT ["radar-harvest-entrypoint"]
 CMD ["--check"]

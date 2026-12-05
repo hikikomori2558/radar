@@ -19,9 +19,17 @@ def main(argv: list[str] | None = None) -> int:
         parser.add_argument("--check", action="store_true", help="проверить доступность Camoufox")
         args, rest = parser.parse_known_args(argv)
         if args.check:
-            camoufox_ok = CamoufoxRunner().available
-            print(f"camoufox: {'ok' if camoufox_ok else 'нет (docker build или uv sync --extra harvest)'}")
-            return 0 if camoufox_ok else 1
+            # честная диагностика: импорта мало — браузер должен реально запуститься
+            # (контейнер работает только на чтение; проверка без сети — сборку не докачивает)
+            runner = CamoufoxRunner()
+            launch_ok = runner.available and runner.probe()
+            if launch_ok:
+                print("camoufox: ok (импортирован, браузер запускается)")
+            elif runner.available:
+                print("camoufox: импортирован, но браузер не запускается (python -m camoufox fetch / docker build)")
+            else:
+                print("camoufox: нет (docker build или uv sync --extra harvest)")
+            return 0 if launch_ok else 1
         if rest:
             parser.error(f"неизвестные аргументы: {rest}")
         parser.print_help()

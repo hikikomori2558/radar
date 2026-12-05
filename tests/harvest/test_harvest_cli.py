@@ -9,6 +9,9 @@ def test_check_available(monkeypatch) -> None:
     class _Runner:
         available = True
 
+        def probe(self) -> bool:
+            return True
+
     monkeypatch.setattr(cli, "CamoufoxRunner", _Runner)
     assert cli.main(["--check"]) == 0
 
