@@ -10,6 +10,8 @@ services:
       - path: .env.harvest
         required: false
     volumes:
+      # сборщик в образе — не root (uid 10001): писать он может только в то, что принадлежит ему,
+      # поэтому data/snapshots/<as-of> и data/external создаёт для него cycle.sh
       - ./data:/app/data
       - ./config:/app/config:ro
     read_only: true

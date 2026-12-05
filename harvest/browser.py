@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import os
 import time
 from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager, contextmanager
@@ -122,7 +123,8 @@ class CamoufoxRunner:
         Сборку браузера не докачивает: нет установленной — False, а не загрузка 150 МБ.
         """
         try:
-            if self._page_factory is None:
+            if self._page_factory is None and not os.environ.get("CAMOUFOX_EXECUTABLE_PATH"):
+                # явный путь к сборке — camoufox её не докачивает и в кэше не ищет
                 from camoufox.pkgman import camoufox_path
 
                 camoufox_path(download_if_missing=False)
